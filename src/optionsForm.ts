@@ -24,6 +24,41 @@ const words = (s: string): string => { const t = s.replace(/([a-z0-9])([A-Z])/g,
 const plain = (s: string): string => s.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[`*_]/g, '');
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 
+/** A whole-string %key% manifest reference; group 1 is the key. */
+const NLS_REF = /^%([^%]+)%$/;
+
+/** True when any string inside `node` is still a %key% reference. */
+function hasNlsRef(node: unknown): boolean {
+  if (typeof node === 'string') { return NLS_REF.test(node); }
+  return !!node && typeof node === 'object' && Object.values(node).some(hasNlsRef);
+}
+
+/** `node` with each %key% that has an entry in `strings` replaced; unknown ones stay (a default may look like one). */
+function fillNls(node: unknown, strings: Record<string, unknown>): unknown {
+  if (Array.isArray(node)) { return node.map((x) => fillNls(x, strings)); }
+  if (node && typeof node === 'object') { return Object.fromEntries(Object.entries(node).map(([k, v]) => [k, fillNls(v, strings)])); }
+  const m = typeof node === 'string' ? NLS_REF.exec(node) : null;
+  if (!m) { return node; }
+  // An entry is the text itself or the { message, comment } form.
+  const v = strings[m[1]], text = typeof v === 'string' ? v : (v as { message?: unknown } | undefined)?.message;
+  return typeof text === 'string' && text ? text : node;
+}
+
+/**
+ * Guard for the Options screen, which shows the manifest text VS Code hands the extension. VS Code translates that
+ * manifest itself; should a %key% still be there, it is resolved from the package NLS files so no raw key is shown.
+ * `read` returns the parsed file of that name from the extension folder; it is only called when a %key% is left over.
+ */
+export function resolveLeftoverNls(props: unknown, read: (file: string) => unknown, language: string): unknown {
+  if (!hasNlsRef(props)) { return props; }
+  const load = (file: string): Record<string, unknown> => {
+    // A missing locale file is normal; an unreadable English file leaves the references as they are.
+    try { const data = read(file); return data && typeof data === 'object' ? data as Record<string, unknown> : {}; } catch { return {}; }
+  };
+  // The locale entries win over English, key by key.
+  return fillNls(props, { ...load('package.nls.json'), ...load(`package.nls.${language.toLowerCase()}.json`) });
+}
+
 /** A group heading or label derived from a setting key, translated when OPTION_NAME_STRINGS knows it, else left as derived. */
 const derived = (name: string, tr: Tr): string => {
   const names = localize(OPTION_NAME_STRINGS, tr);

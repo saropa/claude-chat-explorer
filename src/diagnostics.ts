@@ -2,7 +2,6 @@ import * as vscode from 'vscode';
 import * as fs from 'fs';
 import { sessionsDir } from './liveState';
 import { WinInfo } from './windowMarker';
-import { AGENT_EXTENSION_ID } from './resume';
 
 export const DIAG_CMD = 'saropaChats.diagnostics';
 const VIEW_IDS = ['saropaChats.view'];
@@ -26,7 +25,7 @@ export function windowLines(w: WinInfo | undefined): string[] {
 export function registerDiagnostics(ctx: vscode.ExtensionContext, request: (m: { [k: string]: any }, bg?: boolean) => Promise<any>, version: string, activated: () => boolean, winInfo?: () => WinInfo | undefined, tabInfo?: () => { tabIds: Set<string>; tabHash: string } | undefined, nearly?: () => number): void {
   ctx.subscriptions.push(vscode.commands.registerCommand(DIAG_CMD, async () => {
     const count = await chatCount(request);
-    const claude = vscode.extensions.getExtension(AGENT_EXTENSION_ID) ? 'installed' : 'not installed';
+    const claude = vscode.extensions.getExtension('anthropic.claude-code') ? 'installed' : 'not installed';
     const lines = [`Saropa Chats ${version}`, `activation completed: ${activated() ? 'yes' : 'no'}`,
       `sessions indexed: ${count < 0 ? 'unknown (worker did not answer)' : count}`, `Agent extension: ${claude}`,
       `~/.claude/sessions: ${fs.existsSync(sessionsDir()) ? 'exists' : 'missing'}`, `views: ${VIEW_IDS.join(', ')}`, ...windowLines(winInfo?.()), `open tabs: ${tabInfo?.()?.tabIds.size ?? 0}`, `state.vscdb workspace hash: ${tabInfo?.()?.tabHash || 'none'}`, `live sessions at 80% context or more: ${nearly?.() ?? 0}`];

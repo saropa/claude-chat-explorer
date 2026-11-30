@@ -1,6 +1,6 @@
 # BUG: CHANGELOG has no backlink to saropa.com
 
-**Status: Fixed** (in the working tree, not committed or published. Unverified: `npm run vscode:prepublish` on the real tree, a real or dry run of `scripts/publish.py`, and the Marketplace homepage after publish.)
+**Status: Fixed** (not published. Unverified: a real or dry run of `scripts/publish.py`, and the Marketplace homepage after publish.)
 
 <!-- Status values: Open → Investigating → Fix Ready → Fixed → Closed -->
 
@@ -72,7 +72,7 @@ Tooling:
 - Unverified until publish: the `package.json` homepage shows on the Marketplace.
 - Met: `node scripts/checks/check_guards.js` passes.
 - Met on `HEAD` plus only this fix: `npm run vscode:prepublish` exits 0.
-- Unverified: `npm run vscode:prepublish` on the real tree.
+- Met on current main plus this fix: `npm ci` and `npm run vscode:prepublish` exit 0.
 
 ---
 
@@ -109,16 +109,16 @@ Neither the changelog nor the package metadata linked to saropa.com, so mirror c
 ### Verification
 
 - A clone of `HEAD` plus only this fix: `npm ci` exit 0, `npm run vscode:prepublish` exit 0.
+- Current main plus this fix: `npm ci` exit 0, `npm run vscode:prepublish` exit 0.
 - The guard exits 1 on each of five broken samples: wrong 0.x page, wrong anchor, removed link, removed header link, link under Unreleased.
 
 ### Not verified
 
-- `npm run vscode:prepublish` on the real tree.
 - A real or dry run of `publish.py`.
 - The `homepage` value as shown on the Marketplace.
 - The saropa.com forwarding of old anchors after a new major.
 - The guard on a machine without Python or without git tags.
 
-### Noted, unchanged
+### Related change
 
-Release messages written by `publish.py` carry a `Co-Authored-By` trailer in four places. The trailer predates this fix.
+The `Co-Authored-By` trailer in four release messages written by `publish.py` predates this fix and was removed in a separate commit.

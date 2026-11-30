@@ -14,10 +14,10 @@ No locales are translated. The wiring covers the manifest and the strings that r
 
 - Manifest: `package.json` uses `%key%`; `package.nls.json` holds 71 strings.
 - Runtime: `"l10n": "./l10n"`; `l10n/bundle.l10n.json` holds 162 strings. No `package.nls.<tag>.json` or `bundle.l10n.<tag>.json` exists.
-- `npm run l10n:extract` compiles, then `scripts/l10n_extract.js` reads literal first arguments of `l10n.t` plus the tables listed in `FORWARDERS` (`IDLE_STRINGS`, `DRIFT_STRINGS`, `DIGEST_TEXT`, `RATE_STRINGS`).
+- `npm run l10n:extract` compiles, then `scripts/l10n_extract.js` reads literal first arguments of `l10n.t` plus the tables listed in `FORWARDERS` (`IDLE_STRINGS`, `DRIFT_STRINGS`, `DIGEST_TEXT`).
 - Extractor limits: no concatenation, substituting template, object form (so no translator comments) or aliased `l10n`. Each forwarder has an exact site count. A literal passed to `tr()` is rejected.
 - `check_l10n.js` (in `vscode:prepublish`): stale English bundle, manifest keys, and key/placeholder parity of any locale file. `check_l10n_extract.js` tests the tokenizer and English fallbacks. Neither detects a hard-coded string.
-- Constraint: once a locale file exists, any added or reworded string fails packaging until every locale file is updated.
+- `scripts/checks/check_l10n.js` warns, and packaging continues, when a locale file lacks a key of the English file or holds an extra one; VS Code shows English for a missing key. Empty text, changed placeholders and invalid JSON fail packaging.
 - Webview pages: built on the host as one HTML string (`html()` in `webview.ts`, `openWorkHtml()`, `optionsHtml()`, the `claudeConfigHtml.ts` page, `activityHtml()`/`browserPage()`). Scripts are module-level `String.raw` constants. No page has a general translation helper. Existing patterns:
   - `webviewDigest.ts`: English `DIGEST_TEXT` injected as `DG_T`; the host posts a localized table (`digestText`); the page fills `{0}` with `dgF()`.
   - `activityIdle.ts` and `digestMd.ts`: pure formatter takes a translator argument; the host passes `vscode.l10n.t`.
@@ -99,8 +99,8 @@ Construction:
 
 Tests:
 
-- 16 check scripts hold 3 or more lines with quoted English phrases (pattern count); largest: `check_openwork.js`, `check_webview.js`, `check_digest.js`, `check_activity.js`, `check_rate.js`, `check_activity_page.js`, `check_scan.js`. Keep English as the in-code default so rendered output without a translator is unchanged.
-- `check_webview.js`, `check_ring.js`, `check_rate.js`, `check_web.js`, `check_activity.js`, `check_options.js` and `check_guards.js` read `src/*.ts` text; moving literals into tables can break their patterns.
+- 16 check scripts hold 3 or more lines with quoted English phrases (pattern count); largest: `check_openwork.js`, `check_webview.js`, `check_digest.js`, `check_activity.js`, `check_activity_page.js`, `check_scan.js`. Keep English as the in-code default so rendered output without a translator is unchanged.
+- `check_webview.js`, `check_ring.js`, `check_web.js`, `check_activity.js`, `check_options.js` and `check_guards.js` read `src/*.ts` text; moving literals into tables can break their patterns.
 
 Must not be translated:
 

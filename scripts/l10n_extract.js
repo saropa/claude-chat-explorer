@@ -15,19 +15,43 @@ const BUNDLE_FILE = path.join(ROOT, 'l10n', 'bundle.l10n.json');
 // Calls such as vscode.l10n.t(m) pass a variable, which no source scan can read. Each such site is listed here with
 // the table of English strings it forwards. A site not listed fails the extraction instead of being skipped silently.
 // `sites` is how many calls in that file forward that variable name (1 unless stated).
+// `code` pins the whole source line of the forwarding call: renaming its helper, or feeding it another table, changes
+// the line and fails the extraction until the entry is reviewed. `helper` is the name the line binds the translator to
+// (omitted when the translator is anonymous); calls to it are guarded like calls to tr().
 const FORWARDERS = [
-  { file: 'activity.ts', arg: 'm', module: 'activityIdle.js', table: 'IDLE_STRINGS' },
-  { file: 'digestRun.ts', arg: 'm', module: 'digestMd.js', table: 'DRIFT_STRINGS' },
-  { file: 'digestRun.ts', arg: 'v', module: 'webviewDigest.js', table: 'DIGEST_TEXT' },
-  // The shared translator (hostTr): it forwards entries of the strings*.ts tables, which are discovered below, so it names
-  // no table of its own and a new table needs no entry here.
-  { file: 'l10nHost.ts', arg: 'message' },
-  // Two calls: with and without placeholder values.
-  { file: 'ratePromptUi.ts', arg: 'message', module: 'ratePrompt.js', table: 'RATE_STRINGS', sites: 2 },
+  { file: 'activity.ts', arg: 'm', module: 'activityIdle.js', table: 'IDLE_STRINGS', helper: 'tr',
+    code: 'const tr = (m: string, ...a: Array<string | number>): string => vscode.l10n.t(m, ...a);' },
+  { file: 'digestRun.ts', arg: 'm', module: 'digestMd.js', table: 'DRIFT_STRINGS',
+    code: 'const driftText = (): DriftText => driftTextWith((m, ...a) => vscode.l10n.t(m, ...a));' },
+  { file: 'digestRun.ts', arg: 'v', module: 'webviewDigest.js', table: 'DIGEST_TEXT',
+    code: 'export const digestTextL10n = (): DigestTextTable => Object.fromEntries(Object.entries(DIGEST_TEXT).map(([k, v]) => [k, vscode.l10n.t(v)])) as DigestTextTable;' },
+  // The shared translator: it forwards entries of the strings*.ts tables, which are discovered, so it names no table.
+  { file: 'l10nHost.ts', arg: 'message', helper: 'hostTr',
+    code: 'export const hostTr: Tr = (message, ...args) => vscode.l10n.t(message, ...args);' },
 ];
 
-// Names given to injected translators. A string literal passed to one would never reach the bundle, so it is rejected.
-const ALIASES = ['tr', 'hostTr'];
+// The type that marks a value as an injected translator (src/digestMd.ts). Anything declared with it must use a
+// guarded name, otherwise its calls would not be checked.
+const TRANSLATOR_TYPE = 'DriftTr';
+
+// The only lines allowed to pass a translator a variable: each holds an entry of a bundled table (a header tip or sort
+// label, the Project status title, a command title fallback, a speed label, a worktree badge). The whole line is pinned, so an edit needs a new review.
+const VARIABLE_SITES = [
+  ["activity.ts", "return { label: hostTr(label), description: ms === now ? vscode.l10n.t('{0} ms  (current)', ms) : vscode.l10n.t('{0} ms', ms), ms };"],
+  ["chatWork.ts", "return tr(text, x.branch || x.name, localTime(x.at, tr));"],
+  ["digestRun.ts", "return typeof title === 'string' && !title.startsWith('%') ? title : hostTr(fallback);"],
+  ["headerCommands.ts", "items.push({ label: hostTr(group), kind: vscode.QuickPickItemKind.Separator });"],
+  ["headerCommands.ts", "for (const [what, ex] of rows) { items.push({ label: ex, description: hostTr(what), query: ex }); }"],
+  ["headerCommands.ts", "const items = SORT_LIST.map(([key, label]) => ({ label: hostTr(label), description: key === cur ? vscode.l10n.t('current') : '', picked: key === cur, key }));"],
+  ["openWork.ts", "const panel = vscode.window.createWebviewPanel(PANEL_TYPE, hostTr(OW_TITLE), vscode.ViewColumn.Active, { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [] });"],
+];
+
+// Names of injected translators: tr, the plain English stand-in fillPlain, and every helper a forwarder declares.
+// A string literal passed to one would never reach the bundle, so it is rejected.
+const ALIASES = [...new Set(['tr', 'fillPlain', ...FORWARDERS.map((f) => f.helper).filter(Boolean)])];
+
+// A "(" after one of these words opens a statement head, so a "/" after its ")" starts a regular expression.
+const HEAD_WORDS = new Set(['if', 'while', 'for', 'with']);
 
 // Modules that hold only string tables (stringsSidebar.ts, ...): every "export const NAME_STRINGS" in them is bundled.
 // Discovering them by file name means parallel work never has to edit a shared registry.
@@ -40,6 +64,7 @@ const HELPER_HOMES = new Set(['l10nTable.ts', 'pageStrings.ts']);
 
 /** The table names FORWARDERS lists; extract() adds the ones the strings modules declare. */
 const forwarderTables = () => new Set(FORWARDERS.map((f) => f.table).filter(Boolean));
+
 
 // An identifier or number at a given position (sticky: no substring copy and no length limit).
 const WORD = /[A-Za-z_$\u0080-\uffff][\w$\u0080-\uffff]*|\d[\w.]*/y;
@@ -88,9 +113,13 @@ function regexEnd(src, i) {
 function tokenize(src, name) {
   const out = [];
   const braces = []; // one entry per open "{": true when it is a template "${", so its "}" resumes the template
+  const parens = []; // one entry per open "(": true when it opens an if/while/for/with head
+  // Source ranges of comments, kept for the cross-check: only a real comment may hide a visible l10n.t(.
+  out.comments = [];
   let i = 0;
   let line = 1;
-  const push = (t, v) => out.push({ t, v, line });
+  let start = 0; // source offset of the token being read
+  const push = (t, v) => out.push({ t, v, line, at: start });
   const fail = (what) => { throw new Error(`${name}:${line}: ${what}`); };
 
   // True when the "/" about to be read starts a regular expression: division only ever follows a value.
@@ -107,8 +136,20 @@ function tokenize(src, name) {
     if ((prev.v === '+' || prev.v === '-') && before && before.t === 'p' && before.v === prev.v) { return false; }
     // So does the non-null "!" after a value; a "!" after anything else is a negation.
     if (prev.v === '!' && before && (before.t === 'id' ? !BEFORE_REGEX.has(before.v) : before.t === 'p' && /^[)\]]$/.test(before.v))) { return false; }
+    // ")" ends a value, except the one closing a statement head: "if (x) /re/.test(s)" starts a regex.
+    if (prev.v === ')') { return prev.head === true; }
     // "}" counts as a block end: an object literal is never divided, a regex statement after a block does occur.
-    return !/^[)\]]$/.test(prev.v);
+    return prev.v !== ']';
+  };
+
+  // True when the "(" about to be pushed opens a statement head. A member spelled like the keyword (a.if(x)) is a call.
+  const opensHead = () => {
+    let k = out.length - 1;
+    // "for await (" puts a second word between the keyword and the "(".
+    if (out[k] && out[k].t === 'id' && out[k].v === 'await' && out[k - 1] && out[k - 1].v === 'for') { k--; }
+    const word = out[k];
+    const dot = out[k - 1];
+    return !!word && word.t === 'id' && HEAD_WORDS.has(word.v) && !(dot && dot.t === 'p' && dot.v === '.');
   };
 
   // Reads template text from i up to the closing backtick or the next "${".
@@ -147,14 +188,16 @@ function tokenize(src, name) {
     const c = src[i];
     if (c === '\n') { line++; i++; continue; }
     if (/\s/.test(c)) { i++; continue; }
+    start = i;
     // Line comment: skip to the end of the line.
-    if (c === '/' && src[i + 1] === '/') { while (i < src.length && src[i] !== '\n') { i++; } continue; }
+    if (c === '/' && src[i + 1] === '/') { while (i < src.length && src[i] !== '\n') { i++; } out.comments.push([start, i]); continue; }
     // Block comment: skip, still counting lines for error messages.
     if (c === '/' && src[i + 1] === '*') {
       const end = src.indexOf('*/', i + 2);
       if (end < 0) { fail('unterminated comment'); }
       line += src.slice(i, end).split('\n').length - 1;
       i = end + 2;
+      out.comments.push([start, i]);
       continue;
     }
     if (c === '\'' || c === '"') {
@@ -199,7 +242,11 @@ function tokenize(src, name) {
       if (!braces.length) { fail('unmatched "}"'); }
       if (braces.pop()) { i++; template(false); continue; }
     }
+    // Decided before the "(" is pushed, because the test reads the tokens in front of it.
+    if (c === '(') { parens.push(opensHead()); }
     push('p', c);
+    // Carry what the matching "(" opened to its ")", for regexAllowed.
+    if (c === ')') { out[out.length - 1].head = parens.pop() === true; }
     i++;
   }
   if (braces.length) { fail('unclosed "{" or template substitution at end of file'); }
@@ -217,24 +264,61 @@ function sourceFiles(dir, base = dir) {
 
 /**
  * Checks the first argument of an injected translator call (tokens from `from`, just after its "(").
- * Such a call must forward an entry of a listed table; returns why it does not, or ''.
+ * The only accepted form is an entry of a listed table (TABLE.key or TABLE[key]), possibly chosen by a ternary or a
+ * "||" / "??" fallback. Everything else is rejected whatever it is called, so a new table or variable cannot slip
+ * through by being named differently. Returns why the argument is rejected, or ''.
  */
 function aliasProblem(tk, from, tables) {
-  const punct = (n, re) => !!tk[n] && tk[n].t === 'p' && re.test(tk[n].v);
-  let depth = 0;
-  for (let j = from; j < tk.length; j++) {
-    const { t, v } = tk[j];
-    if (punct(j, /^[([{]$/)) { depth++; }
-    // The call's own ")" or the comma after the first argument ends the scan.
-    else if (punct(j, /^[)\]}]$/)) { if (!depth--) { break; } }
-    else if (punct(j, /^,$/) && !depth) { break; }
-    // A literal is the text being translated when it starts the argument, is a ternary or fallback result, or is
-    // concatenated. A literal used otherwise (kind === 'self', table['key']) is not.
-    else if ((t === 'str' || t === 'tpl') && (j === from || punct(j - 1, /^[?:+|]$/) || punct(j + 1, /^\+$/))) { return 'string literal'; }
-    // A table that no FORWARDERS entry reads would never reach the bundle.
-    else if (t === 'id' && /^[A-Z][A-Z0-9_]*_(STRINGS|TEXT)$/.test(v) && !tables.has(v)) { return `unlisted table ${v}`; }
+  const isP = (x, re) => !!x && x.t === 'p' && re.test(x.v);
+  // The argument ends at the call's own ")" or at the comma after it.
+  const arg = [];
+  for (let j = from, depth = 0; j < tk.length; j++) {
+    if (isP(tk[j], /^[([{]$/)) { depth++; }
+    else if (isP(tk[j], /^[)\]}]$/)) { if (!depth--) { break; } }
+    else if (isP(tk[j], /^,$/) && !depth) { break; }
+    arg.push(tk[j]);
   }
-  return '';
+  // Index of the bracket closing the one at `open`.
+  const closing = (e, open) => {
+    for (let j = open, depth = 0; j < e.length; j++) {
+      if (isP(e[j], /^[([{]$/)) { depth++; } else if (isP(e[j], /^[)\]}]$/) && !--depth) { return j; }
+    }
+    return -1;
+  };
+  const why = (e) => {
+    let depth = 0;
+    let question = -1;
+    let fallback = -1;
+    let open = 0; // ternaries nested inside the first branch
+    for (let j = 0; j < e.length; j++) {
+      if (isP(e[j], /^[([{]$/)) { depth++; continue; }
+      if (isP(e[j], /^[)\]}]$/)) { depth--; continue; }
+      if (depth) { continue; }
+      // "??" and "||" arrive as two punctuation tokens.
+      if (isP(e[j], /^[?|]$/) && isP(e[j + 1], /^[?|]$/) && e[j].v === e[j + 1].v) {
+        if (question < 0 && fallback < 0) { fallback = j; }
+        j++;
+        continue;
+      }
+      // "?." is member access, not a ternary.
+      if (isP(e[j], /^\?$/) && !isP(e[j + 1], /^\.$/)) { if (question < 0) { question = j; } else { open++; } continue; }
+      // The ":" of the outermost ternary splits the two results; the condition itself is not translated text.
+      if (isP(e[j], /^:$/) && question >= 0) {
+        if (open) { open--; continue; }
+        return why(e.slice(question + 1, j)) || why(e.slice(j + 1));
+      }
+    }
+    if (fallback >= 0) { return why(e.slice(0, fallback)) || why(e.slice(fallback + 2)); }
+    // A literal that is the whole text, or part of a concatenation.
+    if (e.some((x, j) => (x.t === 'str' || x.t === 'tpl') && (e.length === 1 || j === 0 || isP(e[j - 1], /^\+$/) || isP(e[j + 1], /^\+$/)))) { return 'string literal'; }
+    if (isP(e[0], /^\($/) && closing(e, 0) === e.length - 1) { return why(e.slice(1, -1)); }
+    // Only TABLE.key and TABLE[...] remain acceptable.
+    const member = e.length === 3 && isP(e[1], /^\.$/) && e[2].t === 'id';
+    const index = isP(e[1], /^\[$/) && closing(e, 1) === e.length - 1;
+    if (e[0] && e[0].t === 'id' && (member || index)) { return tables.has(e[0].v) ? '' : `unlisted table ${e[0].v}`; }
+    return 'something other than an entry of a listed table';
+  };
+  return why(arg);
 }
 
 /**
@@ -243,16 +327,30 @@ function aliasProblem(tk, from, tables) {
  */
 function scanSource(file, src, { keys, errors, used, tables = forwarderTables() }) {
   const tk = tokenize(src, `src/${file}`);
-  const siteLines = new Set();
+  const lines = src.split('\n');
+  const sites = new Set(); // source offsets of the "l10n" word of every l10n.t the tokenizer saw
   let calls = 0;
   // True when tokens from `at` spell out the given words and punctuation.
   const is = (at, ...want) => want.every((w, n) => tk[at + n] && tk[at + n].t !== 'str' && tk[at + n].v === w);
   for (let i = 0; i < tk.length; i++) {
     const where = `src/${file}:${tk[i].line}`;
     if (tk[i].t !== 'id') { continue; }
-    if (ALIASES.includes(tk[i].v) && is(i + 1, '(')) {
-      const why = aliasProblem(tk, i + 2, tables);
-      if (why) { errors.push(`${where}: ${why} passed to ${tk[i].v}(); call vscode.l10n.t directly or put the text in a strings*.ts table`); }
+    // A parameter or variable typed as a translator under an unguarded name would take unchecked calls.
+    const typed = is(i + 1, ':', TRANSLATOR_TYPE) || is(i + 1, '?', ':', TRANSLATOR_TYPE);
+    if (typed && !ALIASES.includes(tk[i].v)) {
+      errors.push(`${where}: translator "${tk[i].v}" is not a guarded name (${ALIASES.join(', ')}); rename it or list it as a forwarder helper`);
+    }
+    if (ALIASES.includes(tk[i].v)) {
+      if (is(i + 1, '(')) {
+        const why = aliasProblem(tk, i + 2, tables);
+        // The helper homes loop over a table, and the pinned sites hold table entries; literals stay rejected everywhere.
+        const variable = why === 'something other than an entry of a listed table'
+          && (HELPER_HOMES.has(file) || VARIABLE_SITES.some(([f, code]) => f === file && lines[tk[i].line - 1].trim() === code));
+        if (why && !variable) { errors.push(`${where}: ${why} passed to ${tk[i].v}(); call vscode.l10n.t directly, or put the text in a strings*.ts or listed table`); }
+      }
+      // "x = tr" gives the translator a second, unguarded name. A default value of a translator parameter does not.
+      const copied = tk[i - 1] && tk[i - 1].v === '=' && tk[i - 2] && !/^[=!<>]$/.test(tk[i - 2].v) && tk[i - 2].v !== TRANSLATOR_TYPE && tk[i - 2].v !== 'Tr'; // DriftTr is an alias of Tr
+      if (copied && !is(i + 1, '(') && !is(i + 1, '=') && !is(i + 1, '.')) { errors.push(`${where}: translator ${tk[i].v} copied to another name, which would not be guarded`); }
     }
     if (TABLE_HELPERS.includes(tk[i].v) && is(i + 1, '(') && !HELPER_HOMES.has(file)) {
       const first = tk[i + 2];
@@ -268,7 +366,7 @@ function scanSource(file, src, { keys, errors, used, tables = forwarderTables() 
       continue;
     }
     if (tk[i + 2].v !== 't') { continue; }
-    siteLines.add(tk[i].line);
+    sites.add(tk[i].at);
     // l10n.t handed around as a value would carry strings this scan never sees.
     if (!is(i + 3, '(')) { errors.push(`${where}: l10n.t used without being called`); continue; }
     calls++;
@@ -277,17 +375,51 @@ function scanSource(file, src, { keys, errors, used, tables = forwarderTables() 
     // The normal case: the English text is written at the call.
     if (arg && arg.t === 'str' && whole) { keys.add(arg.v); continue; }
     const fwd = arg && arg.t === 'id' && whole ? FORWARDERS.find((f) => f.file === file && f.arg === arg.v) : undefined;
-    if (fwd) { used.set(fwd, (used.get(fwd) || 0) + 1); continue; }
+    if (fwd) {
+      used.set(fwd, (used.get(fwd) || 0) + 1);
+      // The pinned line is what ties this call to its helper name and table.
+      if (lines[tk[i].line - 1].trim() !== fwd.code) { errors.push(`${where}: forwarder line for ${fwd.table || 'the strings modules'} changed; review its FORWARDERS entry (helper, table, code)`); }
+      continue;
+    }
     errors.push(`${where}: l10n.t argument is not a string literal and is not a listed forwarder`);
   }
-  // Cross-check of the tokenizer: a line that visibly calls l10n.t must have produced a site. Without it a misread
-  // regex or quote could swallow a call and the bundle would just be shorter. Comment text is not counted.
-  src.split('\n').forEach((text, n) => {
-    const at = text.search(/\bl10n\.t\(/);
-    if (at < 0 || /^\s*(\/\/|\/\*|\*)/.test(text) || /(^|\s)\/[/*]/.test(text.slice(0, at))) { return; }
-    if (!siteLines.has(n + 1)) { errors.push(`src/${file}:${n + 1}: l10n.t( is in the text but the tokenizer did not see the call`); }
-  });
+  // Cross-check of the tokenizer: every visible l10n.t( must be a site it saw or sit inside a comment it read. Without
+  // it a misread could swallow a call and the bundle would just be shorter. Each occurrence is judged by its own
+  // offset, so a comment marker inside a string earlier on the line hides nothing.
+  for (const m of src.matchAll(/\bl10n\.t\(/g)) {
+    if (sites.has(m.index) || tk.comments.some(([from, to]) => m.index >= from && m.index < to)) { continue; }
+    errors.push(`src/${file}:${src.slice(0, m.index).split('\n').length}: l10n.t( is in the text but the tokenizer did not see the call`);
+  }
   return calls;
+}
+
+/** A forwarder whose pinned line binds a translator name must declare that name, so its calls are guarded. */
+function forwarderProblems(list) {
+  return list.flatMap((f) => {
+    if (!f.code) { return [`forwarder for ${f.table} has no pinned "code" line`]; }
+    const bound = /\b(?:const|let|var)\s+(\w+)\s*=\s*\([^()]*\)\s*(?::[^=()]+)?=>\s*vscode\.l10n\.t\(/.exec(f.code);
+    return bound && bound[1] !== f.helper ? [`forwarder for ${f.table} binds "${bound[1]}" but declares helper "${f.helper}"`] : [];
+  });
+}
+
+/**
+ * Why the compiled table modules cannot be trusted: each must exist and be no older than its source. Only these
+ * modules are read from the build output, so a stale one would put old wording into the bundle or the comparison.
+ */
+function buildProblems(src = SRC, out = OUT) {
+  const modules = FORWARDERS.map((f) => f.module).filter(Boolean);
+  // The strings*.ts modules are read from the build output as well.
+  const strings = fs.existsSync(src) ? sourceFiles(src).filter((n) => TABLE_FILE.test(n)).map((n) => n.replace(/\.ts$/, '.js')) : [];
+  return [...new Set([...modules, ...strings])].flatMap((name) => {
+    const built = path.join(out, name);
+    const source = path.join(src, name.replace(/\.js$/, '.ts'));
+    if (!fs.existsSync(built)) { return [`build output missing: ${built}; run "npm run compile" first`]; }
+    // A missing source is left to the forwarder checks, which name the table that cannot be found.
+    if (fs.existsSync(source) && fs.statSync(source).mtimeMs > fs.statSync(built).mtimeMs) {
+      return [`build output stale: ${built} is older than ${source}; run "npm run compile" first`];
+    }
+    return [];
+  });
 }
 
 /**
@@ -320,11 +452,15 @@ function readTables(file, mod, declared, keys, errors) {
 
 /**
  * Collects the strings of every l10n.t call plus the forwarded tables and the strings*.ts modules.
- * Returns { bundle: key -> English (keys sorted), calls: number of l10n.t sites, errors: why the bundle would be incomplete }.
+ * Returns { bundle: key -> English (keys sorted), calls: number of l10n.t sites, errors: why the bundle would be
+ * incomplete, unbuilt: true when the build output is missing or stale and nothing else was judged }.
  */
 function extract() {
+  // Checked first and alone: with old or absent tables every later difference would be noise.
+  const stale = buildProblems();
+  if (stale.length) { return { bundle: {}, calls: 0, errors: stale, unbuilt: true }; }
   const keys = new Set();
-  const errors = [];
+  const errors = forwarderProblems(FORWARDERS);
   const used = new Map(FORWARDERS.map((f) => [f, 0]));
   let calls = 0;
   const read = (file) => fs.readFileSync(path.join(SRC, file), 'utf8');
@@ -356,13 +492,13 @@ function extract() {
   }
   // For vscode.l10n.t("text") the key is the English text itself.
   const bundle = Object.fromEntries([...keys].sort().map((k) => [k, k]));
-  return { bundle, calls, errors, tableModules: modules.length };
+  return { bundle, calls, errors, tableModules: modules.length, unbuilt: false };
 }
 
 /** The bundle file text: the one serialization the generator writes and the check compares against. */
 const render = (bundle) => JSON.stringify(bundle, null, 2) + '\n';
 
-module.exports = { ROOT, BUNDLE_DIR, BUNDLE_FILE, extract, render, tokenize, scanSource, declaredTables, readTables };
+module.exports = { ROOT, BUNDLE_DIR, BUNDLE_FILE, FORWARDERS, extract, render, tokenize, scanSource, forwarderProblems, buildProblems, declaredTables, readTables };
 
 // Run directly: write the bundle, unless the extraction is incomplete.
 if (require.main === module) {

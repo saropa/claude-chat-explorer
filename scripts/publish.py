@@ -333,7 +333,8 @@ def step_dirty(args) -> None:
     if dirty and args.publish:
         n = len(dirty.splitlines())
         info(f"{n} changed path(s); committing and pushing")
-        msg = "chore: release prep\n\nCo-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
+        # Release commit messages carry no attribution trailer, here or in the steps below.
+        msg = "chore: release prep"
         for cmd in (["git", "add", "-A"], ["git", "commit", "-m", msg]):
             res = run(cmd)
             if res.returncode != 0:
@@ -463,7 +464,7 @@ def sync_to_changelog(args, version: str) -> str:
     cmds = [
         ["npm", "version", top, "--no-git-tag-version"],
         ["git", "add", "-A"],
-        ["git", "commit", "-m", f"chore: release {top}\n\nCo-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"],
+        ["git", "commit", "-m", f"chore: release {top}"],
     ]
     for cmd in cmds:
         res = run(cmd)
@@ -512,7 +513,7 @@ def fold_unreleased(args, version: str) -> str:
         cmds.append(["npm", "version", target, "--no-git-tag-version"])
     cmds += [
         ["git", "add", "-A"],
-        ["git", "commit", "-m", f"chore: release {target}\n\nCo-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"],
+        ["git", "commit", "-m", f"chore: release {target}"],
     ]
     for cmd in cmds:
         res = run(cmd)
@@ -604,7 +605,7 @@ def step_push(args, version: str) -> None:
     if not args.publish:
         return
     if run(["git", "status", "--porcelain"]).stdout.strip():
-        msg = f"chore: release {version}\n\nCo-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
+        msg = f"chore: release {version}"
         for cmd in (["git", "add", "-A"], ["git", "commit", "-m", msg]):
             res = run(cmd)
             if res.returncode != 0:

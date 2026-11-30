@@ -29,3 +29,18 @@ Tests: new `scripts/checks/check_l10n_extract.js` (tokenizer cases, rejected for
 Known limit: a regex written directly after `)` is read as division. A resulting unterminated string, unbalanced brace or unseen call fails the extraction; that is not proof for every input.
 
 Unverified: behavior in a running VS Code window.
+
+## Hardening (2026-11-30)
+
+This section supersedes the known limit above and the locale-key rule in the wiring description.
+
+- Regex after `)`: the tokenizer records which `)` closes an `if`, `while`, `for`, `for await` or `with` head and reads a following `/` as a regex. Remaining limit: a `/` after `}` is always read as a regex, so dividing an object literal or function expression is misread; a swallowed `l10n.t(` fails the cross-check.
+- Cross-check: each textual `l10n.t(` is matched by offset against the sites and comment ranges the tokenizer read, so a comment marker inside a string hides nothing. A string that itself contains `l10n.t(` fails the extraction.
+- Translator guard: the first argument of a translator call must be an entry of a listed table (`TABLE.key` or `TABLE[key]`, optionally through a ternary, `||` or `??`). Each forwarder entry pins its source line and declares its helper name. A `DriftTr` parameter under an unguarded name, or `x = tr`, fails. Constraint: a translator typed some other way, or renamed by destructuring or by passing it to a differently typed parameter, is not detected.
+- Options screen: VS Code 1.148.0 replaces `%key%` strings when it scans an extension (locale file first, `package.nls.json` second), read from the installed application; the repository code does not control this. `resolveLeftoverNls` (`src/optionsForm.ts`) resolves any leftover reference from the package NLS files.
+- English fallback: the test stand-in follows the argument handling and `{name}` replacement of the VS Code 1.148.0 extension host. It is a copy: a change in VS Code is not detected, and 1.146.0 was not read.
+- Ignore patterns: the logic of hub rule `packaging.l10n_tmp_not_ignored` was read against `.gitignore` and `.vscodeignore`; both cover its probe `l10n/bundle.l10n.de.tmp`. The hub rule itself was not run. A package built with temporary files present left them out.
+- Locale parity: missing or extra keys warn; empty text, changed placeholders and invalid JSON fail. The hub's `catalog_check` treats missing and orphan keys as failures only on request.
+- Build freshness: the check fails with a message naming the file when a table module in `out/` is missing or older than its source. The comparison uses modification times and covers only the modules the extractor reads.
+
+Tests for these are in `scripts/checks/check_l10n_extract.js`; the parity and freshness cases run `check_l10n.js` on a copy in a temporary folder.
