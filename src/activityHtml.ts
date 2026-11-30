@@ -410,6 +410,23 @@ addEventListener('message', (e) => {
 });`;
 
 /**
+ * Sizing that applies to the sidebar section only (the browser view keeps its own caps). The diagram takes the section's full width and, once
+ * the section has been given a height with the splitter, the full height left over by the pill and caption rows. Pure CSS layout, so it follows
+ * every sidebar or splitter resize without a script. The viewBox keeps its default "meet" fit: circles and labels scale evenly and are never
+ * stretched, so on a section that is not square the spare room stays on one axis.
+ * --dg-basis and --dg-max are set by the page (ACT_CSS) while the section has a chosen height; custom properties are inherited into the shadow root.
+ */
+const SECTION_CSS = `
+/* A column, so the diagram can absorb the height the other two rows leave. border-box keeps the padding inside a 100% height. */
+:host{display:flex;flex-direction:column;box-sizing:border-box;}
+/* Child selector: the icons are nested svg elements and must not pick up these sizes.
+   No 300px cap here, so a wide sidebar is filled. Without a chosen height the 50vh cap stops a wide sidebar from pushing the session list away.
+   min-height: below this the labels are unreadable, so a very short section scrolls instead of shrinking further. */
+:host>svg{flex:1 1 var(--dg-basis,auto);width:100%;max-width:none;min-height:80px;max-height:var(--dg-max,50vh);}
+/* The rows below keep their own height and span the section. An explicit width is needed: auto side margins in a column would otherwise shrink-wrap them. */
+#bg,#caprow{flex:none;width:100%;max-width:100%;}`;
+
+/**
  * The diagram as a section of the session list page (the Activity pane no longer exists). It lives in a shadow root so its generic
  * selectors (svg, text, .ic, #cap, .hot ...) cannot clash with the page's own styles, and so the page's CSS cannot reach it.
  * The standalone CSS and script above stay the single source: they are rewritten here for the shadow root instead of being copied.
@@ -420,7 +437,9 @@ export function activitySection(fadeMs: number, tr: Tr = fillPlain): { css: stri
     .replace(':root{', ':host{') // custom properties on the host element, inherited by the diagram
     .replace('body{', ':host{display:block;') // the page background and padding of the old standalone page now style the host
     // Theme classes sit on the page's body, outside the shadow root, so they are matched through the host's ancestors.
-    .replace(/\.(vscode-[a-z-]+) /g, ':host-context(.$1) ');
+    .replace(/\.(vscode-[a-z-]+) /g, ':host-context(.$1) ')
+    // Appended last so it wins over the standalone rules above (the host's display, the 300px width caps).
+    + SECTION_CSS;
   // The shadow root stands in for `document`, and the host element for `document.documentElement` (where --fade is kept).
   // Messages for this section are wrapped as { type: 'act', m: <original message> } so they cannot collide with the list page's own message types.
   const script = SCRIPT.replace('__FADE__', String(fadeMs))

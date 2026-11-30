@@ -15,6 +15,9 @@ export const ACT_CSS = `
 #act:has(#acth[aria-expanded=false]) #spl{display:none}
 /* User-chosen height (--ah) applies only once dragged; otherwise the body keeps its natural content height. */
 #act.sized #actb{height:var(--ah);overflow:auto}
+/* With a chosen height the diagram host fills it, and the two variables tell the shadow-root CSS (activityHtml SECTION_CSS) to give the diagram
+   whatever height the other rows leave (basis 0) and to drop the cap it has at natural height. */
+#act.sized #actd{height:100%;--dg-basis:0px;--dg-max:none}
 body.dragging{cursor:ns-resize;user-select:none}
 /* Header row: the collapse button takes the width, the settings button sits at its right end as a sibling (a button inside a button is invalid and its click would also collapse). */
 #acthr{display:flex;align-items:center;margin:4px 0 6px}
