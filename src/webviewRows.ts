@@ -80,7 +80,8 @@ const l=esc(r.hits>0?msgFill(r.hits===1?s.occurrenceTotalOne:s.occurrenceTotalMa
 return '<button class="mx'+(op?' on':'')+'" data-a="mx" aria-expanded="'+op+'" aria-controls="ml-'+esc(r.id)+'" aria-label="'+l+'" data-tip="'+l+'">'+CHEV+'<span class="ls">'+esc(msgFill(s.plusMore,n))+'</span><span class="lt">'+esc(s.showLess)+'</span></button>';}
 function sxHtml(r){const op=mOpen.has(r.id),more=(r.mc||0)-1;
 /* a digest-only hit gets the labeled digest snippet (dgSnip), which opens the Digest section instead of resuming */
-return '<div class="sx">'+(r.snippet?(r.snipDig?dgSnip(r):'<div class="s" data-tip="k:snip">'+snip(r)+'</div>'):'')+(more>0?mxBtn(r,more,op):'')+(op&&more>0?mlHtml(r):'')+'</div>';}
+/* snipPath: the only match is a file path, listed by the header's file icon, so no path line is drawn; a click on the row opens the chat, as a click on that line did */
+return '<div class="sx">'+(r.snippet&&!r.snipPath?(r.snipDig?dgSnip(r):'<div class="s" data-tip="k:snip">'+snip(r)+'</div>'):'')+(more>0?mxBtn(r,more,op):'')+(op&&more>0?mlHtml(r):'')+'</div>';}
 function mxToggle(id){if(mOpen.has(id))mOpen.delete(id);else{mOpen.add(id);if(!ex[id])askExpand(id,0,true);}rerender();rowFocus(id,'.mx');}
 function mxKey(e,t){const id=t.dataset.id,m=t.querySelector('.mx');if(!m)return false;
 const op=mOpen.has(id);if((e.key==='ArrowRight'&&!op)||(e.key==='ArrowLeft'&&op)){e.preventDefault();mxToggle(id);return true;}return false;}

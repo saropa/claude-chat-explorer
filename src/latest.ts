@@ -19,5 +19,7 @@ export function latestFields(l: Latest, own: Hit | null, subs: Array<[Chat, Hit]
   else if (l.hit.role >= 0) { out.snipRole = l.hit.role === 0 ? 'user' : 'assistant'; }
   // A digest-only snippet has no message: the row labels it "Digest" and a click opens the Digest section.
   if (l.hit.dig) { out.snipDig = true; }
+  // The only match is a file path: the row draws no snippet line for it (the file icon's tooltip lists the paths).
+  if (l.hit.path) { out.snipPath = true; }
   return out;
 }

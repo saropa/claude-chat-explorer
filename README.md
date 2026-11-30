@@ -204,7 +204,7 @@ Off by default (`saropaChats.webSessions.enabled`). When on, a Local | Web toggl
 
 ## Find the session that edited a file
 
-Right-click a file in the Explorer, the editor or its tab and choose "Saropa: Find Related Sessions". The panel opens and searches `file:<path>`. Each row has an edited or read pill, and edited sessions rank first. The status bar shows the count for the active file (`saropaChats.showFileSessionsStatusBar`).
+Right-click a file in the Explorer, the editor or its tab and choose "Saropa: Find Related Sessions". The panel opens and searches `file:<path>`. Each row has an icon on its title line: a pencil (edited or written), an eye (read or searched) or a speech bubble (only mentioned in text or commands). The icon's tooltip lists the matching paths. Edited sessions rank first. The status bar shows the count for the active file (`saropaChats.showFileSessionsStatusBar`).
 
 ## API for other extensions
 

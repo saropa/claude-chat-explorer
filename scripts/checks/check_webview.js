@@ -17,6 +17,7 @@ H.start();
 run("{const real=patch;patch=function(el,h){el.innerHTML=h;return real(el,h);};}", 'wrap patch');
 const asyncChecks = [];
 if (!errors.length) drive();
+if (!errors.length) touchChecks((name, ok) => { if (!ok) { fail(name); } });
 Promise.all(asyncChecks).then(report);
 
 function drive() {
@@ -496,6 +497,53 @@ function ctxPopChecks(rid, check, step) {
   check('drift line: Show Output posts digestOutput', posted.filter((m) => m.type === 'digestOutput').length === outBefore + 1);
   step('drift cleared', () => deliver({ type: 'digestDrift', text: '', action: 'Show Output' }));
   check('drift line: hidden when both counts are 0 (empty text)', dgw.hidden === true && dgw.innerHTML === '');
+}
+
+// file:/edited: attribution and the row's file icon: stored Windows paths against forward-slash queries, a mention-only
+// chat, and what the row, its tooltip and the card list show for each.
+function touchChecks(check) {
+  const lib = (m) => require(path.join(OUT, m + '.js'));
+  const { compile } = lib('query'), { matchChat } = lib('match'), { touchFields } = lib('touch'), { latestOf, latestFields } = lib('latest'), { expandChat } = lib('search');
+  const o = { cs: false, ww: false, re: false, any: false, subs: false, when: 'any', last: 0 }, ctx = { pins: new Set(), tags: {} };
+  const EDITED = 'D:\\w\\src\\a.ts', READ = 'D:\\w\\src\\b.ts';
+  const chat = { id: 'c', files: [{ path: EDITED, edited: true }, { path: READ, edited: false }], bloom: new Uint8Array(64).fill(255), mtime: 1, last: 1 };
+  const text = 'see lib/zz.ts';
+  const rec = { text, ends: [text.length], ts: [1], roles: [0], cmds: [], cmdAt: [], lines: [1] };
+  const ix = { rec: () => rec, subsOf: () => [] };
+  const find = (q) => {
+    const c = compile(q, o), hit = matchChat(chat, c, ctx, 'c', () => rec, 1);
+    if (!hit) { return null; }
+    return Object.assign({ c, snippet: hit.snippet }, latestFields(latestOf(hit, []), hit, []), touchFields([chat], c, 1));
+  };
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const a = find('file:src/a.ts'), b = find('file:src/b.ts'), e = find('edited:src/a.ts'), m = find('file:lib/zz.ts'), both = find('file:src/a.ts file:lib/zz.ts');
+  check('file: with forward slashes matches a backslash path and reports it edited with the stored path', !!a && a.touch === 'edited' && same(a.touched, { edited: [EDITED], read: [], mentioned: false }) && a.snipPath === true);
+  check('file: reports a read file as read with the stored path', !!b && b.touch === 'read' && same(b.touched, { edited: [], read: [READ], mentioned: false }));
+  check('edited: with forward slashes matches a backslash path', !!e && e.touch === 'edited' && same(e.touched.edited, [EDITED]));
+  check('edited: does not match a file that was only read', find('edited:src/b.ts') === null);
+  check('a mention-only chat is mentioned, never read or edited, and draws no echoed snippet', !!m && m.touch === 'mentioned' && same(m.touched, { edited: [], read: [], mentioned: true }) && m.snipPath === true);
+  check('a chat with an edit and a mention keeps both', !!both && both.touch === 'edited' && both.touched.mentioned === true && same(both.touched.edited, [EDITED]));
+  // macOS and Linux store forward slashes already: the normalizer must leave that matching as it was.
+  const MAC = '/Users/x/proj/test/a_test.dart', MACR = '/Users/x/proj/test/b_test.dart';
+  const mac = Object.assign({}, chat, { files: [{ path: MAC, edited: true }, { path: MACR, edited: false }] });
+  const macFind = (q) => {
+    const c = compile(q, o);
+    return matchChat(mac, c, ctx, 'c', () => rec, 1) ? touchFields([mac], c, 1) : null;
+  };
+  const me = macFind('edited:test/a_test.dart'), mf = macFind('file:test/a_test.dart'), mr = macFind('file:test/b_test.dart');
+  check('macOS paths: file: and edited: match and keep the stored path', !!me && !!mf && me.touch === 'edited' && mf.touch === 'edited' && same(me.touched.edited, [MAC]) && same(mf.touched.edited, [MAC]));
+  check('macOS paths: a read file is read, and edited: does not match it', !!mr && mr.touch === 'read' && same(mr.touched.read, [MACR]) && macFind('edited:test/b_test.dart') === null);
+  const files = (r) => expandChat(ix, chat, r.c, o, ctx, 0).files;
+  check('the card lists the real file for a match and no file for a mention', same(files(a), [{ path: EDITED, edited: true }]) && same(files(m), []));
+  const row = (r) => ({ file: '/x.jsonl', id: 'touch-row', title: 'T', hits: 1, last: 1, snippet: r.snippet, ranges: [], score: 0, project: 'p', msgs: 1, first: 1, edited: 0, size: 1, snipPath: r.snipPath, touch: r.touch, touched: r.touched });
+  const html = (r) => run('rowHtml(' + JSON.stringify(row(r)) + ')', 'touch row');
+  const ha = html(a), hm = html(m);
+  check('a path-only row has the file icon, its accessible name with the path, and no snippet or meta line', /class="tc ed" role="img" aria-label="Edited or written\n[^"]*a\.ts" data-tip="k:touch"/.test(ha) && /class="hd tch"/.test(ha) && !/class="s"|class="mt"/.test(ha));
+  check('a mention row says mentioned, not read, and does not echo the query', /aria-label="Mentioned in text or commands"/.test(hm) && !/Read or searched|lib\/zz\.ts|class="s"/.test(hm));
+  const tip = run('tipTouch(' + JSON.stringify(row(both)) + ')', 'touch tip');
+  check('the tooltip lists each kind present', /<b>Edited or written<\/b><p class="tsm">D:\\w\\src\\a\.ts<\/p>/.test(tip) && /<b>Mentioned in text or commands<\/b>$/.test(tip));
+  const cmd = Object.assign(row(a), { snippet: 'git log', snipPath: undefined });
+  check('a row with a real snippet keeps its line', /<div class="s" data-tip="k:snip">git log<\/div>/.test(run('rowHtml(' + JSON.stringify(cmd) + ')', 'snippet row')));
 }
 
 function report() { H.report('panel script ran ' + posted.length + ' posts, no exceptions'); }

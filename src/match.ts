@@ -22,12 +22,21 @@ export function scoreOf(title: string, terms: RegExp[], weightSum: number, last:
 
 export const weightAt = (ts: number, now: number): number => 1 / (1 + Math.max(0, (now - ts) / DAY) / 30);
 
-/** True when the record text or a command mentions the (lowercased) path, with either slash direction. */
+/**
+ * The one form paths and path values are compared in: lowercase with forward slashes. The "Find Related Sessions"
+ * command searches file:<a/b> while Windows tool calls record backslashes, so a plain substring test missed the file
+ * field and reported an edited file as only mentioned.
+ */
+export const normPath = (s: string): string => s.toLowerCase().replace(/\\/g, '/');
+
+/** True when the record text or a command mentions the path, with either slash direction. */
 function textMentions(rec: Rec, v: string): boolean {
-  const alt = v.replace(/\//g, '\\');
-  const lower = rec.text.toLowerCase();
-  return lower.includes(v) || lower.includes(alt) || rec.cmds.some((x) => { const l = x.toLowerCase(); return l.includes(v) || l.includes(alt); });
+  const n = normPath(v);
+  return normPath(rec.text).includes(n) || rec.cmds.some((x) => normPath(x).includes(n));
 }
+
+/** True when the stored path contains the file:/edited: value, both normalized. */
+export const pathHas = (path: string, v: string): boolean => normPath(path).includes(normPath(v));
 
 /** Files, commands, tags, git facts or digest lines matched by one token (case-insensitive substring; tags exact, of tagId); commands only inside win. dg is the chat's digest text, if it has one. */
 export function matchedBy(c: Chat, rec: Rec | undefined, t: Token, ctx: Ctx, tagId: string, win?: Win, dg?: DigestLine[]): string[] {
@@ -35,12 +44,12 @@ export function matchedBy(c: Chat, rec: Rec | undefined, t: Token, ctx: Ctx, tag
   // digest: reads the stored digest only; a chat without one (or a subagent, whose facts live in the parent's digest) never matches it.
   if (t.kind === 'digest') { return dg ? digestHits(dg, t.value) : []; }
   if (t.kind === 'file') {
-    const hit = c.files.filter((f) => has(f.path)).map((f) => f.path);
+    const hit = c.files.filter((f) => pathHas(f.path, t.value)).map((f) => f.path);
     if (hit.length || !rec) { return hit; }
     // Fallback: the path is only mentioned (untracked file, prose, Bash), never a tool file field.
     return textMentions(rec, t.value) ? [t.value] : [];
   }
-  if (t.kind === 'edited') { return c.files.filter((f) => f.edited && has(f.path)).map((f) => f.path); }
+  if (t.kind === 'edited') { return c.files.filter((f) => f.edited && pathHas(f.path, t.value)).map((f) => f.path); }
   if (t.kind === 'cmd') { return rec ? rec.cmds.filter((x, i) => has(x) && (!win || inWin(win, rec, rec.cmdAt[i]))) : []; }
   if (t.kind === 'sha' || t.kind === 'pr' || t.kind === 'branch') { return gitMatched(c, t); }
   return (ctx.tags[tagId] ?? []).includes(t.value) ? [t.value] : [];
@@ -68,7 +77,7 @@ export function eachHit(rec: Rec, re: RegExp, fn: (i: number, at: number) => voi
 }
 
 /** at: time of the newest matching message (0 when only tokens matched); role: its role (0 user, 1 assistant, -1 none); mc: distinct matching messages; dig: the snippet is a digest line (a digest-only hit, no message). */
-export interface Hit { hits: number; weightSum: number; snippet: string; ranges: Range[]; at: number; role: number; mc: number; dig?: boolean; }
+export interface Hit { hits: number; weightSum: number; snippet: string; ranges: Range[]; at: number; role: number; mc: number; dig?: boolean; path?: boolean; }
 
 interface Body { counts: number[]; weightSum: number; msg: number; idx: number; mc: number; }
 
@@ -92,13 +101,15 @@ function scanBody(rec: Rec, terms: RegExp[], now: number, win?: Win): Body {
 }
 
 /** Snippet from the first non-tag token match when no plain term matched a message; dig marks a digest: token's line. */
-function tokenSnippet(c: Compiled, found: string[][]): { snippet: string; ranges: Range[]; dig?: boolean } {
+function tokenSnippet(c: Compiled, found: string[][]): { snippet: string; ranges: Range[]; dig?: boolean; path?: boolean } {
   const i = c.tokens.findIndex((t) => t.kind !== 'tag');
   if (i < 0) { return { snippet: '', ranges: [] }; }
   const s = found[i][0], at = s.toLowerCase().indexOf(c.tokens[i].value);
-  const out: { snippet: string; ranges: Range[]; dig?: boolean } = { snippet: s, ranges: at >= 0 ? [[at, at + c.tokens[i].value.length]] : [] };
+  const out: { snippet: string; ranges: Range[]; dig?: boolean; path?: boolean } = { snippet: s, ranges: at >= 0 ? [[at, at + c.tokens[i].value.length]] : [] };
   // The row labels a digest line "Digest" and opens the card at the Digest section, so the source must travel with the snippet.
   if (c.tokens[i].kind === 'digest') { out.dig = true; }
+  // A file token's snippet is just a path, which the row's file icon already lists; a command or git snippet is not.
+  if (c.tokens[i].kind === 'file' || c.tokens[i].kind === 'edited') { out.path = true; }
   return out;
 }
 

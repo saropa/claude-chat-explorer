@@ -400,11 +400,10 @@ export const SIDEBAR_STRINGS = {
   ctxLags: 'Lags one turn: the latest reply is not counted yet.',
   ctxApprox: 'approximate: model window inferred',
 
-  // File touch pill.
-  touchEditedTip: 'Edited this file',
-  touchReadTip: 'Only read this file',
-  touchEdited: 'edited',
-  touchRead: 'read',
+  // Headings of the file icon tooltip on file: and edited: results; the matching paths follow each one.
+  touchEditedHead: 'Edited or written',
+  touchReadHead: 'Read or searched',
+  touchMentionedHead: 'Mentioned in text or commands',
 
   // Summary line and the subset notice.
   sumResultsOne: '{1} result',

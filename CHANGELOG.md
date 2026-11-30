@@ -33,6 +33,19 @@ at the end of this file.
 
 ---
 
+## Unreleased
+
+File search results are less busy, with one icon on the title line showing what each session did with the file.
+
+### Fixed
+
+- Windows only: a `file:` or `edited:` search written with forward slashes now matches the stored backslash paths, so a session that read or edited the file is recognized as such. macOS and Linux paths already matched.
+- A session that only mentions a path in text or commands is no longer reported as having read it, and its details no longer list the search text as a file that was read.
+
+### Updated
+
+- In `file:` and `edited:` results, the read or edited pill and the path line are replaced by an icon on the title line: pencil (edited or written), eye (read or searched) or speech bubble (only mentioned in text or commands). Its tooltip lists the matching paths.
+
 ## 1.4.2
 
 Each session row now shows context fill once, as a ring measured against the model's context window. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/#v1-4-2)

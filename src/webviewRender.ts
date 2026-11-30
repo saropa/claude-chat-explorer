@@ -62,7 +62,8 @@ const ti0=r.titleShown&&(!op||r.titleShown===r.title)?marked(r.titleShown,r.titl
 /* the three toggle buttons name their action in the tooltip and the accessible name alike */
 const al=esc(ia?L_SIDEBAR.unarchive:L_SIDEBAR.archive),pl=esc(p?L_SIDEBAR.unpin:L_SIDEBAR.pin),dl=esc(op?L_SIDEBAR.hideDetails:L_SIDEBAR.details);
 /* the status dot no longer sits at the left: it lives inside the context ring slot at the far right of .rc (see slotHtml) */
-return '<div class="hd"><span class="t" data-tip="k:title">'+ti+'</span>'+rcHtml(r,op,Date.now())+'<span class="ia">'
+/* tch: the header carries a file icon, so the hover actions must leave room for it (TOUCH_CSS) */
+return '<div class="hd'+(r.touch?' tch':'')+'"><span class="t" data-tip="k:title">'+ti+'</span>'+rcHtml(r,op,Date.now())+'<span class="ia">'
 +'<button class="ic tg'+(tg?' on':'')+'" data-a="addtag" data-tip="'+esc(L_SIDEBAR.addTag)+'" aria-label="'+esc(L_SIDEBAR.addTag)+'">'+TAG_SVG+'</button>'
 +'<button class="ic ar'+(ia?' on':'')+'" data-a="arch" data-tip="'+al+'" aria-label="'+al+'">'+(ia?UNARCH_SVG:ARCH_SVG)+'</button>'
 +'<button class="ic pn'+(p?' on':'')+'" data-a="pin" data-tip="'+pl+'" aria-label="'+pl+'" aria-pressed="'+p+'">'+(p?'★':'☆')+'</button></span>'

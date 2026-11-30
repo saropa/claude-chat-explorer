@@ -65,6 +65,12 @@ export interface SubResult {
   descShown?: string; descRanges?: Array<[number, number]>; // desc with the match kept in view
 }
 
+/**
+ * Matching files of a file: or edited: search: stored paths edited or written, and read or searched. mentioned: some
+ * file: value matched no file tool call and was found only in message text or a command, so it has no path to list.
+ */
+export interface Touched { edited: string[]; read: string[]; mentioned: boolean; }
+
 export interface Result {
   file: string; // source .jsonl path
   id: string; title: string; hits: number; last: number; project: string;
@@ -75,7 +81,9 @@ export interface Result {
   self?: boolean; // false when only subagents matched
   snipAt?: number; snipSub?: string; snipDesc?: string; snipRole?: string; mc?: number; // newest match: time, subagent type and description, role; mc = matching messages (own and subagents)
   subs?: SubResult[]; subTotal?: number;
-  touch?: 'edited' | 'read'; // file:/edited: searches: whether the chat edited or only read a matching file
+  touch?: 'edited' | 'read' | 'mentioned'; // file:/edited: searches: the strongest thing the chat did with a matching file (the row icon)
+  touched?: Touched; // the matching paths per kind, listed in the icon's tooltip
+  snipPath?: boolean; // the snippet is only a matched file path, so the row shows no snippet line
   dg?: boolean; dgGoal?: string; dgStale?: boolean; // the chat has a digest (list marker), its goal line (marker tooltip) and whether the chat changed since
   snipDig?: boolean; // the snippet is a digest line: a digest-only hit, labeled "Digest", that opens the card at the Digest section
 }

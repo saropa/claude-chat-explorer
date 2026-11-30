@@ -85,13 +85,15 @@ return '<span class="tm" role="img" aria-label="'+esc(msgFill(latest?L_SIDEBAR.l
 const CHART_SVG='<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M3 13V8M8 13V3M13 13V6"/></svg>';
 function hugeIcon(r){const h=esc(L_SIDEBAR.hugeSession);return statusesOf(r,pins.has(r.id),Date.now(),(dots[r.id]||{}).s).includes('huge')?'<span class="hg" role="img" aria-label="'+h+'" data-tip="'+h+'">'+CHART_SVG+'</span>':'';}
 /* An open row hides the details (project, time, git) because the expanded panel shows them, but keeps the ring slot so the status dot stays visible now that it no longer sits at the row's left. */
-function rcHtml(r,op,now){if(op)return '<span class="rc">'+slotHtml(r)+'</span>';const q=r.hits>0,dc=decorated(r);
+/* The file icon sits just before the slot, on open rows too, so what a file search matched is never hidden. */
+function rcHtml(r,op,now){if(op)return '<span class="rc">'+touchIcon(r)+slotHtml(r)+'</span>';const q=r.hits>0,dc=decorated(r);
 return '<span class="rc">'+(all.checked&&r.project?'<span class="pj" data-tip="'+esc(L_SIDEBAR.projectFolder)+'">'+esc(r.project)+'</span>':'')+pinStar(r)
-+(dc?gitIcon(r)+hugeIcon(r):'')+dgMark(r)+timeText(stamp(r),now,q&&!!r.snipAt)+slotHtml(r)+'</span>';} /* slot last: a fixed-width column at the far right so rings and dots line up across rows; dgMark: the digest marker shows on every row that has a digest, decorated or not */
++(dc?gitIcon(r)+hugeIcon(r):'')+dgMark(r)+timeText(stamp(r),now,q&&!!r.snipAt)+touchIcon(r)+slotHtml(r)+'</span>';} /* slot last: a fixed-width column at the far right so rings and dots line up across rows; dgMark: the digest marker shows on every row that has a digest, decorated or not */
 function pinStar(r){const p=esc(L_SIDEBAR.pinned);return pins.has(r.id)?'<span class="pst" role="img" aria-label="'+p+'" data-tip="'+p+'">★</span>':'';}
-function metaHtml(r,now){const q=r.hits>0,t=touchPill(r),sp=q&&r.snipSub!==undefined?saPill(r.snipSub,'k:snipsub'):'';
-if(!t&&!sp)return '';
-return '<div class="mt">'+t+sp+'</div>';}
+/* the meta line holds only the subagent pill, so a row without one gets no extra line */
+function metaHtml(r,now){const q=r.hits>0,sp=q&&r.snipSub!==undefined?saPill(r.snipSub,'k:snipsub'):'';
+if(!sp)return '';
+return '<div class="mt">'+sp+'</div>';}
 function qSync(){document.body.classList.toggle('qa',!!q.value.trim());}
 /* Collapsible section headers (Account & Usage is a <details>, the other two are buttons). The extension saves each state per workspace and sends it back with 'restore'. */
 const SECS={sm:{h:'smh',b:'smb'},act:{h:'acth',b:'actb'}};

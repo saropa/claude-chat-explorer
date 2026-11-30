@@ -177,7 +177,11 @@ function tokenFinds(chat: Chat, rec: Rec, c: Compiled, ctx: Ctx, files: Map<stri
   for (const t of c.tokens) {
     if (t.kind === 'cmd') { matchedBy(chat, rec, t, ctx, chat.id, win).forEach((s) => cmds.add(s)); }
     if (t.kind === 'file' || t.kind === 'edited') {
-      for (const p of matchedBy(chat, rec, t, ctx, chat.id)) { files.set(p, files.get(p) || chat.files.some((f) => f.path === p && f.edited)); }
+      for (const p of matchedBy(chat, rec, t, ctx, chat.id)) {
+        // A text-only match returns the query value, not a file: listing it would show it as a file that was read.
+        if (!chat.files.some((f) => f.path === p)) { continue; }
+        files.set(p, files.get(p) || chat.files.some((f) => f.path === p && f.edited));
+      }
     }
   }
 }
