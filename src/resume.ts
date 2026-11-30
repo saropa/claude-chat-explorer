@@ -3,6 +3,9 @@ import { isSessionId } from './sessionId';
 
 export { isSessionId };
 
+/** Extension id of the agent that takes a resume; also the authority of its URI handler. */
+export const AGENT_EXTENSION_ID = 'anthropic.claude-code';
+
 /**
  * Resume a chat in the Claude Code panel; falls back to its URI handler, which offers install when absent.
  * Resolves true when one of the two ways took the request, false when both failed or the id was invalid. The toast and log lines are
@@ -16,7 +19,7 @@ export async function openChat(id: string, log: (msg: string) => void): Promise<
     return true;
   } catch (e) { log('claude-vscode.primaryEditor.open failed: ' + String(e)); }
   try {
-    const uri = vscode.Uri.parse(`${vscode.env.uriScheme}://anthropic.claude-code/open?session=${encodeURIComponent(id)}`);
+    const uri = vscode.Uri.parse(`${vscode.env.uriScheme}://${AGENT_EXTENSION_ID}/open?session=${encodeURIComponent(id)}`);
     // openExternal resolves false when VS Code did not hand the URI over; only true counts as opened.
     if (await vscode.env.openExternal(uri)) { return true; }
   } catch (e) { log('agent URI fallback failed: ' + String(e)); }
