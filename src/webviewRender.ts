@@ -81,11 +81,13 @@ function sessRows(a){const g=openFirst(a);if(!g.top.length||!g.rest.length)retur
 return g.top.map(rowHtml).join('')+'<div class="osep" role="separator"></div>'+sessBody(g.rest);}
 function sessHtml(keep){if(!sessOn||!sess)return '';
 /* 'No matches' is the host's code (compared here and in openFirst); only the sentence shown for it is translated */
-const nm=lastMsg==='No matches'?'<div class="nm">'+msgFill(esc(L_SIDEBAR.noMatchesFor),'<b>'+esc(lastQ)+'</b>')+'</div>':'';
+const nm=lastMsg==='No matches'?'<div class="nm">'+esc(L_SIDEBAR.noMatches)+'</div>':'';
 if(!keep.length)return nm;
+/* the session list stays under a no-match notice by design (a way to open a session without clearing the search); the caption says so, and is added only when rows follow */
+const cap=nm?'<div class="nmh">'+esc(L_SIDEBAR.noMatchesList)+'</div>':'';
 const a=ordered(keep,sort.value==='score'?'time':sort.value),body=sessRows(a);
-if(sort.value==='time'||!pinShown())return nm+body;
-return nm+sec('sec:all',L_SIDEBAR.allSessions,a.length,body,'sl',takeNote());}
+if(sort.value==='time'||!pinShown())return nm+cap+body;
+return nm+cap+sec('sec:all',L_SIDEBAR.allSessions,a.length,body,'sl',takeNote());}
 function pinnedLive(){return pinned.filter(r=>!arch.has(r.id));}
 function pinShown(){return sessOn&&!lastQ&&!busy&&pinnedLive().length>0;}
 function sessBase(){return hasResults||!sessOn||!sess?[]:(pinShown()?sess.rows.filter(r=>!pins.has(r.id)):sess.rows);}

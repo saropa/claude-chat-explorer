@@ -148,6 +148,12 @@ function drive() {
   step('expand under query', () => { run('openCard(' + JSON.stringify(id(2)) + ');rerender();', 'open card q'); deliver(expandReply(2, { items: [item, Object.assign({}, item, { i: 1 })], total: 2 })); });
   step('lite expand', () => deliver(expandReply(2, { lite: true, related: undefined, git: undefined, files: undefined, commands: undefined })));
   step('search done empty', () => deliver({ type: 'done', sn: 0, results: [], searched: 'zzz' }));
+  // No-match state: a one-line notice without the search term, and a caption only when session rows follow it.
+  step('no-match with rows', () => run("sessOn=true;lastQ='zzqterm';hasResults=false;lastRs=[];busy=false;sess={rows:[" + JSON.stringify(row(1)) + "],total:1,arch:[],archTotal:0};render([],'No matches');", 'no-match rows'));
+  check('no-match notice is one short line without the search term', list.innerHTML.includes('<div class="nm">No matches</div>') && !list.innerHTML.includes('zzqterm'));
+  check('rows under the no-match notice are captioned', list.innerHTML.indexOf('class="nm"') < list.innerHTML.indexOf('class="nmh"') && list.innerHTML.indexOf('class="nmh"') < list.innerHTML.indexOf('data-id="' + id(1) + '"'));
+  step('no-match without rows', () => run("sess={rows:[],total:0,arch:[],archTotal:0};render([],'No matches');", 'no-match bare'));
+  check('no caption when no rows follow the notice', list.innerHTML.includes('class="nm"') && !list.innerHTML.includes('class="nmh"'));
   step('search error', () => deliver({ type: 'error', message: 'Search timed out' }));
   step('short query', () => deliver({ type: 'short', message: 'Type at least 2 characters' }));
   step('results', () => deliver({ type: 'results', sn: 0, results: [hit(1)], searched: 'match' }));
