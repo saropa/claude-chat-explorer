@@ -60,9 +60,13 @@ LINK_PREFIX = "[saropa.com]("
 # A line that is nothing but that link. A line with more text after the link is entry text.
 LINK_LINE = re.compile(re.escape(LINK_PREFIX) + r"[^)]*\)\s*$")
 # The "### " groups of a release section, in the order they appear. Empty groups are left out.
-GROUPS = ("Added", "Fixed", "Updated")
+# "Internal" holds work with no effect on what an extension user sees or does.
+GROUPS = ("Added", "Fixed", "Updated", "Internal")
 # Commit-subject types that map to a group; every other subject is an update.
-COMMIT_GROUPS = (("feat", "Added"), ("fix", "Fixed"))
+COMMIT_GROUPS = (
+    ("feat", "Added"), ("fix", "Fixed"),
+    ("test", "Internal"), ("chore", "Internal"), ("ci", "Internal"), ("build", "Internal"), ("refactor", "Internal"),
+)
 # Substrings a URL must contain one of (github.com/saropa/... is also Saropa, kept explicit).
 ALLOWED_URLS = ("github.com/saropa/claude-chat-explorer", "saropa.com")
 REQUIRED_IN_VSIX = {
@@ -449,11 +453,11 @@ def rule_around(lines: list, head: int) -> None:
 
 
 def entry_group(entry: str) -> str:
-    """Group for a bullet that sits under no Added / Fixed / Updated heading, from its label.
+    """Group for a bullet that sits under none of the GROUPS headings, from its label.
 
-    Only "Added:" and "Fixed:" name their own group; changes, removals and unlabeled
-    bullets are all updates."""
-    m = re.match(r"[-*]\s+(Added|Fixed):", entry)
+    Only "Added:", "Fixed:" and "Internal:" name their own group; changes, removals and
+    unlabeled bullets are all updates."""
+    m = re.match(r"[-*]\s+(Added|Fixed|Internal):", entry)
     return m.group(1) if m else "Updated"
 
 
@@ -462,9 +466,9 @@ def parse_section(body: list) -> tuple:
 
     intro is the prose that belongs to no bullet; groups maps each GROUPS name to its entry
     lines. A bullet keeps its continuation and nested lines, so it moves as one unit. A
-    "### Added/Fixed/Updated" heading decides the group of the bullets under it,
+    "### " heading naming one of GROUPS decides the group of the bullets under it,
     "### Changed" and "### Removed" mean Updated, and under any other heading (or none) the
-    bullet's own label decides."""
+    bullet's own label decides. An "Internal:" label wins over any heading."""
     intro, groups = [], {name: [] for name in GROUPS}
     forced = None  # group set by the current "### " heading
     entry = None  # list the current bullet was added to; None between bullets
@@ -481,7 +485,9 @@ def parse_section(body: list) -> tuple:
             entry, gap = None, False
             continue
         if re.match(r"[-*]\s", line):
-            entry = groups[forced or entry_group(line)]
+            label = entry_group(line)
+            # "Internal:" is explicit: a heading must not pull it into a user-facing group.
+            entry = groups[label if label == "Internal" else forced or label]
             entry.append(line)
         elif entry is not None and (line[0] in " \t" or not gap):
             # Indented text belongs to the bullet even after a blank line; unindented text
@@ -572,7 +578,7 @@ def fold_unreleased(args, version: str) -> str:
 
     The package.json version is bumped to the next minor (n.m+1.0) via npm
     version, and the bullets become the new entry, grouped under "### Added",
-    "### Fixed" and "### Updated". If the target entry already exists, the two are
+    "### Fixed", "### Updated" and "### Internal". If the target entry already exists, the two are
     merged group by group. A real run commits (step_push pushes).
     """
     path = ROOT / "CHANGELOG.md"
@@ -685,7 +691,8 @@ def bump_past_released_tag(args, version: str) -> str:
     head = next((i for i, ln in enumerate(lines) if ln.startswith("## ")), len(lines))
     bullets = []
     for note in notes:
-        # "feat(scope)!: x" is Added, "fix: x" is Fixed; the label matches the group.
+        # "feat(scope)!: x" is Added, "fix: x" is Fixed, "ci: x" is Internal (see
+        # COMMIT_GROUPS); the label matches the group.
         group = next((g for kind, g in COMMIT_GROUPS if re.match(rf"{kind}(\([^)]*\))?!?:", note)), "Updated")
         bullets.append(f"- {'Changed' if group == 'Updated' else group}: {note}")
     older = head < len(lines)

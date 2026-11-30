@@ -176,7 +176,7 @@ def section_rules() -> None:
 
 
 def groups() -> None:
-    """Release sections are grouped under "### Added", "### Fixed", "### Updated"."""
+    """Release sections are grouped under "### Added", "### Fixed", "### Updated", "### Internal"."""
     top = "# C\n\n---\n\n"
     old = f"## 1.3.0\n\n{link('v1-3-0')}\n\n### Fixed\n\n- old\n"
     new = f"## 1.4.0\n\n{link('v1-4-0')}\n\n"
@@ -205,6 +205,15 @@ def groups() -> None:
          unreleased("Intro.\n\n- Changed: c\n  - nested\n\n  more\n- Added: a\nwrapped\n") + old,
          f"{top}{new}Intro.\n\n### Added\n\n- Added: a\nwrapped\n\n"
          f"### Updated\n\n- Changed: c\n  - nested\n\n  more\n{end}"),
+        # "Internal:" sorts last, and wins even under another group's heading.
+        ("groups: internal label",
+         unreleased("- Internal: i\n- Added: a\n\n### Fixed\n\n- Internal: j\n- f\n") + old,
+         f"{top}{new}### Added\n\n- Added: a\n\n### Fixed\n\n- f\n\n"
+         f"### Internal\n\n- Internal: i\n- Internal: j\n{end}"),
+        # The heading, not the label, keeps an already sorted entry in Internal when merging.
+        ("groups: internal merged",
+         unreleased("### Internal\n\n- Fixed: i2\n") + new + f"### Internal\n\n- i1\n{end}",
+         f"{top}{new}### Internal\n\n- Fixed: i2\n- i1\n{end}"),
         # No older entry: the file must not end in a blank line.
         ("groups: only section in the file",
          f"{top}## Unreleased\n\n- Added: a\n", f"{top}{new}### Added\n\n- Added: a\n"),
@@ -223,14 +232,17 @@ def groups() -> None:
         def run_log(cmd, env=None):
             """The sandbox's fake, with one commit subject of each kind in the log."""
             if cmd[:2] == ["git", "log"]:
-                return subprocess.CompletedProcess(cmd, 0, "docs: d\nfix(a)!: f\nfeat(b): n\nchore: release 1.3.0\n", "")
+                return subprocess.CompletedProcess(cmd, 0, "docs: d\nfix(a)!: f\nfeat(b): n\ntest: t\nchore(deps): c\nci: i\nbuild: b\n"
+                                                   "refactor(x): r\nchore: release 1.3.0\n", "")
             return fake(cmd, env)
 
         publish.run = run_log
         publish.step_version(REAL)
         text = path.read_text(encoding="utf-8")
     want = (f"{top}{new}### Added\n\n- Added: feat(b): n\n\n### Fixed\n\n- Fixed: fix(a)!: f\n\n"
-            f"### Updated\n\n- Changed: docs: d\n{end}")
+            f"### Updated\n\n- Changed: docs: d\n\n"
+            f"### Internal\n\n- Internal: test: t\n- Internal: chore(deps): c\n- Internal: ci: i\n"
+            f"- Internal: build: b\n- Internal: refactor(x): r\n{end}")
     check(f"groups: git log subjects (got {text!r})", text == want)
 
     # GitHub release notes keep the group headings and stop at the next release.
