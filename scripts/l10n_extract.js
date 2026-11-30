@@ -25,9 +25,6 @@ const FORWARDERS = [
     code: 'const driftText = (): DriftText => driftTextWith((m, ...a) => vscode.l10n.t(m, ...a));' },
   { file: 'digestRun.ts', arg: 'v', module: 'webviewDigest.js', table: 'DIGEST_TEXT',
     code: 'export const digestTextL10n = (): DigestTextTable => Object.fromEntries(Object.entries(DIGEST_TEXT).map(([k, v]) => [k, vscode.l10n.t(v)])) as DigestTextTable;' },
-  // Two calls on one line: with and without placeholder values.
-  { file: 'ratePromptUi.ts', arg: 'message', module: 'ratePrompt.js', table: 'RATE_STRINGS', sites: 2, helper: 'tr',
-    code: 'tr: (message, args) => (args ? vscode.l10n.t(message, args) : vscode.l10n.t(message)),' },
 ];
 
 // The type that marks a value as an injected translator (src/digestMd.ts). Anything declared with it must use a

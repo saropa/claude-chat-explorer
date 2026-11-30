@@ -37,7 +37,7 @@ import { registerUsage } from './usageUi';
 import { QueryQueue } from './queryQueue';
 import { compile, isEmpty, MIN_QUERY_CHARS, parseQuery, queryChars } from './query';
 import { copyId, isSessionId, newSession, openChat } from './resume';
-import { createRatePromptHook } from './ratePromptUi';
+import { noteResume } from './ratePrompt';
 import { ArchiveActions, registerArchiveCommands } from './archiveActions';
 import { LiveWatcher } from './liveWatcher';
 import { createWarner } from './contextWarnUi';
@@ -199,14 +199,14 @@ class Provider implements vscode.WebviewViewProvider {
   async resume(id: string): Promise<void> { await this.tryResume(id); }
 
   /** Set in activate (which holds the context): told about each successful resume, for the rating prompt. */
-  resumedHook?: (id: string) => void;
+  resumedHook?: () => void;
 
   /** Same as resume, but resolves whether the chat was opened, for callers that show the outcome themselves (the Activity caption). */
   async tryResume(id: string): Promise<boolean> {
     void this.actions?.markRead(id);
     const opened = await openChat(id, log);
-    // Every resume path ends here, and only a successful one counts as a use. The hook returns at once and never throws.
-    if (opened) { this.resumedHook?.(id); }
+    // Every resume path ends here, and only a successful one counts toward the rating prompt.
+    if (opened) { this.resumedHook?.(); }
     return opened;
   }
 
@@ -507,8 +507,8 @@ export function activate(ctx: vscode.ExtensionContext): ChatExplorerApi {
   const changed = () => { void provider.postMeta(); hub.emit('archived', logErr); };
   provider.actions = new ArchiveActions(store, ctx.globalStorageUri.fsPath, { changed, rebuild: () => provider.watcher?.rebuild() });
   provider.web = new WebSessions(ctx, (m) => provider.post(m), logErr);
-  // Wired here because the prompt's counters live in the context's globalState; activation itself counts nothing.
-  provider.resumedHook = createRatePromptHook(ctx, log);
+  // Wired here because the prompt needs the context. Not awaited: an unanswered message must not delay the resume.
+  provider.resumedHook = () => { void noteResume(ctx, log); };
   const warner = createWarner(ctx, { request: (m, bg) => client!.request(m as Parameters<WorkerClient['request']>[0], bg), open: (id) => provider.resume(id), log, copyNote: (id) => provider.copyNote(id, () => undefined) });
   // Session titles of chats with no open tab, from the worker index (the existing 'apiChat' request carries the title): one soft request
   // per id, cached for 5 min (TitleCache's default TTL); a miss is retried at most every 30 s. A new or changed title re-sends the idle
