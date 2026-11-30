@@ -19,6 +19,8 @@ const FORWARDERS = [
   { file: 'activity.ts', arg: 'm', module: 'activityIdle.js', table: 'IDLE_STRINGS' },
   { file: 'digestRun.ts', arg: 'm', module: 'digestMd.js', table: 'DRIFT_STRINGS' },
   { file: 'digestRun.ts', arg: 'v', module: 'webviewDigest.js', table: 'DIGEST_TEXT' },
+  // Two calls: with and without placeholder values.
+  { file: 'ratePromptUi.ts', arg: 'message', module: 'ratePrompt.js', table: 'RATE_STRINGS', sites: 2 },
 ];
 
 // Names given to injected translators. A string literal passed to one would never reach the bundle, so it is rejected.
