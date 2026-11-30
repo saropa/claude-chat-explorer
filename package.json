@@ -515,12 +515,6 @@
           "default": false,
           "description": "%configuration.saropaChats.account.screenShare.description%"
         },
-        "saropaChats.colorDormantMinutes": {
-          "type": "number",
-          "default": 3,
-          "minimum": 0,
-          "description": "%configuration.saropaChats.colorDormantMinutes.description%"
-        },
         "saropaChats.search.contextLines": {
           "type": "integer",
           "default": 1,

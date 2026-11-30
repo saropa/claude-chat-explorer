@@ -11,11 +11,11 @@ export interface Dot { s: string; also?: string[]; win?: WinMark; }
 export type DotMap = { [id: string]: Dot };
 
 /**
- * Every state name a dot can carry (s or an entry of also): the ONE place the names are spelled. dotState builds dots from these, and the
- * webview's busy test is injected from BUSY_DOT_STATES, so a rename here reaches every consumer instead of silently orphaning a hardcoded copy.
+ * Every state name a dot can carry (s or an entry of also): the ONE place the names are spelled. dotState builds dots from these and
+ * BUSY_DOT_STATES is composed from them, so a rename here reaches every consumer instead of silently orphaning a hardcoded copy.
  */
 export const DOT_STATE = { waiting: 'waiting', running: 'running', unread: 'unread', background: 'background', idle: 'idle' } as const;
-/** The dot states that mean the chat is working right now (running, or background tasks still going). Injected into the session list script (webviewRender.ts) and read by isWorking; check_dots.js proves dotState can emit each one. */
+/** The dot states that mean the chat is working right now (running, or background tasks still going). Read by isWorking (activityIdle.ts); check_dots.js proves dotState can emit each one. */
 export const BUSY_DOT_STATES: readonly string[] = [DOT_STATE.running, DOT_STATE.background];
 export interface LiveRead { exists: boolean; live: Map<string, LiveStatus>; bad: number; pids: Map<string, number[]>; }
 

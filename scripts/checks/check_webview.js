@@ -270,33 +270,17 @@ function drive() {
   check('no "claude" in the generated page outside the from:claude alias (' + left.slice(0, 3).join(' / ') + ')', left.length === 0);
   check('messages from drop-down is Both / You / Agent', /<option value="agent">agent<\/option>/.test(page) && !/value="claude"/.test(page));
   check('stat labels have a 1px top margin', /\.xs dt\{margin-top:1px/.test(page));
-  // Dormant color markers: a colored row loses its marker past the threshold, keeps the saved color, and gets it back when active again; 0 never hides.
-  const cid = id(1), crow = (last) => JSON.stringify(row(1, { last }));
-  run("ccol={" + JSON.stringify(cid) + ":3};ccMs=180000;", 'dormant setup');
-  check('recent chat keeps its color marker', / cc cc3"/.test(run('rowHtml(' + crow(NOW - 60e3) + ')', 'rowHtml fresh')));
-  check('dormant chat has no color marker', !/ cc cc3"| cc /.test(run('rowHtml(' + crow(NOW - 600e3) + ')', 'rowHtml dormant')));
-  check('saved color survives dormancy and returns on reactivation', run('ccol[' + JSON.stringify(cid) + ']', 'ccol') === 3 && / cc cc3"/.test(run('rowHtml(' + crow(NOW - 1e3) + ')', 'rowHtml reactivated')));
-  // A time-dormant row that the live dots say is working (or has background tasks) keeps its marker; a merely waiting one does not.
-  run('dots={' + JSON.stringify(cid) + ":{s:'running'}};", 'dots running');
-  check('dormant-by-time but running chat keeps its color marker', / cc cc3"/.test(run('rowHtml(' + crow(NOW - 600e3) + ')', 'rowHtml busy')));
-  run('dots={' + JSON.stringify(cid) + ":{s:'waiting',also:['background']}};", 'dots bg');
-  check('dormant-by-time chat with background tasks keeps its color marker', / cc cc3"/.test(run('rowHtml(' + crow(NOW - 600e3) + ')', 'rowHtml bg')));
-  run('dots={' + JSON.stringify(cid) + ":{s:'waiting'}};", 'dots waiting');
-  check('dormant-by-time chat that is only waiting loses its marker', !/ cc cc3"/.test(run('rowHtml(' + crow(NOW - 600e3) + ')', 'rowHtml waiting')));
-  run('dots={};', 'dots clear');
-  // Stale snapshots: pinned rows (meta) and search rows (lastRs) are not refetched, so their last can be old while the fresh session row of the same chat is recent. The newest last across every list wins, so the marker stays; with no fresh copy anywhere it hides.
-  run('dots={};pinned=[' + crow(NOW - 600e3) + '];lastRs=[' + crow(NOW - 600e3) + '];sess={rows:[' + crow(NOW - 5e3) + '],total:1,arch:[],archTotal:0};', 'stale snapshots');
-  check('stale pinned row keeps its marker when a fresh session row of the same chat exists', / cc cc3"/.test(run('rowHtml(pinned[0])', 'rowHtml stale pinned')));
-  check('stale search row keeps its marker when a fresh session row of the same chat exists', / cc cc3"/.test(run('rowHtml(lastRs[0])', 'rowHtml stale search')));
-  run('sess=null;', 'stale snapshots no fresh');
-  check('a stale pinned row with no fresher copy anywhere is dormant', !/ cc cc3"/.test(run('rowHtml(pinned[0])', 'rowHtml truly dormant')));
-  run('pinned=[];lastRs=[];sess=null;', 'stale snapshots reset');
-  // The busy states are injected from the host list (liveState.js BUSY_DOT_STATES), not hardcoded in the page.
-  const { BUSY_DOT_STATES } = require(path.join(OUT, 'liveState.js'));
-  check('page busy list is the host BUSY_DOT_STATES', JSON.stringify(run('CC_BUSY', 'CC_BUSY')) === JSON.stringify(BUSY_DOT_STATES));
-  run('ccMs=0;', 'dormant off');
-  check('threshold 0 never hides the marker', / cc cc3"/.test(run('rowHtml(' + crow(NOW - 86400e3) + ')', 'rowHtml never')));
-  run('ccol={};ccMs=0;ccSig="";', 'dormant reset');
+  // Color bars match the Activity view: a session with an Activity color keeps its bar however long it has been idle, in every kind of row.
+  const cid = id(1), crow = (o) => JSON.stringify(row(1, Object.assign({ last: NOW - 86400e3 }, o))), bar = (js) => / cc cc3"/.test(run(js, js.slice(0, 40)));
+  run("ccol={" + JSON.stringify(cid) + ":3};dots={};", 'color setup');
+  check('a long-idle colored chat keeps its color bar', bar('rowHtml(' + crow({}) + ')'));
+  // A hit found in a subagent is drawn inside its parent's row header, so the parent's bar covers it.
+  check('a subagent search hit keeps the color bar', bar('rowHtml(' + crow({ hits: 1, snippet: 's', ranges: [], snipSub: 'agent' }) + ')'));
+  // Archived rows go through rowHtml too; arch membership only adds the arc class in front of the color classes.
+  run('arch=new Set([' + JSON.stringify(cid) + ']);', 'archive');
+  check('an archived colored chat keeps its color bar', / arc( cur)? cc cc3"/.test(run('rowHtml(' + crow({}) + ')', 'rowHtml archived')));
+  run('arch=new Set();ccol={};', 'uncolor');
+  check('a chat without an Activity color has no bar', !/ cc /.test(run('rowHtml(' + crow({}) + ')', 'rowHtml uncolored')));
   // Tag editor: wraps, no visible hint, tooltip carries it.
   step('tag editor open', () => run('tagIn={id:' + JSON.stringify(id(1)) + ",v:''};", 'tagIn'));
   const tin = run('tagInput(' + JSON.stringify(id(1)) + ')', 'tagInput');

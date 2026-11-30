@@ -1,6 +1,6 @@
 /** The Activity diagram's idle caption: which chat the diagram follows and what that chat is doing, shown while no live event caption is up. No vscode import, so the node check script can drive it; the host passes vscode.l10n.t in as the translator. */
 import { DriftTr, fillPlain } from './digestMd';
-import { BUSY_DOT_STATES } from './liveState'; // the one list of working dot states (shared with the session list's marker logic)
+import { BUSY_DOT_STATES } from './liveState'; // the one list of working dot states (from the dot model)
 
 /** The dot as far as the caption cares: `s` is the winning state, `also` the lower-priority states that were outranked (liveState.ts dotState). */
 export interface IdleDot { s: string; also?: string[] }
@@ -56,7 +56,7 @@ function statesOf(dot: unknown): string[] {
  * A chat waiting for the user (with nothing else going on) is not working. A malformed dot is not working.
  */
 export function isWorking(dot: IdleDot | undefined): boolean {
-  // BUSY_DOT_STATES, not literals: the session list's dormant-marker test reads the same list, so the two can never disagree about "working".
+  // BUSY_DOT_STATES, not literals: a renamed dot state then cannot silently stop counting as "working".
   return statesOf(dot).some((k) => BUSY_DOT_STATES.includes(k));
 }
 

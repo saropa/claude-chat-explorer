@@ -17,9 +17,8 @@ const failures = [];
 const check = (what, cond) => { if (!cond) { failures.push(what); } };
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-// 0. Busy states: the session list hides the color marker of a dormant chat unless the dot is in BUSY_DOT_STATES (injected into the page),
-// so every busy state must be a state dotState really emits, as s or in also. A rename that orphans one fails here instead of silently
-// stripping markers from working chats.
+// 0. Busy states: the Activity idle caption counts a chat as working when its dot is in BUSY_DOT_STATES, so every busy state must be one
+// dotState really emits, as s or in also. A rename that orphans one fails here instead of silently dropping working chats from the count.
 {
   const emitted = new Set();
   for (const live of [undefined, 'idle', 'busy', 'waiting']) for (const unread of [false, true]) for (const bg of [false, true]) {

@@ -59,7 +59,6 @@ import { realExec } from './wipExec';
 import { dotsAnimated } from './dotAnim';
 import { searchContextLines } from './ctxLines';
 import { currentChat } from './currentChat';
-import { colorDormantMs } from './colorDormant';
 import { WorkScan } from './workScan';
 import { WorkPrs } from './workPrs';
 import { PrCache } from './wipPrs';
@@ -200,8 +199,6 @@ class Provider implements vscode.WebviewViewProvider {
 
   /** Push the number of match lines a result row shows. */
   postCtxLines(): void { this.post({ type: 'ctxlines', n: searchContextLines() }); }
-  /** Push the dormancy threshold (ms, 0 = never hide) after which a row's color marker is hidden in the list. */
-  postColorDormant(): void { this.post({ type: 'ccdorm', ms: colorDormantMs() }); }
 
   /** Resume a chat and clear its unread flag. Kept Promise<void>: every existing caller (list, warner, usage, editor view, Open Work, browser view) ignores the outcome. */
   async resume(id: string): Promise<void> { await this.tryResume(id); }
@@ -231,7 +228,6 @@ class Provider implements vscode.WebviewViewProvider {
     this.postDots();
     this.web?.announce();
     this.postCtxLines();
-    this.postColorDormant();
     void this.postMeta();
     if (this.progress) { this.post({ type: 'indexing', ...this.progress }); }
     // A reloaded panel starts without the digest drift line: post the last one again.
@@ -550,8 +546,6 @@ export function activate(ctx: vscode.ExtensionContext): ChatExplorerApi {
   ctx.subscriptions.push(vscode.workspace.onDidChangeConfiguration((e) => { if (affectsAcctPrefs(e)) { provider.postAcctPrefs(); } }));
   // Keep warm changed from Settings UI, settings.json or elsewhere: the menu check follows.
   ctx.subscriptions.push(vscode.workspace.onDidChangeConfiguration((e) => { if (e.affectsConfiguration(KEEP_WARM_KEY)) { provider.postSmPrefs(); } }));
-  // Re-post the dormancy threshold live so changing the setting updates the list without a reload.
-  ctx.subscriptions.push(vscode.workspace.onDidChangeConfiguration((e) => { if (e.affectsConfiguration('saropaChats.colorDormantMinutes')) { provider.postColorDormant(); } }));
   /** A chat's title: the open tab's title when there is one (synchronous, and what the user sees), else the cached index title ('' until it arrives). */
   // No id (no followed chat): no title and no lookup. An empty tab title falls through (||) to the index title as well.
   const titleOfChat = (id: string): string => (id ? provider.watcher?.tabInfo.find((t) => t.id === id)?.title || titles.get(id) : '');

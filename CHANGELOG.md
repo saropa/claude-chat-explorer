@@ -33,6 +33,20 @@ at the end of this file.
 
 ---
 
+## 1.5.1
+
+Session rows keep their color bar for as long as the Activity view colors the session.
+
+### Fixed
+
+- A session with an Activity color now always shows its color bar in Session Manager, including archived rows and search results. Before, the bar was hidden once the session had been idle for 3 minutes, while the Activity view still showed the color.
+
+### Updated
+
+- Removed: the `saropaChats.colorDormantMinutes` setting, which only controlled that hiding.
+
+---
+
 ## 1.5.0
 
 File search results are less busy, with one icon on the title line showing what each session did with the file. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/#v1-5-0)
