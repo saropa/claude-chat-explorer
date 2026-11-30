@@ -35,7 +35,7 @@ at the end of this file.
 
 ## 1.5.1
 
-Session rows keep their color bar for as long as the Activity view colors the session.
+Session rows keep their color bar for as long as the Activity view colors the session. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/#v1-5-1)
 
 ### Fixed
 
