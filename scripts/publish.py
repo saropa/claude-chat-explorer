@@ -59,6 +59,10 @@ CHANGELOG_URL = "https://saropa.com/developers/saropa-chats/changelog/"
 LINK_PREFIX = "[saropa.com]("
 # A line that is nothing but that link. A line with more text after the link is entry text.
 LINK_LINE = re.compile(re.escape(LINK_PREFIX) + r"[^)]*\)\s*$")
+# The "### " groups of a release section, in the order they appear. Empty groups are left out.
+GROUPS = ("Added", "Fixed", "Updated")
+# Commit-subject types that map to a group; every other subject is an update.
+COMMIT_GROUPS = (("feat", "Added"), ("fix", "Fixed"))
 # Substrings a URL must contain one of (github.com/saropa/... is also Saropa, kept explicit).
 ALLOWED_URLS = ("github.com/saropa/claude-chat-explorer", "saropa.com")
 REQUIRED_IN_VSIX = {
@@ -444,6 +448,72 @@ def rule_around(lines: list, head: int) -> None:
     rule_above(lines, head)
 
 
+def entry_group(entry: str) -> str:
+    """Group for a bullet that sits under no Added / Fixed / Updated heading, from its label.
+
+    Only "Added:" and "Fixed:" name their own group; changes, removals and unlabeled
+    bullets are all updates."""
+    m = re.match(r"[-*]\s+(Added|Fixed):", entry)
+    return m.group(1) if m else "Updated"
+
+
+def parse_section(body: list) -> tuple:
+    """Split the lines of a release section (heading and link excluded) into (intro, groups).
+
+    intro is the prose that belongs to no bullet; groups maps each GROUPS name to its entry
+    lines. A bullet keeps its continuation and nested lines, so it moves as one unit. A
+    "### Added/Fixed/Updated" heading decides the group of the bullets under it,
+    "### Changed" and "### Removed" mean Updated, and under any other heading (or none) the
+    bullet's own label decides."""
+    intro, groups = [], {name: [] for name in GROUPS}
+    forced = None  # group set by the current "### " heading
+    entry = None  # list the current bullet was added to; None between bullets
+    gap = False  # a blank line was seen since the last text line
+    for line in body:
+        # A column-0 "---" separates sections and is not content (see rule_above).
+        if not line.strip() or line.rstrip() == "---":
+            gap = True
+            continue
+        title = re.match(r"###\s+(.+?)\s*$", line)
+        if title:
+            name = title.group(1).capitalize()
+            forced = "Updated" if name in ("Changed", "Removed") else name if name in GROUPS else None
+            entry, gap = None, False
+            continue
+        if re.match(r"[-*]\s", line):
+            entry = groups[forced or entry_group(line)]
+            entry.append(line)
+        elif entry is not None and (line[0] in " \t" or not gap):
+            # Indented text belongs to the bullet even after a blank line; unindented text
+            # only when it directly continues the line above.
+            if gap:
+                entry.append("")
+            entry.append(line)
+        else:
+            if gap and intro:
+                intro.append("")
+            intro.append(line)
+            entry = None
+        gap = False
+    return intro, groups
+
+
+def render_section(*parts: tuple) -> list:
+    """Lines of a section body from one or more parse_section() results, merged group by
+    group (earlier parts first), so each "### " heading appears once.
+
+    Every block ends with a blank line, which keeps a blank line around each heading."""
+    out = []
+    for intro, _ in parts:
+        if intro:
+            out += intro + [""]
+    for name in GROUPS:
+        entries = [line for _, groups in parts for line in groups[name]]
+        if entries:
+            out += [f"### {name}", ""] + entries + [""]
+    return out
+
+
 def link_release(args, version: str) -> None:
     """Add or correct the saropa.com link for the version being released.
 
@@ -501,7 +571,9 @@ def fold_unreleased(args, version: str) -> str:
     """Turn '## Unreleased' into the newest entry; return the version to publish.
 
     The package.json version is bumped to the next minor (n.m+1.0) via npm
-    version, and the bullets become the new entry. A real run commits (step_push pushes).
+    version, and the bullets become the new entry, grouped under "### Added",
+    "### Fixed" and "### Updated". If the target entry already exists, the two are
+    merged group by group. A real run commits (step_push pushes).
     """
     path = ROOT / "CHANGELOG.md"
     lines = path.read_text(encoding="utf-8").splitlines()
@@ -509,22 +581,28 @@ def fold_unreleased(args, version: str) -> str:
     if start is None:
         return sync_to_changelog(args, version)
     end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
-    # A "---" line separates sections and is not a bullet. Folding it moved the rule into the
-    # release, and counted a section holding only the rule as something to release.
-    bullets = [ln for ln in lines[start + 1:end] if ln.strip() and ln.rstrip() != "---"]
+    # Parsing drops blank lines, "---" rules and empty "### " headings, so a section holding
+    # only those has nothing to release.
+    pending = parse_section(lines[start + 1:end])
+    has_content = bool(pending[0] or any(pending[1].values()))
     rest = lines[:start] + lines[end:]
-    target = next_version(version) if bullets else version
-    if bullets:
+    target = next_version(version) if has_content else version
+    if has_content:
         head = next((i for i, ln in enumerate(rest) if re.match(rf"^##\s+\[?{re.escape(target)}(?![\d.])", ln)), None)
         if head is None:
             head = start
             rest[head:head] = [f"## {target}", ""]
-        # Link first, so merged bullets land below it instead of between heading and link.
+        # Link first, so the entries land below it instead of between heading and link.
         ensure_release_link(rest, target)
         # +4 skips the heading, its blank line, the link line and the blank line after it.
-        rest[head + 4:head + 4] = bullets
-        # The removed section took its closing rule with it, and a new or link-only entry
-        # has none of its own yet.
+        body = head + 4
+        after = next((i for i in range(body, len(rest)) if rest[i].startswith("## ")), len(rest))
+        merged = render_section(pending, parse_section(rest[body:after]))
+        # The last section of the file must not end in a blank line.
+        if after == len(rest):
+            merged.pop()
+        rest[body:after] = merged
+        # The removed section took its closing rule with it, and the rebuilt body has none.
         rule_around(rest, head)
     elif start < len(rest):
         # Nothing to fold: only the gap left by the removed section needs tidying.
@@ -582,7 +660,7 @@ def bump_past_released_tag(args, version: str) -> str:
     """The current version's tag already exists: bump to the next free minor.
 
     Release notes for the new heading are the commit subjects since the old tag
-    (release-bookkeeping commits excluded), because the hand-written entry for
+    (release-bookkeeping commits excluded), grouped by commit type, because the hand-written entry for
     the old version belongs to the release that tag already published. Without
     new commits there is nothing to release, so that case still fails.
     """
@@ -605,7 +683,16 @@ def bump_past_released_tag(args, version: str) -> str:
     lines = path.read_text(encoding="utf-8").splitlines()
     # New entry goes above the newest existing "## " heading, below the intro.
     head = next((i for i, ln in enumerate(lines) if ln.startswith("## ")), len(lines))
-    lines[head:head] = [f"## {target}"] + [f"- Changed: {n}" for n in notes] + [""]
+    bullets = []
+    for note in notes:
+        # "feat(scope)!: x" is Added, "fix: x" is Fixed; the label matches the group.
+        group = next((g for kind, g in COMMIT_GROUPS if re.match(rf"{kind}(\([^)]*\))?!?:", note)), "Updated")
+        bullets.append(f"- {'Changed' if group == 'Updated' else group}: {note}")
+    older = head < len(lines)
+    lines[head:head] = [f"## {target}", ""] + render_section(parse_section(bullets))
+    # With no older entry below, the section's closing blank line would end the file.
+    if not older:
+        lines.pop()
     # Linked before the commit below, so the release is one commit.
     ensure_release_link(lines, target)
     # The insert landed below the old top rule, leaving none between the new and old entry.

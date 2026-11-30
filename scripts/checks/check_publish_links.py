@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Tests for the CHANGELOG link handling in scripts/publish.py.
+"""Tests for the CHANGELOG link and grouping handling in scripts/publish.py.
 
 Run by check_changelog_links.js. Every file write goes to a temporary directory and every
 external command is faked, so nothing in the repo or in git is touched.
@@ -119,15 +119,16 @@ def release(args, changelog: str, version: str, tags: tuple = ()) -> tuple:
 def release_steps() -> None:
     """Every way a release heading is made: one commit, linked, LF endings."""
     old = f"## 1.3.0\n\n{link('v1-3-0')}\n\n- old\n"
-    for name, text, tags, expected in (
-        ("hand-written heading ahead of package.json", f"# C\n\n## 1.4.0\n\n- new\n\n{old}", (), "1.4.0"),
-        ("folded Unreleased", f"# C\n\n## Unreleased\n- new\n\n{old}", (), "1.4.0"),
-        ("heading built from git log", f"# C\n\n{old}", ("v1.3.0",), "1.4.0"),
+    # first: the line expected right after the link (a hand-written heading is not regrouped).
+    for name, text, tags, expected, first in (
+        ("hand-written heading ahead of package.json", f"# C\n\n## 1.4.0\n\n- new\n\n{old}", (), "1.4.0", "- new"),
+        ("folded Unreleased", f"# C\n\n## Unreleased\n- new\n\n{old}", (), "1.4.0", "### Updated"),
+        ("heading built from git log", f"# C\n\n{old}", ("v1.3.0",), "1.4.0", "### Fixed"),
     ):
         data, commits, final = release(REAL, text, "1.3.0", tags)
         check(f"{name}: version", final == expected)
         check(f"{name}: exactly one commit (got {len(commits)})", len(commits) == 1)
-        check(f"{name}: the commit holds the link", bool(commits) and f"## 1.4.0\n\n{link('v1-4-0')}\n\n- " in commits[0])
+        check(f"{name}: the commit holds the link", bool(commits) and f"## 1.4.0\n\n{link('v1-4-0')}\n\n{first}\n" in commits[0])
         check(f"{name}: LF endings", b"\r" not in data)
 
     # Heading written by hand AND package.json already bumped: only step_push commits.
@@ -137,7 +138,7 @@ def release_steps() -> None:
     # Unreleased bullets merged into an entry that already has its link.
     merged = f"# C\n\n## Unreleased\n- new\n\n## 1.4.0\n\n{link('v1-4-0')}\n\n- hand\n\n{old}"
     data, _, _ = release(REAL, merged, "1.3.0")
-    check("merged bullets stay below the link", f"## 1.4.0\n\n{link('v1-4-0')}\n\n- new\n- hand\n".encode() in data)
+    check("merged bullets stay below the link", f"## 1.4.0\n\n{link('v1-4-0')}\n\n### Updated\n\n- new\n- hand\n".encode() in data)
 
     text = f"# C\n\n## 1.4.0\n- new\n\n{old}"
     data, commits, _ = release(DRY, text, "1.4.0")
@@ -159,24 +160,89 @@ def section_rules() -> None:
     unreleased = "## Unreleased\n\n- new\n\n---\n\n"
     for name, text, tags, want, expected in (
         ("rules: folded Unreleased", f"{top}{unreleased}{old}", (),
-         f"{top}{new}- new\n\n---\n\n{old}", "1.4.0"),
+         f"{top}{new}### Updated\n\n- new\n\n---\n\n{old}", "1.4.0"),
         ("rules: merged into an entry", f"{top}{unreleased}{new}- hand\n\n---\n\n{old}", (),
-         f"{top}{new}- new\n- hand\n\n---\n\n{old}", "1.4.0"),
+         f"{top}{new}### Updated\n\n- new\n- hand\n\n---\n\n{old}", "1.4.0"),
         ("rules: merged into a link-only entry", f"{top}{unreleased}{new}---\n\n{old}", (),
-         f"{top}{new}- new\n\n---\n\n{old}", "1.4.0"),
+         f"{top}{new}### Updated\n\n- new\n\n---\n\n{old}", "1.4.0"),
         # A section holding only the rule has nothing to release: no bump, no new entry.
         ("rules: empty Unreleased", f"{top}## Unreleased\n\n---\n\n{old}", (), f"{top}{old}", "1.3.0"),
         ("rules: heading built from git log", f"{top}{old}", ("v1.3.0",),
-         f"{top}{new}- Changed: fix: something\n\n---\n\n{old}", "1.4.0"),
+         f"{top}{new}### Fixed\n\n- Fixed: fix: something\n\n---\n\n{old}", "1.4.0"),
     ):
         data, _, final = release(REAL, text, "1.3.0", tags)
         check(f"{name}: version (got {final})", final == expected)
         check(f"{name}: file (got {data.decode('utf-8')!r})", data.decode("utf-8") == want)
 
 
+def groups() -> None:
+    """Release sections are grouped under "### Added", "### Fixed", "### Updated"."""
+    top = "# C\n\n---\n\n"
+    old = f"## 1.3.0\n\n{link('v1-3-0')}\n\n### Fixed\n\n- old\n"
+    new = f"## 1.4.0\n\n{link('v1-4-0')}\n\n"
+    end = f"\n---\n\n{old}"
+
+    def unreleased(body: str) -> str:
+        return f"{top}## Unreleased\n\n{body}\n---\n\n"
+
+    for name, text, want in (
+        # Loose bullets are sorted by label, in group order, keeping their order within a group.
+        ("groups: loose bullets sorted",
+         unreleased("- Changed: c\n- Fixed: f\n- Added: a\n- Removed: r\n- plain\n") + old,
+         f"{top}{new}### Added\n\n- Added: a\n\n### Fixed\n\n- Fixed: f\n\n"
+         f"### Updated\n\n- Changed: c\n- Removed: r\n- plain\n{end}"),
+        # Same-named groups merge: one heading each, Unreleased entries first.
+        ("groups: merged group by group",
+         unreleased("### Added\n\n- a2\n\n### Fixed\n\n- f2\n") + new
+         + f"### Added\n\n- a1\n\n### Updated\n\n- u1\n{end}",
+         f"{top}{new}### Added\n\n- a2\n- a1\n\n### Fixed\n\n- f2\n\n### Updated\n\n- u1\n{end}"),
+        # Changed / Removed fold into Updated; a themed heading leaves the label to decide.
+        ("groups: other headings folded",
+         unreleased("### Removed\n\n- r\n\n### Search\n\n- Fixed: f\n- s\n\n### Added\n") + old,
+         f"{top}{new}### Fixed\n\n- Fixed: f\n\n### Updated\n\n- r\n- s\n{end}"),
+        # Intro prose stays above the groups; nested and continuation lines stay with their bullet.
+        ("groups: intro and multi-line entries",
+         unreleased("Intro.\n\n- Changed: c\n  - nested\n\n  more\n- Added: a\nwrapped\n") + old,
+         f"{top}{new}Intro.\n\n### Added\n\n- Added: a\nwrapped\n\n"
+         f"### Updated\n\n- Changed: c\n  - nested\n\n  more\n{end}"),
+        # No older entry: the file must not end in a blank line.
+        ("groups: only section in the file",
+         f"{top}## Unreleased\n\n- Added: a\n", f"{top}{new}### Added\n\n- Added: a\n"),
+    ):
+        data, _, _ = release(REAL, text, "1.3.0")
+        check(f"{name}: file (got {data.decode('utf-8')!r})", data.decode("utf-8") == want)
+
+    # Headings with nothing under them are not something to release.
+    data, _, final = release(REAL, unreleased("### Added\n") + old, "1.3.0")
+    check("groups: empty headings are not released", final == "1.3.0" and data.decode("utf-8") == top + old)
+
+    # Commit subjects are grouped by type, including a scope and a breaking-change mark.
+    with sandbox(top + old, "1.3.0", ("v1.3.0",)) as (path, _):
+        fake = publish.run
+
+        def run_log(cmd, env=None):
+            """The sandbox's fake, with one commit subject of each kind in the log."""
+            if cmd[:2] == ["git", "log"]:
+                return subprocess.CompletedProcess(cmd, 0, "docs: d\nfix(a)!: f\nfeat(b): n\nchore: release 1.3.0\n", "")
+            return fake(cmd, env)
+
+        publish.run = run_log
+        publish.step_version(REAL)
+        text = path.read_text(encoding="utf-8")
+    want = (f"{top}{new}### Added\n\n- Added: feat(b): n\n\n### Fixed\n\n- Fixed: fix(a)!: f\n\n"
+            f"### Updated\n\n- Changed: docs: d\n{end}")
+    check(f"groups: git log subjects (got {text!r})", text == want)
+
+    # GitHub release notes keep the group headings and stop at the next release.
+    with sandbox(want, "1.4.0"):
+        notes = publish.extract_notes("1.4.0")
+    check("groups: release notes keep the headings", "### Added" in notes and "### Updated" in notes and "- old" not in notes)
+
+
 pure_functions()
 release_steps()
 section_rules()
+groups()
 if errors:
     print(f"check_publish_links FAILED ({len(errors)})")
     for e in errors:
