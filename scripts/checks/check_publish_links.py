@@ -148,8 +148,35 @@ def release_steps() -> None:
     check("an entry with only the link still gets a release title", notes == f"Release 1.4.0\n\n{link('v1-4-0')}")
 
 
+def section_rules() -> None:
+    """The "---" above each "## " heading separates sections; it is not an entry's content.
+
+    The rule closing the Unreleased section was folded into the release as a bullet, so every
+    case compares the whole file: a moved, doubled or missing rule shows up."""
+    top = "# C\n\n---\n\n"
+    old = f"## 1.3.0\n\n{link('v1-3-0')}\n\n- old\n"
+    new = f"## 1.4.0\n\n{link('v1-4-0')}\n\n"
+    unreleased = "## Unreleased\n\n- new\n\n---\n\n"
+    for name, text, tags, want, expected in (
+        ("rules: folded Unreleased", f"{top}{unreleased}{old}", (),
+         f"{top}{new}- new\n\n---\n\n{old}", "1.4.0"),
+        ("rules: merged into an entry", f"{top}{unreleased}{new}- hand\n\n---\n\n{old}", (),
+         f"{top}{new}- new\n- hand\n\n---\n\n{old}", "1.4.0"),
+        ("rules: merged into a link-only entry", f"{top}{unreleased}{new}---\n\n{old}", (),
+         f"{top}{new}- new\n\n---\n\n{old}", "1.4.0"),
+        # A section holding only the rule has nothing to release: no bump, no new entry.
+        ("rules: empty Unreleased", f"{top}## Unreleased\n\n---\n\n{old}", (), f"{top}{old}", "1.3.0"),
+        ("rules: heading built from git log", f"{top}{old}", ("v1.3.0",),
+         f"{top}{new}- Changed: fix: something\n\n---\n\n{old}", "1.4.0"),
+    ):
+        data, _, final = release(REAL, text, "1.3.0", tags)
+        check(f"{name}: version (got {final})", final == expected)
+        check(f"{name}: file (got {data.decode('utf-8')!r})", data.decode("utf-8") == want)
+
+
 pure_functions()
 release_steps()
+section_rules()
 if errors:
     print(f"check_publish_links FAILED ({len(errors)})")
     for e in errors:

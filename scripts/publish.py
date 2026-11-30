@@ -424,6 +424,26 @@ def ensure_release_link(lines: list, version: str) -> bool:
     return True
 
 
+def rule_above(lines: list, head: int) -> None:
+    """Make the lines above the heading at index head exactly: blank, "---", blank.
+
+    Rebuilding the whole gap means a rule is never doubled or missing, whatever the edit
+    before it left there."""
+    start = head
+    while start > 0 and (not lines[start - 1].strip() or lines[start - 1].rstrip() == "---"):
+        start -= 1
+    lines[start:head] = ["", "---", ""]
+
+
+def rule_around(lines: list, head: int) -> None:
+    """Set the rules above the section at index head and above the section after it."""
+    after = next((i for i in range(head + 1, len(lines)) if lines[i].startswith("## ")), None)
+    # The later heading first: editing above head would shift its index.
+    if after is not None:
+        rule_above(lines, after)
+    rule_above(lines, head)
+
+
 def link_release(args, version: str) -> None:
     """Add or correct the saropa.com link for the version being released.
 
@@ -489,7 +509,9 @@ def fold_unreleased(args, version: str) -> str:
     if start is None:
         return sync_to_changelog(args, version)
     end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
-    bullets = [ln for ln in lines[start + 1:end] if ln.strip()]
+    # A "---" line separates sections and is not a bullet. Folding it moved the rule into the
+    # release, and counted a section holding only the rule as something to release.
+    bullets = [ln for ln in lines[start + 1:end] if ln.strip() and ln.rstrip() != "---"]
     rest = lines[:start] + lines[end:]
     target = next_version(version) if bullets else version
     if bullets:
@@ -501,10 +523,12 @@ def fold_unreleased(args, version: str) -> str:
         ensure_release_link(rest, target)
         # +4 skips the heading, its blank line, the link line and the blank line after it.
         rest[head + 4:head + 4] = bullets
-        # A brand-new entry still needs a blank line before the next heading.
-        end_new = head + 4 + len(bullets)
-        if end_new < len(rest) and rest[end_new].startswith("## "):
-            rest.insert(end_new, "")
+        # The removed section took its closing rule with it, and a new or link-only entry
+        # has none of its own yet.
+        rule_around(rest, head)
+    elif start < len(rest):
+        # Nothing to fold: only the gap left by the removed section needs tidying.
+        rule_above(rest, start)
     if not args.publish:
         warn(f"CHANGELOG has an Unreleased section; a real run publishes it as {target}")
         return target
@@ -584,6 +608,9 @@ def bump_past_released_tag(args, version: str) -> str:
     lines[head:head] = [f"## {target}"] + [f"- Changed: {n}" for n in notes] + [""]
     # Linked before the commit below, so the release is one commit.
     ensure_release_link(lines, target)
+    # The insert landed below the old top rule, leaving none between the new and old entry.
+    if head < len(lines):
+        rule_around(lines, head)
     # newline="\n" keeps the file LF on Windows (see link_release).
     path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     cmds = [
