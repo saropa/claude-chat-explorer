@@ -1,13 +1,13 @@
 # Changelog history
 
-Release notes for Saropa Chats 0.31.0 and older, newest first. Dates are the git dates of each release.
+Release notes for Saropa Chats 0.32.0 and older, newest first. Dates are the git dates of each release.
 Newer releases are in [CHANGELOG.md](CHANGELOG.md).
 
 Full release history: <https://saropa.com/developers/saropa-chats/changelog/>
 
 <!--
 Maintenance: same layout and groups as CHANGELOG.md (see the comment at its top): every release is
-heading, blank, short intro sentence, blank, saropa.com link, blank, groups. This file is not
+heading, blank, short intro sentence with its saropa.com link on the same line, blank, groups. This file is not
 part of the packaged extension (.vscodeignore). scripts/checks/check_changelog_links.js validates it.
 -->
 

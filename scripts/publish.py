@@ -7,8 +7,8 @@ Running with no flags PUBLISHES: stores, tag push and GitHub release.
 GitHub is treated as safe: a dirty tree is committed and pushed, and local
 commits ahead of origin/main are pushed, without prompting.
 
-Release intro: every release section reads heading, blank, intro, blank, saropa.com link,
-blank, "### " groups. The intro is one very short plain paragraph saying what is in the
+Release intro: every release section reads heading, blank, intro ending in the saropa.com
+link (same line), blank, "### " groups. The intro is one very short plain paragraph saying what is in the
 release, written by hand under "## Unreleased" above the groups. A real run refuses to
 release without it, before anything is committed, pushed or written; a dry run warns.
 A version whose tag already exists is released only through a new "## Unreleased" section;
@@ -62,10 +62,14 @@ BRANCH = "main"
 # saropa.com is the original of the changelog: every released heading links back to it, so the
 # GitHub and Marketplace copies point search engines at the saropa.com page.
 CHANGELOG_URL = "https://saropa.com/developers/saropa-chats/changelog/"
-# Start of the per-release link line: written by release_link() and matched by LINK_LINE.
+# Start of the per-release link: written by release_link(), matched by LINK_LINE and INLINE_LINK.
 LINK_PREFIX = "[saropa.com]("
-# A line that is nothing but that link. A line with more text after the link is entry text.
+# A line that is nothing but that link (the older two-line layout, or an entry without an intro).
+# A line with more text after the link is entry text.
 LINK_LINE = re.compile(re.escape(LINK_PREFIX) + r"[^)]*\)\s*$")
+# A changelog link closing an intro line, with the space before it. Limited to CHANGELOG_URL so
+# a hand-written link to some other saropa.com page at the end of an intro is never removed.
+INLINE_LINK = re.compile(r"\s*" + re.escape(LINK_PREFIX + CHANGELOG_URL) + r"[^)]*\)\s*$")
 # A line that cannot be part of a release intro: indented text, a heading, list, rule, table,
 # quote, code fence, HTML, or the link line itself. check_changelog_links.js reads this pattern
 # from here, so it must stay valid as both a Python and a JavaScript regular expression.
@@ -412,8 +416,7 @@ def changelog_version() -> str:
 
 
 def release_link(version: str) -> str:
-    """The "[saropa.com](...#vX-Y-Z)" line that sits under a release heading,
-    after the heading's blank line.
+    """The "[saropa.com](...#vX-Y-Z)" link that closes a release's intro line.
 
     0.x releases live on the 0.x/ archive page. Later majors use the bare page: it holds the
     current major and forwards an anchor to the <N>.x archive once a newer major replaces it."""
@@ -447,24 +450,30 @@ def split_intro(body: list) -> tuple:
     return body[start:end], body[end:]
 
 
+def strip_link(intro: list) -> list:
+    """The intro lines without the changelog link, so it can be moved or rewritten."""
+    return [INLINE_LINK.sub("", ln) for ln in intro]
+
+
 def entry_parts(lines: list, version: str):
-    """(intro, rest) of a version's entry without its link line, or None without a heading."""
+    """(intro, rest) of a version's entry without its link, or None without a heading."""
     head = heading_index(lines, version)
     if head is None:
         return None
     intro, rest = split_intro(lines[head + 1:section_end(lines, head)])
-    return intro, [ln for ln in rest if not LINK_LINE.match(ln)]
+    return strip_link(intro), [ln for ln in rest if not LINK_LINE.match(ln)]
 
 
 def ensure_release_link(lines: list, version: str) -> bool:
-    """Make the top of the version's entry exactly: blank, intro, blank, link, blank.
+    """Make the top of the version's entry exactly: blank, intro ending in the link, blank.
     True if lines changed. Without an intro it is blank, link, blank; release_problem()
     stops a release in that state, so this never has to invent one.
 
     Idempotent, so a retried step cannot add it twice. Extra or missing blank lines and a link
-    copied from another entry are replaced: a wrong anchor would otherwise ship. A link found
-    above the intro moves below it. The blank after the link is required because saropa.com's
-    Markdown renderer does not let a list interrupt a paragraph."""
+    copied from another entry are replaced: a wrong anchor would otherwise ship. A link on its
+    own line, above or below the intro, moves to the end of the intro. The blank after the
+    intro is required because saropa.com's Markdown renderer does not let a list interrupt a
+    paragraph."""
     head = heading_index(lines, version)
     if head is None:
         return False
@@ -477,12 +486,15 @@ def ensure_release_link(lines: list, version: str) -> bool:
 
     first = skip(head + 1)
     last = first
-    # The intro paragraph, kept word for word.
+    # The intro paragraph, kept word for word apart from the link.
     while last < len(lines) and lines[last].strip() and not NOT_PROSE.match(lines[last]):
         last += 1
     end = skip(last)
-    intro = lines[first:last] + [""] if last > first else []
-    block = [""] + intro + [release_link(version), ""]
+    # Any link already inline is removed first, then the right one is appended to the last line.
+    intro = strip_link(lines[first:last])
+    if intro:
+        intro[-1] = f"{intro[-1].rstrip()} {release_link(version)}"
+    block = [""] + (intro or [release_link(version)]) + [""]
     if lines[head + 1:end] == block:
         return False
     lines[head + 1:end] = block
@@ -592,7 +604,7 @@ def link_release(args, version: str) -> None:
         return
     # newline="\n": the Windows default would rewrite the whole file with CRLF.
     path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
-    ok(f"wrote the saropa.com link under CHANGELOG {version}")
+    ok(f"wrote the saropa.com link in the CHANGELOG {version} intro")
 
 
 def next_version(version: str) -> str:
@@ -708,7 +720,7 @@ def release_problem(version: str):
     # A missing heading is a version mismatch, which step_version reports itself.
     if parts is not None and not parts[0]:
         return ("INTRO_MISSING", f"CHANGELOG.md '## {entry}' has no release intro: write one very short sentence "
-                "directly below the heading, above the saropa.com link and the ### groups")
+                "directly below the heading, above the ### groups (the saropa.com link goes at the end of that line)")
     return None
 
 
@@ -730,7 +742,7 @@ def fold_unreleased(args, version: str) -> str:
     """Turn '## Unreleased' into the newest entry; return the version to publish.
 
     The package.json version is bumped to the next free minor (n.m+1.0) via npm
-    version. The intro paragraph goes above the saropa.com link and the bullets below it,
+    version. The intro paragraph, ending in the saropa.com link, goes above the bullets,
     grouped under "### Added", "### Fixed", "### Updated" and "### Internal". If the target
     entry already exists, the two are merged group by group. A real run commits (step_push
     pushes).
@@ -762,8 +774,9 @@ def fold_unreleased(args, version: str) -> str:
             rest[head + 1:head + 1] = ["", *intro, ""]
         # Intro and link first, so the entries land below them.
         ensure_release_link(rest, target)
-        # The body starts after the link line and the blank line below it.
-        body = rest.index(release_link(target), head) + 2
+        # The body starts after the line ending in the link and the blank line below it. The
+        # link shares that line with the intro, so it is found by its end, not as a whole line.
+        body = next(i for i in range(head + 1, len(rest)) if rest[i].endswith(release_link(target))) + 2
         after = section_end(rest, head)
         merged = render_section(pending, parse_section(rest[body:after]))
         # The last section of the file must not end in a blank line.

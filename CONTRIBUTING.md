@@ -17,7 +17,7 @@
 - Work in a sibling worktree on a feature branch: `git worktree add -b <branch> ../claude-chat-search-wt-<name>`.
 - Merge into `main` fast-forward only, then delete the branch and the worktree.
 - Update `CHANGELOG.md` for any change a user can see.
-- Every released version in the changelogs starts with a very short intro sentence above its saropa.com link. Before a release, write it under `## Unreleased`, above the `###` groups.
+- Every released version in the changelogs starts with a very short intro sentence, with its saropa.com link on the same line. Before a release, write the sentence under `## Unreleased`, above the `###` groups.
 
 ## Rules
 

@@ -6,13 +6,14 @@ Full release history: <https://saropa.com/developers/saropa-chats/changelog/>
 
 <!--
 Maintenance: every release heading is followed by one blank line. Every released version is laid
-out as: heading, blank, a very short intro sentence saying what is in the release, blank, the link
-to its saropa.com anchor, blank (some Markdown renderers need it before a list), then the groups:
-  [saropa.com](https://saropa.com/developers/saropa-chats/changelog/#vX-Y-Z)
+out as: heading, blank, a very short intro sentence saying what is in the release with the link to
+its saropa.com anchor on the same line, blank (some Markdown renderers need it before a list),
+then the groups. The intro line reads:
+  Intro sentence. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/#vX-Y-Z)
 Write the intro under Unreleased, as a plain paragraph above the groups, before releasing:
 scripts/publish.py refuses to release without it. The Unreleased section gets no link.
-vX-Y-Z is the version with dots replaced by hyphens (1.3.0 becomes v1-3-0). scripts/publish.py adds
-the link line below the intro when it releases a version. 0.x releases link to the
+vX-Y-Z is the version with dots replaced by hyphens (1.3.0 becomes v1-3-0). scripts/publish.py
+appends the link to the intro line when it releases a version. 0.x releases link to the
 archive page (https://saropa.com/developers/saropa-chats/changelog/0.x/#vX-Y-Z). Links to the bare page stay valid after a new major:
 the page forwards them to that major's archive.
 
@@ -26,7 +27,7 @@ with a blank line around each; an empty group is left out:
 scripts/publish.py keeps the grouping when it releases: loose bullets are sorted by their
 "Added:", "Fixed:" or "Internal:" label (anything else goes to Updated).
 
-Releases 0.31.0 and older are in CHANGELOG_HISTORY.md, linked from the "Older releases" section
+Releases 0.32.0 and older are in CHANGELOG_HISTORY.md, linked from the "Older releases" section
 at the end of this file.
 -->
 
@@ -36,13 +37,11 @@ at the end of this file.
 
 Interface text is now translatable, and Activity and context warnings cover only the current project. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/#v1-4-0)
 
-[saropa.com](https://saropa.com/developers/saropa-chats/changelog/#v1-4-0)
-
 ### Added
 
 - Added: a rating prompt. After the 2nd successful resume (the same session twice counts), one notification asks for a rating or review, with the buttons Rate on Marketplace and Rate on Open VSX, each opening that review page. It is shown once ever. The code is in `src/ratePrompt.ts`.
 - Added: the interface text is translatable: notifications, quick picks, progress and status bar text, the sidebar, the project status page, Activity (including its browser view, whose page language now follows the display language), Options, Claude Config, and error and reason messages. English is the source text in the `src/strings*.ts` tables; no translations are included yet. Generated documents (including the Decisions timeline), clipboard text, the output log, Show Diagnostics and the key names in the project status shortcut list stay English.
-- Added: the changelog links to its saropa.com pages (the full release history in the header and a link under each released version), and the extension homepage is now https://saropa.com/developers/. `scripts/publish.py` adds the link to each new release. `scripts/checks/check_changelog_links.js` runs before packaging and fails on a missing or wrong link.
+- Added: the changelog links to its saropa.com pages (the full release history in the header and a link at the end of each released version's intro), and the extension homepage is now https://saropa.com/developers/. `scripts/publish.py` adds the link to each new release. `scripts/checks/check_changelog_links.js` runs before packaging and fails on a missing or wrong link.
 
 ### Fixed
 
@@ -68,8 +67,8 @@ Interface text is now translatable, and Activity and context warnings cover only
 - Fixed: check_ring no longer requires postRing() to sit directly before postMeta() in restore(); it checks that restore() calls it.
 - Fixed: the packaging check (`scripts/checks/check_webview.js`) now allows the product-name wording of the Session Manager "Keep Claude sessions warm" menu item (label and tooltip: "Claude sessions", "Claude settings"), so `npm run package` no longer fails the neutral-wording check.
 - Changed: release commits made by `scripts/publish.py` no longer carry a `Co-Authored-By` trailer.
-- Changed: release notes for 0.31.0 and older moved from `CHANGELOG.md` to `CHANGELOG_HISTORY.md`, which stays on GitHub and is left out of the package; the two files link to each other, and `scripts/checks/check_changelog_links.js` and `scripts/publish.py` cover both.
-- Changed: every released version needs a very short intro sentence above its saropa.com link. `scripts/checks/check_changelog_links.js` fails on a missing intro, and `scripts/publish.py` keeps the intro above the link and refuses to release without it, before committing or writing anything. An already tagged version is no longer rolled forward from git log alone: it needs a `## Unreleased` section with the intro (and the entries still come from git log when that section holds only the intro).
+- Changed: release notes for 0.32.0 and older moved from `CHANGELOG.md` to `CHANGELOG_HISTORY.md`, which stays on GitHub and is left out of the package; the two files link to each other, and `scripts/checks/check_changelog_links.js` and `scripts/publish.py` cover both.
+- Changed: every released version needs a very short intro sentence, with its saropa.com link on the same line. `scripts/checks/check_changelog_links.js` fails on a missing intro or a link on its own line, and `scripts/publish.py` appends the link to the intro and refuses to release without it, before committing or writing anything. An already tagged version is no longer rolled forward from git log alone: it needs a `## Unreleased` section with the intro (and the entries still come from git log when that section holds only the intro).
 - Fixed: `PUBLISHING.md` gave `scripts/publish.py` with no flags as the dry run, which publishes, and named a `--publish` flag that does not exist. The dry run is `--dry-run`; the real publish takes no flags and commits and pushes a dirty tree itself.
 
 ---
@@ -504,4 +503,4 @@ Adds archive search, open-chat highlighting and a context ring replacing size ch
 
 ## Older releases
 
-0.31.0 and older: [CHANGELOG_HISTORY.md](CHANGELOG_HISTORY.md).
+0.32.0 and older: [CHANGELOG_HISTORY.md](CHANGELOG_HISTORY.md).

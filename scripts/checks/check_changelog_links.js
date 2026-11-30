@@ -1,7 +1,8 @@
 // Guards the saropa.com backlinks. Fails the build when:
 //  - a "## " heading in CHANGELOG.md or CHANGELOG_HISTORY.md is not followed by exactly one blank line;
-//  - a released heading is not laid out as: blank, intro paragraph, blank, link line, blank; that is,
-//    the intro is missing, or the link is missing, wrong or not below the intro;
+//  - a released heading is not laid out as: blank, intro paragraph ending in the link, blank; that
+//    is, the intro is missing, or the link is missing, wrong, repeated or not at the end of the
+//    intro (the link shares the intro's line so a release opens with one compact line);
 //  - a file's header history link is gone, or an Unreleased section carries a release link;
 //  - the two files stop linking to each other, share a release, the history file has an Unreleased
 //    section, or .vscodeignore no longer leaves the history file out of the package;
@@ -68,6 +69,9 @@ for (const { name, other, lines, releases } of [current, history]) {
     while (isProse(lines[end])) { end++; }
     if (end === at + 2) { fail('## ' + version + ': a short intro sentence must follow the blank line below the heading, above the saropa.com link'); }
     else if (lines[end] !== '' && lines[end] !== undefined) { fail('## ' + version + ': a blank line must follow the intro'); return; }
+    // A link alone below the intro is the older two-line layout, or a second copy of the link.
+    // Checked before the untagged exemption: it is wrong whether or not the entry is released.
+    if (end > at + 2 && (lines[end + 1] || '').startsWith('[saropa.com](')) { fail('## ' + version + ': the saropa.com link belongs at the end of the intro line, not on its own line'); return; }
     // The newest entry without a tag is not released yet: publish.py writes its link during the
     // release, and a dry run (which writes nothing) still has to package. Never true of history.
     if (name === current.name && n === 0 && !tagged(version)) { return; }
@@ -76,18 +80,28 @@ for (const { name, other, lines, releases } of [current, history]) {
     const allowed = major === 0 ? [PAGE + '0.x/' + anchor] : [PAGE + anchor];
     // An older major may also point straight at its archive page.
     if (major > 0 && major < newestMajor) { allowed.push(PAGE + major + '.x/' + anchor); }
-    // Below the intro and its blank line; without an intro, where the intro should have been,
-    // so a missing intro is not also reported as a missing link.
-    const link = end === at + 2 ? end : end + 1;
-    if (!allowed.some((url) => lines[link] === '[saropa.com](' + url + ')')) { fail('## ' + version + ': [saropa.com](' + allowed[0] + ') must follow the blank line below the intro'); }
-    else if (lines[link + 1] !== '') { fail('## ' + version + ': a blank line must follow the saropa.com link'); }
+    // Without an intro there is no line for the link to end; the missing intro is already
+    // reported, so it is not also reported as a missing link.
+    if (end === at + 2) { return; }
+    // The link closes the intro's last line, after one space and some intro text. Exactly one
+    // changelog link is allowed in the paragraph, so a stale second anchor cannot ship.
+    const intro = lines.slice(at + 2, end);
+    const last = intro[intro.length - 1];
+    const count = intro.join('\n').split('[saropa.com](' + PAGE).length - 1;
+    const ends = allowed.some((url) => {
+      const suffix = ' [saropa.com](' + url + ')';
+      return last.endsWith(suffix) && last.slice(0, -suffix.length).trim() !== '';
+    });
+    if (!ends || count !== 1) { fail('## ' + version + ': the intro line must end with exactly one [saropa.com](' + allowed[0] + ')'); }
   });
 }
 
 const open = current.lines.findIndex((l) => /^##\s+\[?unreleased/i.test(l));
 if (open >= 0) {
   for (let i = open + 1; i < current.lines.length && !current.lines[i].startsWith('## '); i++) {
-    if (current.lines[i].startsWith('[saropa.com](')) { bad('the Unreleased section must not carry a release link'); break; }
+    // Either on its own line or inline in the intro paragraph; bullets may mention the page.
+    const line = current.lines[i];
+    if (line.startsWith('[saropa.com](') || (isProse(line) && line.includes('[saropa.com](' + PAGE))) { bad('the Unreleased section must not carry a release link'); break; }
   }
 }
 if (history.lines.some((l) => /^##\s+\[?unreleased/i.test(l))) { bad('CHANGELOG_HISTORY.md must not have an Unreleased section'); }

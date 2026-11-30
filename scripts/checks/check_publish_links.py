@@ -35,6 +35,11 @@ def link(anchor: str, archive: str = "") -> str:
     return f"[saropa.com]({PAGE}{archive}#{anchor})"
 
 
+def opening(intro: str, anchor: str, archive: str = "") -> str:
+    """A release's first line: the intro with its link on the same line (the required layout)."""
+    return f"{intro} {link(anchor, archive)}"
+
+
 def ensured(lines: list, version: str) -> tuple:
     """Run ensure_release_link on a copy; return (changed, result)."""
     out = list(lines)
@@ -47,7 +52,7 @@ def pure_functions() -> None:
     check("0.x link uses the archive page", publish.release_link("0.49.0") == link("v0-49-0", "0.x/"))
     check("pre-release anchor", publish.release_link("2.0.0-rc.1") == link("v2-0-0-rc-1"))
 
-    # The layout: heading, blank, link, blank, then the entry.
+    # Without an intro the layout is: heading, blank, link, blank, then the entry.
     want = ["## 1.4.0", "", link("v1-4-0"), "", "- a"]
     for name, start in (
         ("link added", ["## 1.4.0", "- a"]),
@@ -60,15 +65,22 @@ def pure_functions() -> None:
     ):
         changed, out = ensured(start, "1.4.0")
         check(name, changed and out == want)
-    # With an intro the layout is: heading, blank, intro, blank, link, blank, entry.
-    full = ["## 1.4.0", "", "Intro.", "", link("v1-4-0"), "", "- a"]
+    # With an intro the layout is: heading, blank, intro and link on one line, blank, entry.
+    full = ["## 1.4.0", "", opening("Intro.", "v1-4-0"), "", "- a"]
     for name, start in (
-        ("intro: link added below it", ["## 1.4.0", "", "Intro.", "", "- a"]),
-        ("intro: older link-first layout reordered", ["## 1.4.0", "", link("v1-4-0"), "", "Intro.", "", "- a"]),
+        ("intro: link appended to it", ["## 1.4.0", "", "Intro.", "", "- a"]),
+        ("intro: older link-first layout joined", ["## 1.4.0", "", link("v1-4-0"), "", "Intro.", "", "- a"]),
+        ("intro: older two-line layout joined", ["## 1.4.0", "", "Intro.", "", link("v1-4-0"), "", "- a"]),
         ("intro: blanks added", ["## 1.4.0", "Intro.", link("v1-4-0"), "- a"]),
+        ("intro: inline link of another version corrected", ["## 1.4.0", "", opening("Intro.", "v1-3-0"), "", "- a"]),
+        ("intro: repeated link collapsed", ["## 1.4.0", "", opening("Intro.", "v1-4-0"), "", link("v1-4-0"), "", "- a"]),
     ):
         changed, out = ensured(start, "1.4.0")
         check(name, changed and out == full)
+    wrapped = ensured(["## 1.4.0", "", "Intro", "wrapped.", "", "- a"], "1.4.0")[1]
+    check("intro: link ends the last line of a wrapped intro", wrapped[2:4] == ["Intro", opening("wrapped.", "v1-4-0")])
+    other = "See [saropa.com](https://saropa.com/)"
+    check("intro: a link to another page is kept", ensured(["## 1.4.0", "", other], "1.4.0")[1][2] == opening(other, "v1-4-0"))
     check("intro: correct entry is left alone", ensured(full, "1.4.0") == (False, full))
     check("a bullet is not an intro", publish.split_intro(["", "- a"])[0] == [])
     check("prose below a group is not an intro", publish.split_intro(["", "### Added", "", "text"])[0] == [])
@@ -76,7 +88,7 @@ def pure_functions() -> None:
     check("bracketed heading", ensured(["## [1.4.0]", "- a"], "1.4.0")[1][2] == link("v1-4-0"))
     check("1.4.0 does not match 11.4.0 or 1.4.0.1", not ensured(["## 11.4.0", "## 1.4.0.1"], "1.4.0")[0])
     text_after = f"{link('v1-4-0')} has the details"
-    check("a line with text after the link is kept", text_after in ensured(["## 1.4.0", text_after], "1.4.0")[1])
+    check("a line with text after the link is kept", ensured(["## 1.4.0", text_after], "1.4.0")[1][2].startswith(text_after))
 
 
 @contextlib.contextmanager
@@ -131,7 +143,7 @@ def release(args, changelog: str, version: str, tags: tuple = ()) -> tuple:
 
 def release_steps() -> None:
     """Every way a release heading is made: one commit, linked, LF endings."""
-    old = f"## 1.3.0\n\nOld.\n\n{link('v1-3-0')}\n\n- old\n"
+    old = f"## 1.3.0\n\n{opening('Old.', 'v1-3-0')}\n\n- old\n"
     # first: the line expected right after the link (a hand-written heading is not regrouped).
     for name, text, tags, expected, first in (
         ("hand-written heading ahead of package.json", f"# C\n\n## 1.4.0\n\nI.\n\n- new\n\n{old}", (), "1.4.0", "- new"),
@@ -142,7 +154,7 @@ def release_steps() -> None:
         check(f"{name}: version", final == expected)
         check(f"{name}: exactly one commit (got {len(commits)})", len(commits) == 1)
         check(f"{name}: the commit holds intro and link",
-              bool(commits) and f"## 1.4.0\n\nI.\n\n{link('v1-4-0')}\n\n{first}\n" in commits[0])
+              bool(commits) and f"## 1.4.0\n\n{opening('I.', 'v1-4-0')}\n\n{first}\n" in commits[0])
         check(f"{name}: LF endings", b"\r" not in data)
 
     # Heading written by hand AND package.json already bumped: only step_push commits.
@@ -150,24 +162,24 @@ def release_steps() -> None:
     check("matching hand-written heading: one commit", len(commits) == 1 and b"\r" not in data)
 
     # Unreleased bullets merged into an entry that already has its intro and link.
-    merged = f"# C\n\n## Unreleased\n- new\n\n## 1.4.0\n\nI.\n\n{link('v1-4-0')}\n\n- hand\n\n{old}"
+    merged = f"# C\n\n## Unreleased\n- new\n\n## 1.4.0\n\n{opening('I.', 'v1-4-0')}\n\n- hand\n\n{old}"
     data, _, _ = release(REAL, merged, "1.3.0")
     check("merged bullets stay below the link",
-          f"## 1.4.0\n\nI.\n\n{link('v1-4-0')}\n\n### Updated\n\n- new\n- hand\n".encode() in data)
+          f"## 1.4.0\n\n{opening('I.', 'v1-4-0')}\n\n### Updated\n\n- new\n- hand\n".encode() in data)
 
     # The Unreleased intro moves into an existing entry that has none.
     merged = f"# C\n\n## Unreleased\n\nI.\n\n- new\n\n## 1.4.0\n\n{link('v1-4-0')}\n\n- hand\n\n{old}"
     data, _, _ = release(REAL, merged, "1.3.0")
-    check("intro merged above the existing link",
-          f"## 1.4.0\n\nI.\n\n{link('v1-4-0')}\n\n### Updated\n\n- new\n- hand\n".encode() in data)
+    check("intro merged onto the existing link's line",
+          f"## 1.4.0\n\n{opening('I.', 'v1-4-0')}\n\n### Updated\n\n- new\n- hand\n".encode() in data)
 
     text = f"# C\n\n## 1.4.0\n\nI.\n\n- new\n\n{old}"
     data, commits, _ = release(DRY, text, "1.4.0")
     check("a dry run writes and commits nothing", data == text.encode() and not commits)
 
-    with sandbox(f"## 1.4.0\n\nI.\n\n{link('v1-4-0')}\n\n- a\n", "1.4.0"):
+    with sandbox(f"## 1.4.0\n\n{opening('I.', 'v1-4-0')}\n\n- a\n", "1.4.0"):
         notes = publish.extract_notes("1.4.0")
-    check("release notes keep the intro above the link", notes == f"I.\n\n{link('v1-4-0')}\n\n- a")
+    check("release notes keep the intro and its link", notes == f"{opening('I.', 'v1-4-0')}\n\n- a")
 
     with sandbox(f"## 1.4.0\n\n{link('v1-4-0')}\n\n## 1.3.0\n- old\n", "1.4.0"):
         notes = publish.extract_notes("1.4.0")
@@ -180,8 +192,8 @@ def section_rules() -> None:
     The rule closing the Unreleased section was folded into the release as a bullet, so every
     case compares the whole file: a moved, doubled or missing rule shows up."""
     top = "# C\n\n---\n\n"
-    old = f"## 1.3.0\n\nOld.\n\n{link('v1-3-0')}\n\n- old\n"
-    new = f"## 1.4.0\n\nI.\n\n{link('v1-4-0')}\n\n"
+    old = f"## 1.3.0\n\n{opening('Old.', 'v1-3-0')}\n\n- old\n"
+    new = f"## 1.4.0\n\n{opening('I.', 'v1-4-0')}\n\n"
     unreleased = "## Unreleased\n\nI.\n\n- new\n\n---\n\n"
     # For merges into an entry that already has the intro.
     bare = "## Unreleased\n\n- new\n\n---\n\n"
@@ -205,8 +217,8 @@ def section_rules() -> None:
 def groups() -> None:
     """Release sections are grouped under "### Added", "### Fixed", "### Updated", "### Internal"."""
     top = "# C\n\n---\n\n"
-    old = f"## 1.3.0\n\nOld.\n\n{link('v1-3-0')}\n\n### Fixed\n\n- old\n"
-    new = f"## 1.4.0\n\nI.\n\n{link('v1-4-0')}\n\n"
+    old = f"## 1.3.0\n\n{opening('Old.', 'v1-3-0')}\n\n### Fixed\n\n- old\n"
+    new = f"## 1.4.0\n\n{opening('I.', 'v1-4-0')}\n\n"
     end = f"\n---\n\n{old}"
 
     def unreleased(body: str, intro: str = "I.\n\n") -> str:
@@ -282,10 +294,10 @@ def groups() -> None:
 def history_split() -> None:
     """Older releases live in CHANGELOG_HISTORY.md, behind a pointer section in CHANGELOG.md."""
     pointer = "## Older releases\n\n[CHANGELOG_HISTORY.md](CHANGELOG_HISTORY.md).\n"
-    entry = f"## 1.3.0\n\nIntro.\n\n{link('v1-3-0')}\n\n### Added\n\n- old\n\n---\n\n"
+    entry = f"## 1.3.0\n\n{opening('Intro.', 'v1-3-0')}\n\n### Added\n\n- old\n\n---\n\n"
     # Merging into the release right above the pointer must not pull the pointer into it.
     data, _, _ = release(REAL, f"# C\n\n---\n\n## Unreleased\n\n- Added: new\n\n---\n\n{entry}{pointer}", "1.2.0")
-    want = (f"# C\n\n---\n\n## 1.3.0\n\nIntro.\n\n{link('v1-3-0')}\n\n### Added\n\n- Added: new\n- old\n\n"
+    want = (f"# C\n\n---\n\n## 1.3.0\n\n{opening('Intro.', 'v1-3-0')}\n\n### Added\n\n- Added: new\n- old\n\n"
             f"---\n\n{pointer}")
     check(f"history: pointer survives a merge (got {data.decode('utf-8')!r})", data.decode("utf-8") == want)
 
@@ -303,8 +315,8 @@ def history_split() -> None:
 
 def refusals() -> None:
     """A release without its intro stops before anything is committed or written."""
-    old = f"## 1.3.0\n\nOld.\n\n{link('v1-3-0')}\n\n- old\n"
-    entry = f"## 1.4.0\n\nI.\n\n{link('v1-4-0')}\n\n- hand\n\n"
+    old = f"## 1.3.0\n\n{opening('Old.', 'v1-3-0')}\n\n- old\n"
+    entry = f"## 1.4.0\n\n{opening('I.', 'v1-4-0')}\n\n- hand\n\n"
     for name, text, version, tags, code in (
         ("Unreleased without intro", f"## Unreleased\n\n- new\n\n{old}", "1.3.0", (), "INTRO_MISSING"),
         ("Unreleased groups without intro", f"## Unreleased\n\n### Added\n\n- new\n\n{old}", "1.3.0", (), "INTRO_MISSING"),
