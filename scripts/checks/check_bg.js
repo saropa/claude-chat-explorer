@@ -12,6 +12,9 @@ const { BgTracker, feed, BG_STALE_MS } = require(path.join(OUT, 'bgAgents.js'));
 const { AllChatsTracker } = require(path.join(OUT, 'activityAll.js'));
 const { ColorBook } = require(path.join(OUT, 'chatColors.js'));
 const { ALL_CHATS_MAX } = require(path.join(OUT, 'activityFeed.js'));
+const { ProjectScope } = require(path.join(OUT, 'projectScope.js'));
+const { nearlyFull } = require(path.join(OUT, 'usageSummary.js'));
+const eq = (x, y) => JSON.stringify(x) === JSON.stringify(y);
 const failures = [];
 const check = (what, cond) => { if (!cond) { failures.push(what); } };
 const lines = (name) => fs.readFileSync(path.join(FIX, name), 'utf8').split('\n').filter(Boolean);
@@ -77,6 +80,34 @@ async function main() {
       fs.appendFileSync(path.join(proj, ids[3] + '.jsonl'), JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: 'x' }] } }) + '\n');
       await tr.check(ids[0], ids);
       check('all-chats: only the chat that grew is read', opened.length > 0 && opened.every((p) => path.basename(p, '.jsonl') === ids[3]));
+      // Project scope: only sessions whose transcript is in one of the window folders pass, for ids, the followed id and the dot map.
+      const dirA = path.join(tmp, 'd--work-a'), dirB = path.join(tmp, 'd--work-b'); fs.mkdirSync(dirA); fs.mkdirSync(dirB);
+      const a = idOf(900), b = idOf(901), late = idOf(902), other = ids[0]; // `other` lives in `proj`, which is not a window folder
+      fs.writeFileSync(path.join(dirA, a + '.jsonl'), '{}\n'); fs.writeFileSync(path.join(dirB, b + '.jsonl'), '{}\n');
+      let folders = ['d:\\work\\a'], clock = 0;
+      const scope = new ProjectScope(() => folders, tmp, () => clock, 2000);
+      check('scope: another project is left out of ids, followed id and dots', eq(scope.filter([other, a, b]), [a]) && scope.one(other) === '' && scope.one(a) === a && eq(Object.keys(scope.pick({ [other]: 1, [a]: 2, [b]: 3 })), [a]));
+      folders = ['d:\\work\\a', 'd:\\work\\b'];
+      check('scope: a multi-root workspace takes every folder, applied at once', eq(scope.filter([other, a, b]), [a, b]));
+      folders = [];
+      check('scope: with no folder open nothing is followed', eq(scope.filter([other, a, b]), []) && scope.one(a) === '');
+      folders = ['d:\\work\\a'];
+      check('scope: a session with no transcript yet is left out', !scope.has(late));
+      fs.writeFileSync(path.join(dirA, late + '.jsonl'), '{}\n'); clock = 2000;
+      check('scope: and joins once its transcript appears', scope.has(late));
+      // Near-full status bar: only this project's rows count, and the API and badge read the same filtered map.
+      const rows = [{ id: a, pct: 90, dir: 'd--work-a' }, { id: b, pct: 95, dir: 'd--work-b' }, { id: late, pct: 10, dir: 'd--work-a' }];
+      check('scope: near-full counts only this project', nearlyFull(rows, 80, (r) => scope.hasDir(r.dir)) === 1);
+      folders = [];
+      check('scope: no folder open counts, warns and reports nothing', nearlyFull(rows, 80, (r) => scope.hasDir(r.dir)) === 0 && eq(scope.filter([a, b]), []) && eq(scope.pick({ [a]: 'waiting' }), {}));
+      // The host wiring of the surfaces that have no pure seam: each must go through the scope.
+      const host = fs.readFileSync(path.join(OUT, 'extension.js'), 'utf8');
+      check('scope: warnings, auto-titles, badge and API states are filtered by the host', /scope\.fanOut\(ids, [^\n]*warner\.check\(mine\)[^\n]*titler\.onLive\(mine\)/.test(host) && host.includes('Object.values(scope.pick(') && host.includes('scope.pick(provider.dotNames)'));
+      // Regression: the watcher passes a one-time iterator; the second consumer (auto-titling) must still get the project's ids.
+      folders = ['d:\\work\\a'];
+      const got = [];
+      scope.fanOut(new Map([[a, 1], [b, 1], [other, 1]]).keys(), (mine) => got.push([...mine]), (mine) => got.push([...mine]));
+      check('scope: both live consumers get the same project-only ids from a one-time iterator', eq(got, [[a], [a]]));
     } finally { fs.promises.open = realOpen; }
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 

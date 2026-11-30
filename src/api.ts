@@ -27,11 +27,11 @@ export interface ChatBase {
   files: Array<{ path: string; edited: boolean }>;
   created: Array<{ kind: 'worktree' | 'branch'; name: string }>;
 }
-/** A chat with the host state the sidebar shows. state is the live dot name (for example "waiting"); absent when idle. pinned is the star in the UI. */
+/** A chat with the host state the sidebar shows. state is the live dot name (for example "waiting"); absent when idle, and always absent for a chat outside this window's project. pinned is the star in the UI. */
 export interface ChatInfo extends ChatBase { pinned: boolean; archived: boolean; tags: string[]; state?: string; }
 /** A branch (key is its name) or a pull request (key is "#123"), with its chats and their summed tokens. */
 export interface WorkItem { kind: 'branch' | 'pr'; key: string; chatIds: string[]; tokens: TokenTotals; }
-/** Host state merged into the chats. */
+/** Host state merged into the chats. dots: live states of this window's project only (the host filters them, see projectScope.ts). */
 export interface ApiHost { pins(): string[]; archived(): string[]; tags(): { [id: string]: string[] }; dots(): { [id: string]: string }; }
 
 export interface ChatExplorerApi {

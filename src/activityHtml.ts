@@ -73,6 +73,9 @@ export function captionHtml(tr: Tr = fillPlain): string { // tr: for any static 
 }
 
 const HOT = 'var(--hl)'; // the flash color: the link color, or the error color on a group marked .err
+// The held states (busy ring, waiting outline, ripple) belong to the followed chat, so they read --own (that chat's colour) first: --hl is
+// rewritten by every flash, and another chat flashing the same node would repaint them. Without --own (single-chat mode) they use HOT.
+const OWN = 'var(--own,var(--hl))';
 const CSS = `
 :root{--hl:var(--vscode-textLink-foreground);}
 .err{--hl:var(--vscode-editorError-foreground,var(--vscode-errorForeground));}
@@ -102,11 +105,13 @@ text{paint-order:stroke;stroke:var(--vscode-sideBar-background,var(--vscode-edit
 .hot .ln{animation:ln var(--fade) cubic-bezier(.4,.5,.7,1);}
 .cn.hot{animation:cn var(--fade) cubic-bezier(.4,.5,.7,1);}
 .err .nd,.err .core{stroke-dasharray:3 2;}
-.br,.rp{fill:none;stroke:var(--hl);stroke-width:1.5;stroke-opacity:0;pointer-events:none;}
+.br,.rp{fill:none;stroke:${OWN};stroke-width:1.5;stroke-opacity:0;pointer-events:none;}
 .busy .br{animation:breathe 3s ease-in-out infinite;}
-.wait .nd,.wait .core{stroke:var(--hl);stroke-opacity:.7;}
+.wait .nd,.wait .core{stroke:${OWN};stroke-opacity:.7;}
 .rip .rp{animation:rip 1.8s ease-out;transform-box:fill-box;transform-origin:center;}
-.vscode-high-contrast .wait .nd,.vscode-high-contrast .wait .core,.vscode-high-contrast-light .wait .nd,.vscode-high-contrast-light .wait .core{stroke:var(--hl);stroke-opacity:1;stroke-width:2;}
+.vscode-high-contrast .wait .nd,.vscode-high-contrast .wait .core,.vscode-high-contrast-light .wait .nd,.vscode-high-contrast-light .wait .core{stroke:${OWN};stroke-opacity:1;stroke-width:2;}
+/* A failed call keeps the error color on these too: --own must not hide it. */
+.grp.err .br,.grp.err .rp,.grp.wait.err .nd,.grp.wait.err .core{stroke:var(--hl);}
 #bg{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:6px auto 0;min-height:20px;}
 .pill{display:inline-flex;align-items:center;gap:4px;padding:1px 8px;border-radius:10px;font-size:11px;border:1px solid var(--hl);color:var(--hl);background:color-mix(in srgb,var(--hl) 12%,transparent);animation:pill 2s ease-in-out infinite;}
 .pill[hidden]{display:none;}
@@ -292,13 +297,19 @@ if (cap && toHost) {
   cap.addEventListener('click', goOther); // mouse convenience on the text itself
   if (capGo) { capGo.addEventListener('click', goOther); } // the focusable control
 }
+// col: colour of the chat that owns a held state (ring, outline). '' removes it, so the single-chat mode keeps the link colour.
+function own(el, col) { if (col) { el.style.setProperty('--own', col); } else { el.style.removeProperty('--own'); } }
+// curCol: the followed chat's colour from the host's idle message, for the core outline the dot drives (it has no event to carry one).
+// holdCol: the colour of the chat whose thinking holds the center, so its fade is not repainted by the next chat that flashes.
+let curCol = '', holdCol = '';
 function endCall(id) {
   const p = pend.get(id);
   if (!p) { return; }
   clearTimeout(p.t); pend.delete(id);
   grp(p.g).classList.toggle('busy', [...pend.values()].some((q) => q.g === p.g));}
-function startCall(id, g) {
+function startCall(id, g, col) {
   endCall(id);
+  own(grp(g), col); // the busy ring is drawn in the colour of the chat making the call
   pend.set(id, { g, t: setTimeout(() => endCall(id), 600000) });
   grp(g).classList.add('busy');
 }
@@ -319,15 +330,17 @@ function reset(keepPills) {
 // ripT: the timer that ends the ripple. Bug fixed: it was never cancelled, so a second ripple started within 2 s of the first (the dot going
 // waiting, not waiting, waiting again) was cut short by the first one's timer. A new ripple and setCore(false) now clear it first.
 let ripT = 0;
-function wait(g) {
+function wait(g, col) {
   const el = grp(g);
+  own(el, col); // outline and ripple in the waiting chat's colour
   el.classList.add('wait');
   if (g === 'think') { clearTimeout(ripT); el.classList.remove('rip'); void el.getBoundingClientRect(); el.classList.add('rip'); ripT = setTimeout(() => el.classList.remove('rip'), 2000); }
 }
 // The core's outline from the dot: turning on (false to true) gives the one ripple of wait() (the CSS skips it with reduced motion); staying
 // on changes nothing, so a repeated idle message does not ripple again; off clears the outline and any ripple still running.
 function setCore(on) {
-  if (on) { if (!core.classList.contains('wait')) { wait('think'); } } else { clearTimeout(ripT); core.classList.remove('wait', 'rip'); }
+  // An outline already up is repainted too: the chat's colour can arrive after the waiting state did.
+  if (on) { if (!core.classList.contains('wait')) { wait('think', curCol); } else { own(core, curCol); } } else { clearTimeout(ripT); core.classList.remove('wait', 'rip'); }
 }
 function flash(g, err, ch, col, cur) {
   const el = grp(g), key = ch || '', last = lastOf.get(key) || '';
@@ -341,11 +354,13 @@ function flash(g, err, ch, col, cur) {
     el.classList.remove('hot', 'err');
     if (col) { el.style.setProperty('--hl', col); } else { el.style.removeProperty('--hl'); }
     el.classList.add('hold');
+    holdCol = col;
     clearTimeout(timers.get(g));
     timers.set(g, setTimeout(() => pulse(el, g, false, col), 10000));
     return;
   }
-  if (core.classList.contains('hold')) { pulse(core, 'think', false, col); }
+  // The released center fades in the colour it was held in (its own chat's), not in the colour of whoever flashed next.
+  if (core.classList.contains('hold')) { pulse(core, 'think', false, holdCol); }
   if (g !== 'think' && last && last !== g) {
     const cn = document.querySelector('.cn[data-c="' + [last, g].sort().join('-') + '"]');
     if (cn) { pulse(cn, 'c:' + cn.dataset.c, false, col); }
@@ -375,6 +390,7 @@ addEventListener('message', (e) => {
     // reads as not waiting (no outline), because without a dot nothing says the chat needs the user. The Chat node's outline (a question
     // from the log) is deliberately left alone: it clears with its own result or the next message.
     if (typeof m.waiting === 'boolean' || typeof m.kind === 'string') { hostDrivesCore = true; }
+    curCol = String(m.col || ''); // absent outside the all-chats mode
     if (hostDrivesCore) { setCore(m.waiting === true); }
     if (!liveText) { caption(''); } return; }
   // note: the host's outcome of a click on the caption (opening <title>, nothing working, could not open).
@@ -385,12 +401,12 @@ addEventListener('message', (e) => {
     if (v.t === 'flash') { flash(v.g, v.err, v.ch, v.col, v.cur); }
     else if (v.t === 'sub') { sub(v.g, v.col); }
     else if (v.t === 'caption') { caption(String(v.text)); }
-    else if (v.t === 'busy' && grp(v.g)) { startCall(v.id, v.g); }
+    else if (v.t === 'busy' && grp(v.g)) { startCall(v.id, v.g, v.col); }
     else if (v.t === 'end') { endCall(v.id); if (v.g === 'chat') { grp('chat').classList.remove('wait'); } if (!pend.size) { settleCaption(); } }
     else if (v.t === 'wait' && grp(v.g)) {
       // The end-of-turn wait (g think) is not drawn once the host drives the core outline from the dot (see hostDrivesCore); it still settles the
       // caption and drops the unanswered calls below. The Chat node's question wait (g chat) is always drawn.
-      if (!(v.g === 'think' && hostDrivesCore)) { wait(v.g); }
+      if (!(v.g === 'think' && hostDrivesCore)) { wait(v.g, v.col); }
       // End of the turn (g 'think'): every call of this turn is over, so a call that never got its result (a dropped tool_result, an
       // interrupted run) would keep pend non-empty and its caption ("Running: tests") on screen forever, hiding the idle caption and its
       // click button. Drop the pending calls. A question to the user (g 'chat') is mid-turn, so there the in-flight calls stay.

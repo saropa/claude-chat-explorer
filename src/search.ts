@@ -10,6 +10,7 @@ import { touchFields } from './touch';
 import { clampMax, DEFAULT_MAX_RESULTS, HIT_DISPLAY_CAP, newTally, Tally, tallyAdd, totalsOf } from './limits';
 import { Abort, Chat, Compiled, Ctx, Expanded, ExpandItem, Options, Rec, Result, SubResult } from './types';
 import { digestStale, DigestLookup } from './digest';
+import { projectDirsOf } from './projectScope';
 
 export const EXPAND_PAGE = 20;
 export const MAX_SUBS = 10; // nested subagent rows sent per parent
@@ -31,8 +32,6 @@ export function digestMark(ix: Source, c: Chat): Partial<Result> {
 export type OnResult = (r: Result | null, done: number, total: number, tally: Tally) => void;
 export type SearchOut = { results: Result[] } & ReturnType<typeof totalsOf>;
 
-const encode = (p: string) => p.replace(/[^a-zA-Z0-9]/g, '-');
-
 /** Everything one scan of the index needs. */
 export interface Scan { ix: Source; c: Compiled; o: Options; ctx: Ctx; cutoff: number; now: number; }
 /** A parent chat that matched: its own hit (null when only subagents matched) and its matching subagents. */
@@ -53,7 +52,7 @@ export function pacer(): () => Promise<void> {
 
 /** Top-level chats in scope (time filter, project filter), newest first. */
 export function candidates(ix: Source, o: Options, folders: string[], cutoff: number): Chat[] {
-  const dirs = new Set(folders.map(encode));
+  const dirs = projectDirsOf(folders); // the same project rule the Activity view filters by
   return ix.tops().filter((x) => x.mtime >= cutoff && (o.all || dirs.has(x.dir))).sort((a, b) => b.mtime - a.mtime);
 }
 

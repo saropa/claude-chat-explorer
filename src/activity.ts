@@ -10,7 +10,7 @@ import { projectsRoot } from './files';
 import { hostTr } from './l10nHost';
 import { guardedWrite } from './staleConfigUi';
 
-// Setting: show every live chat, each in its own colour. Its manifest default is true; the default only applies when no value is set,
+// Setting: show every live chat of this project (the caller passes only those), each in its own colour. Its manifest default is true; the default only applies when no value is set,
 // so a user, workspace or folder value of `false` written before the default changed still wins (allOn reads the resolved value).
 const ALL_KEY = 'activity.allChats';
 const ALL_CTX = 'saropaChats.activityAll'; // context key mirroring it, so the command's toggled state stays right
@@ -41,7 +41,7 @@ export function targetOf(key: string): vscode.ConfigurationTarget {
 /** What the page host must offer: the Activity section registers itself here to hear about the page being shown or hidden and its section being opened or collapsed. */
 export interface ActivityHost { activity?: { setVisible(v: boolean): void; setOpen(o: boolean): void; focusOther?(kind?: unknown): Promise<void>; prefs?(): void; setPref?(key: unknown, value: unknown): Promise<void> } }
 
-/** What a click on the idle caption's "N other chats working" hint needs: the live dots, a title per chat and a way to open a chat. */
+/** What a click on the idle caption's "N other chats working" hint needs: the live dots (this project's only), a title per chat and a way to open a chat. */
 export interface FocusDeps { dots(): { [id: string]: IdleDot }; titleOf(id: string): string; open(id: string): Promise<boolean> } // open: true when the chat was opened
 
 /**
@@ -59,6 +59,8 @@ export function registerActivity(ctx: vscode.ExtensionContext, currentId: () => 
   // The resolved value (default, user, workspace or folder): an explicit `false` from any scope keeps the mode off despite the true default.
   const allOn = (): boolean => vscode.workspace.getConfiguration('saropaChats').get(ALL_KEY) === true;
   let all = allOn(), colorSig = '';
+  // Latest chat-to-colour map (the one the list rows are drawn from), so the idle message can carry the followed chat's colour.
+  let chatCols = new Map<string, string>();
   let visible = false, open = true; // the section starts open, matching the page's markup
   let busy = false, again = false;
   // Which chat the page shows and the last idle message sent; owns the reset-before-idle ordering (pure, so the checks drive it directly).
@@ -69,11 +71,13 @@ export function registerActivity(ctx: vscode.ExtensionContext, currentId: () => 
   const send = (m: unknown): void => post({ type: 'act', m });
   /** Tells the session list which chats have which colour (an empty map when the mode is off, which removes the bars). */
   const sendColors = (map: Map<string, string>): void => {
+    chatCols = map;
     // The list page gets palette indexes (its CSS holds the colours as classes: the page's CSP allows no inline style attributes).
     const obj = Object.fromEntries([...map].map(([id, hex]) => [id, CHAT_PALETTE.indexOf(hex)])), sig = JSON.stringify(obj);
     if (sig === colorSig) { return; } // unchanged: no message, no re-render of the list
     colorSig = sig;
     post({ type: 'chatColors', map: obj });
+    idle(); // the followed chat's colour may be new: the core's waiting outline is drawn from the idle message
   };
   /** One all-chats refresh: every tailed chat is checked, its events tagged with its colour and sent in one batch. */
   const checkAll = async (cur: string): Promise<void> => {
@@ -91,7 +95,12 @@ export function registerActivity(ctx: vscode.ExtensionContext, currentId: () => 
   // lastShown: the title the caption last showed for the followed chat. Once that chat is gone its title can no longer be looked up (no tab,
   // the cache dropped), and "untitled chat is no longer open" would be a useless answer to the click; this remembers what the user saw.
   let lastShown = { id: '', title: '' };
-  const idleOf = (id: string) => () => { const i = idleInfo(id); if (i.title) { lastShown = { id, title: i.title }; } return idleMsg(i, tr); };
+  const idleOf = (id: string) => () => {
+    const i = idleInfo(id);
+    if (i.title) { lastShown = { id, title: i.title }; }
+    // col: same value as the chat's row stripe; undefined (dropped from the message) outside the all-chats mode, where the map is empty.
+    return { ...idleMsg(i, tr), col: chatCols.get(id) };
+  };
   /** Dots, a title or the focused chat changed: refresh the idle caption. Hidden or collapsed sections skip it (show() re-sends on reveal). */
   const idle = (): void => {
     if (!timer) { return; }

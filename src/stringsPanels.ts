@@ -55,10 +55,10 @@ export const ACTIVITY_STRINGS = {
   fast: 'Fast',
   msValue: '{0} ms',
   allChats: 'All chats',
-  allChatsTip: 'Follow every live chat, each in its own color, not only the chat in the focused tab',
-  allChatsNote: 'Every live chat, each in its own color',
+  allChatsTip: 'Follow every live chat in this project, each in its own color, not only the chat in the focused tab',
+  allChatsNote: 'Every live chat in this project, each in its own color',
   openBrowser: 'Open in browser',
-  openBrowserTip: 'Open the Activity diagram of all live chats in a browser tab',
+  openBrowserTip: "Open the Activity diagram of this project's live chats in a browser tab",
 } as const;
 
 /** Options screen: page global L_OPT. */

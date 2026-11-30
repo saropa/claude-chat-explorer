@@ -21,7 +21,7 @@ export class AllChatsTracker {
   /** Forgets every read position: the next refresh only marks the end of each log, so nothing that happened meanwhile flashes. */
   clear(): void { this.feeds.clear(); }
 
-  /** One refresh. `cur`: the focused chat (keeps its caption and waiting state); `live`: every live chat id. */
+  /** One refresh. `cur`: the focused chat (keeps its caption and waiting state); `live`: every live chat id of this project (the caller filters, see projectScope.ts). */
   async check(cur: string, live: readonly string[]): Promise<AllChatsResult> {
     // A focused chat that is not among the live ones still gets a colour, so its row and glow match.
     const colors = this.book.resolve(cur && !live.includes(cur) ? [cur, ...live] : live);

@@ -30,8 +30,8 @@ export const dayStart = (ms: number): number => { const d = new Date(ms); d.setH
 
 /** Spend of the chats active since local midnight. */
 
-/** Chats whose context is at or above pct percent. */
-export const nearlyFull = (rows: UsageRow[], pct: number): number => rows.filter((r) => r.pct >= pct).length;
+/** Chats among those `include` accepts whose context is at or above pct percent. */
+export const nearlyFull = (rows: UsageRow[], pct: number, include: (r: UsageRow) => boolean = () => true): number => rows.filter((r) => r.pct >= pct && include(r)).length;
 
 export interface Summary { days: Group[]; weeks: Group[]; projects: Group[]; models: Group[]; top: UsageRow[]; total: number; }
 

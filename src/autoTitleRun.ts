@@ -1,4 +1,4 @@
-/** Names live sessions in the background: reads only the head and tail of a transcript, appends a custom-title, remembers what it did. */
+/** Names this project's live sessions in the background: reads only the head and tail of a transcript, appends a custom-title, remembers what it did. */
 import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -25,7 +25,8 @@ export class AutoTitler {
   private readonly misses = new Map<string, number>(); // id -> when locate last failed
   private readonly size = new Map<string, number>(); // file size at the last look: unchanged means nothing new to read
 
-  constructor(private readonly state: vscode.Memento, private readonly log: (where: string, e: unknown) => void, private readonly wrote: (id: string, title: string) => void) {}
+  // `ownDir`: true for a transcript folder of this window's project; no other folder is ever read or written.
+  constructor(private readonly state: vscode.Memento, private readonly log: (where: string, e: unknown) => void, private readonly wrote: (id: string, title: string) => void, private readonly ownDir: (dir: string) => boolean) {}
 
   /** A watcher poll finished. Never blocks it: one pass at a time, and none when the setting is off. */
   onLive(ids: Iterable<string>): void {
@@ -37,14 +38,15 @@ export class AutoTitler {
 
   private async locate(id: string): Promise<string | undefined> {
     const known = this.files.get(id);
-    if (known) { return known; }
+    // Checked again on a cached path: the workspace folders can change while the window is open.
+    if (known && this.ownDir(path.basename(path.dirname(known)))) { return known; }
     if (Date.now() - (this.misses.get(id) ?? 0) < MISS_MS) { return undefined; }
     const root = projectsRoot();
     let dirs: fs.Dirent[] = [];
     try { dirs = await fs.promises.readdir(root, { withFileTypes: true }); } catch { return undefined; }
-    for (const d of dirs.filter((x) => x.isDirectory())) {
+    for (const d of dirs.filter((x) => x.isDirectory() && this.ownDir(x.name))) { // a copy of the id under another project is left alone
       const f = path.join(root, d.name, id + '.jsonl');
-      try { await fs.promises.access(f); this.files.set(id, f); return f; } catch { /* not in this project */ }
+      try { await fs.promises.access(f); this.files.set(id, f); return f; } catch { /* not in this folder */ }
     }
     this.misses.set(id, Date.now());
     return undefined;

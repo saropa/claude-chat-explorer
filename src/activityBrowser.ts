@@ -41,7 +41,7 @@ export function registerActivityBrowser(ctx: vscode.ExtensionContext, deps: Brow
     lang: vscode.env.language, // the page's lang attribute follows the language its text is translated into
     // Literal l10n.t calls here, because this file imports vscode; the server only passes the results into the page.
     texts: {
-      subtitle: vscode.l10n.t('Activity of all live chats'), lost: vscode.l10n.t('Connection lost. Reconnecting...'), unknownChat: vscode.l10n.t('Chat'),
+      subtitle: vscode.l10n.t('Activity of the live chats in this project'), lost: vscode.l10n.t('Connection lost. Reconnecting...'), unknownChat: vscode.l10n.t('Chat'),
       focusSent: vscode.l10n.t('Opening the chat in VS Code...'), focusDone: vscode.l10n.t('Chat opened in VS Code.'), focusFailed: vscode.l10n.t('Could not open the chat in VS Code.'),
     },
   });

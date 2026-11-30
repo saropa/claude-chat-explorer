@@ -34,6 +34,7 @@ import { ActivityHost, registerActivity } from './activity';
 import { IdleInfo, hasDot, othersWorking, TitleCache } from './activityIdle';
 import { registerActivityBrowser } from './activityBrowser';
 import { fadeMsOf } from './activityFeed';
+import { ProjectScope } from './projectScope';
 import { registerUsage } from './usageUi';
 import { QueryQueue } from './queryQueue';
 import { compile, isEmpty, MIN_QUERY_CHARS, parseQuery, queryChars } from './query';
@@ -84,6 +85,8 @@ const prCache = new PrCache();
 const prsOn = (): boolean => vscode.workspace.getConfiguration('saropaChats').get('lookupPullRequests') !== false;
 
 const folderPaths = (): string[] => (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath);
+// Everything that surfaces live or nearly-full sessions unasked (Activity view, warnings, badge, status bar, API states) passes through this.
+const scope = new ProjectScope(folderPaths);
 /** The Open Work page shows one repository: the one of the first workspace folder. */
 const firstFolder = (): string[] => folderPaths().slice(0, 1);
 
@@ -167,10 +170,10 @@ class Provider implements vscode.WebviewViewProvider {
   /** Push the dot map to the panel. */
   postDots(): void { this.post({ type: 'dots', map: this.watcher?.dots ?? {}, anim: dotsAnimated(), cur: this.currentId() }); this.updateBadge(); }
 
-  /** Blue count badge on the activity-bar icon: sessions waiting for the user; cleared at 0. */
+  /** Blue count badge on the activity-bar icon: this project's sessions waiting for the user; cleared at 0. */
   private updateBadge(): void {
     if (!this.view) { return; }
-    const n = Object.values(this.watcher?.dots ?? {}).filter((d) => d.s === 'waiting').length;
+    const n = Object.values(scope.pick(this.watcher?.dots ?? {})).filter((d) => d.s === 'waiting').length;
     // Whole singular and plural sentences: a language cannot be inflected by swapping single words.
     const tooltip = n === 1 ? vscode.l10n.t('{0} session is waiting for you', n) : vscode.l10n.t('{0} sessions are waiting for you', n);
     this.view.badge = n > 0 ? { value: n, tooltip } : undefined;
@@ -529,10 +532,10 @@ export function activate(ctx: vscode.ExtensionContext): ChatExplorerApi {
     return b && typeof b.title === 'string' ? b.title : undefined;
   }, () => activity.idle());
   // titles.set: a rename by the auto-titler shows in the Activity caption at once instead of after the 5 min title refresh.
-  const titler = new AutoTitler(ctx.globalState, logErr, (id, title) => { log(`auto-title: ${id} -> ${title}`); titles.set(id, title); provider.watcher?.poke(); void provider.postMeta(); hub.emit('changed', logErr); activity.idle(); });
+  const titler = new AutoTitler(ctx.globalState, logErr, (id, title) => { log(`auto-title: ${id} -> ${title}`); titles.set(id, title); provider.watcher?.poke(); void provider.postMeta(); hub.emit('changed', logErr); activity.idle(); }, (dir) => scope.hasDir(dir)); // writes only into this project's transcript folders
   provider.watcher = new LiveWatcher({ dir: sessionsDir(), tabs: async () => { const r = await readTabs(workspaceStorageOf(ctx.globalStorageUri.fsPath), folderPaths()); return r.ok ? r : undefined; },
     viewing: () => provider.viewingId(), unread: () => store!.unread, saveUnread: (u) => store!.setUnread(u), log,
-    onChange: () => { provider.postDots(); provider.idleHook?.(); hub.emit('dots', logErr); }, onLive: (ids) => { void warner.check(ids); titler.onLive(ids); } });
+    onChange: () => { provider.postDots(); provider.idleHook?.(); hub.emit('dots', logErr); }, onLive: (ids) => scope.fanOut(ids, (mine) => { void warner.check(mine); }, (mine) => titler.onLive(mine)) }); // warnings and auto-titles: this project's sessions only
   ctx.subscriptions.push(vscode.workspace.onDidChangeConfiguration((e) => { if (e.affectsConfiguration('saropaChats.search.contextLines')) { provider.postCtxLines(); } }));
   // Settings UI or settings.json edits of the hide-email or screen-share setting reach the open page too (and re-post the account data redacted to match).
   ctx.subscriptions.push(vscode.workspace.onDidChangeConfiguration((e) => { if (affectsAcctPrefs(e)) { provider.postAcctPrefs(); } }));
@@ -544,23 +547,27 @@ export function activate(ctx: vscode.ExtensionContext): ChatExplorerApi {
   /** A chat's title: the open tab's title when there is one (synchronous, and what the user sees), else the cached index title ('' until it arrives). */
   // No id (no followed chat): no title and no lookup. An empty tab title falls through (||) to the index title as well.
   const titleOfChat = (id: string): string => (id ? provider.watcher?.tabInfo.find((t) => t.id === id)?.title || titles.get(id) : '');
+  // The Activity view (sidebar and browser) sees only this project's sessions: every id and dot it gets passes through the scope.
+  const actCurrent = (): string => scope.one(provider.currentId());
+  const actLive = (): string[] => scope.filter(provider.watcher?.liveIds ?? []);
+  const actDots = () => scope.pick(provider.watcher?.dots ?? {});
   // What the Activity idle caption says about the followed chat: its title, its whole dot (primary state plus `also`, so background
   // tasks hidden behind waiting/unread still show), and how many other chats are working.
   const idleInfoOf = (id: string): IdleInfo => {
-    const dots = provider.watcher?.dots ?? {};
+    const dots = actDots(); // also bounds the "N other chats working" count to this project
     // followed: a chat is followed AND still has a dot. currentId can return a stale "last active" chat whose tab and process are gone (or
     // a deleted one); such an id has no dot, so it is not a click target (the click would resume a chat the caption no longer describes).
     // An untitled chat with a dot still counts: the host click handler keys on the id too (focusTarget).
     return { title: titleOfChat(id), dot: id ? dots[id] : undefined, others: othersWorking(dots, id), followed: hasDot(dots, id) }; // hasDot: the same test the click uses (focusTarget), so label and click agree
   };
   // The click-to-focus wiring of the idle caption: the same dots and titles as the caption, and the same resume as a click in the session list.
-  const activity = registerActivity(ctx, () => provider.currentId(), (m) => provider.post(m), provider, () => provider.watcher?.liveIds ?? [], log, idleInfoOf,
-    { dots: () => provider.watcher?.dots ?? {}, titleOf: titleOfChat, open: (id) => provider.tryResume(id) });
+  const activity = registerActivity(ctx, actCurrent, (m) => provider.post(m), provider, actLive, log, idleInfoOf,
+    { dots: actDots, titleOf: titleOfChat, open: (id) => provider.tryResume(id) });
   // Dot changes re-send the Activity idle caption, and first trim the title cache to the live chats plus the followed one, so it never
   // grows with every chat seen in the session (the followed chat is kept even when not live: its caption still shows its title).
   provider.idleHook = () => { titles.prune([...(provider.watcher?.liveIds ?? []), provider.currentId()]); activity.idle(); };
-  // The browser view shows every live chat with the pane's colours; titles come from the open tabs' (truncated) titles.
-  registerActivityBrowser(ctx, { book: activity.book, files: activity.files, currentId: () => provider.currentId(), liveIds: () => provider.watcher?.liveIds ?? [], titleOf: (id) => provider.watcher?.tabInfo.find((t) => t.id === id)?.title ?? '', focusChat: (id) => provider.resume(id), log });
+  // The browser view shows this project's live chats with the pane's colours; titles come from the open tabs' (truncated) titles.
+  registerActivityBrowser(ctx, { book: activity.book, files: activity.files, currentId: actCurrent, liveIds: actLive, titleOf: (id) => provider.watcher?.tabInfo.find((t) => t.id === id)?.title ?? '', focusChat: (id) => provider.resume(id), log });
   const tabMoved = () => { provider.clearViewed(); provider.postDots(); provider.watcher?.poke(); activity.poke(); };
   ctx.subscriptions.push(vscode.window.tabGroups.onDidChangeTabs(tabMoved), vscode.window.tabGroups.onDidChangeTabGroups(tabMoved));
   ctx.subscriptions.push(vscode.workspace.onDidChangeConfiguration((e) => { if (e.affectsConfiguration('saropaChats.animateDots')) { provider.postDots(); hub.emit('dots', logErr); } }));
@@ -642,8 +649,18 @@ export function activate(ctx: vscode.ExtensionContext): ChatExplorerApi {
     vscode.commands.registerCommand(OPEN_LINE_CMD, (id: unknown, line: unknown) => digests.openLine(id, line)),
     // The row menu passes the chat; the command palette has no chat to pass, so it is hidden there.
     vscode.commands.registerCommand(REBUILD_CMD, (arg?: { id?: unknown }) => (isSessionId(arg?.id) ? digests.rebuild(arg.id) : undefined)));
-  registerUsage(ctx, { rows: usageRows, resume: (id) => provider.resume(id), log: logErr, onIndex: (fn) => { ctx.subscriptions.push(hub.on('indexed', fn), hub.on('changed', fn)); },
-    showNearly: async () => { await vscode.commands.executeCommand(REVEAL_CMD); store!.setStatuses(['nearly']); provider.post({ type: 'setStatuses', checked: ['nearly'] }); } });
+  registerUsage(ctx, { rows: usageRows, resume: (id) => provider.resume(id), log: logErr, onIndex: (fn) => { ctx.subscriptions.push(hub.on('indexed', fn), hub.on('changed', fn), hub.on('archived', fn)); },
+    inProject: (dir) => scope.hasDir(dir), archived: () => store!.archived,
+    // The list must show what the item counted: this project, no query, any date. Saved too, so a view that opens now restores the same.
+    showNearly: async () => {
+      await vscode.commands.executeCommand(REVEAL_CMD);
+      store!.setDraft({ ...store!.draft, query: '', all: false, when: 'any', last: 0 });
+      store!.setStatuses(['nearly']);
+      provider.post({ type: 'showNearly' });
+    } });
+  // Adding or removing a workspace folder changes which sessions the badge counts.
+  const folderWatch = vscode.workspace.onDidChangeWorkspaceFolders?.(() => provider.postDots());
+  if (folderWatch) { ctx.subscriptions.push(folderWatch); }
   registerHeaderCommands(ctx, { reveal: () => vscode.commands.executeCommand(REVEAL_CMD), post: (m) => provider.post(m), sort: () => store!.draft.sort, statuses: () => store!.statuses, setStatuses: (c) => store!.setStatuses(c) });
   registerEditorView(ctx, { client, ctxMsg: () => provider.searchCtx, archived: () => [...store!.archived], log: logErr, resume: (id) => provider.resume(id) },
     () => ({ ...store!.draft, statuses: store!.statuses }));
@@ -658,7 +675,7 @@ export function activate(ctx: vscode.ExtensionContext): ChatExplorerApi {
   done = true;
   log(`activated ${String(ctx.extension?.packageJSON?.version ?? 'unknown')}`);
   client.start(); // indexing runs in the worker; activation never waits for it
-  return makeApi(fileSessions, client, { pins: () => Object.keys(store!.pins), archived: () => [...store!.archived], tags: () => store!.tags, dots: () => provider.dotNames });
+  return makeApi(fileSessions, client, { pins: () => Object.keys(store!.pins), archived: () => [...store!.archived], tags: () => store!.tags, dots: () => scope.pick(provider.dotNames) }); // live states: this project's sessions only
 }
 
 export async function deactivate(): Promise<void> {

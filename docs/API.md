@@ -99,7 +99,7 @@ Every indexed top-level chat (subagents are counted in `subagents` and in `token
 - `context` (absent when no request was seen): `tokens` of the last main-thread request, `max` seen, `pending` (figure lags one turn), `compactions`, `window` (context window size), `percent` (0 to 100) and `approx` (window inferred).
 - `tokens` is the same `TokenTotals` as `tokensForChat`. `cost` (absent when none recorded) is the last cost-state row: `usd` as Claude Code recorded it, lines added and removed.
 - `branches` (every branch the chat's rows or git calls named), `prs`, `commits`, `files` (read or edited), `created` (worktrees and branches its tool calls made).
-- Host state: `pinned` (the star in the sidebar), `archived`, `tags`, and `state`, the live dot name (for example `"waiting"`; absent when the chat is idle).
+- Host state: `pinned` (the star in the sidebar), `archived`, `tags`, and `state`, the live dot name (for example `"waiting"`; absent when the chat is idle). `state` is reported only for chats of the window's project (its open workspace folders, the same rule as the session list); for every other chat, and with no folder open, it is absent.
 - Internal fields (cache paths, record files, the search prefilter) are not included. Read-only: nothing here changes a chat.
 - Errors: waits for the index (up to 60 s); rejects if the index worker fails or the wait times out. Returns `[]` only when nothing is indexed.
 

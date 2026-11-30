@@ -9,6 +9,7 @@ const OUT = process.env.CCS_OUT || path.join(ROOT, 'out');
 const { activityHtml, activitySection, captionHtml } = require(path.join(OUT, 'activityHtml.js'));
 const { IDLE_STRINGS } = require(path.join(OUT, 'activityIdle.js')); // expected wording is read from the one string table, never retyped
 const { pageStrings } = require(path.join(OUT, 'pageStrings.js')); // L_ACT and the msg* helpers the section script reads from its host page
+const { CHAT_PALETTE } = require(path.join(OUT, 'chatColors.js')); // the list stripe colours the diagram must reuse
 
 /**
  * The harness's document.querySelector returns null; the Activity script looks up its groups by selector (and the stand-in core),
@@ -127,6 +128,30 @@ function withGroups(h) {
   h.deliver({ type: 'idle' }); tick();
   h.check('an idle message without text shows nothing, not "undefined"', cap.textContent === '');
   if (h.errors.length) { console.error('check activity_page FAILED (standalone)'); [...new Set(h.errors)].forEach((e) => console.error('  - ' + e)); process.exit(1); }
+}
+
+// ---- 1d. Chat colours: held states and the released center use the owning chat's colour, the same value as its list stripe. ----
+{
+  const h = withGroups(createHarness({ page: activityHtml(4000), name: 'activity_page_colors' }));
+  h.start();
+  const node = (g) => h.document.querySelector('.grp[data-g="' + g + '"]');
+  // The stub's style ignores writes; record them per node so the colour each one ends up with can be read back.
+  const styleOf = (g) => { const props = {}; node(g).style = { setProperty: (k, v) => { props[k] = v; }, removeProperty: (k) => { delete props[k]; } }; return props; };
+  const core = styleOf('think'), term = styleOf('terminal'), files = styleOf('files'), chat = styleOf('chat');
+  const [A, B] = CHAT_PALETTE; // real stripe colours, never retyped hex
+  const ev = (...events) => h.deliver({ type: 'events', events }, 'events');
+  ev({ t: 'busy', id: 'k1', g: 'terminal', col: A }, { t: 'flash', g: 'terminal', col: B, cur: false });
+  h.check('the busy ring keeps its chat colour while another chat flashes the node', term['--own'] === A && term['--hl'] === B);
+  ev({ t: 'wait', g: 'chat', col: A });
+  h.check('a question outline takes the asking chat colour', chat['--own'] === A);
+  h.deliver({ type: 'idle', text: 'x', kind: 'self', waiting: true, col: A }, 'idle');
+  h.check('the dot-driven core outline takes the followed chat colour', core['--own'] === A);
+  h.deliver({ type: 'idle', text: 'x', kind: 'self', waiting: true, col: B }, 'idle');
+  h.check('and is repainted when the colour changes while it is up', core['--own'] === B);
+  h.advance(5000);
+  ev({ t: 'flash', g: 'think', col: A }); ev({ t: 'flash', g: 'files', col: B });
+  h.check('a held center fades in its own colour, the flashed node in the other chat colour', core['--hl'] === A && files['--hl'] === B);
+  if (h.errors.length) { console.error('check activity_page FAILED (chat colours)'); [...new Set(h.errors)].forEach((e) => console.error('  - ' + e)); process.exit(1); }
 }
 
 // ---- 1a. Older host (no dot fields): flash and wake still clear the core outline, as before the dot took it over. ----

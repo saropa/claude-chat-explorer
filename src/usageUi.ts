@@ -1,4 +1,4 @@
-/** Usage Summary command (quick pick) and the usage status bar item (count of chats at 80% context or more, hidden at 0). */
+/** Usage Summary command (quick pick, all projects) and the usage status bar item (count of this project's chats at 80% context or more, hidden at 0). */
 import * as vscode from 'vscode';
 import { hostTr } from './l10nHost';
 import { knownMessage } from './pageStrings';
@@ -16,6 +16,8 @@ export interface UsageDeps {
   rows: () => Promise<UsageRow[]>;
   resume: (id: string) => Promise<void>;
   showNearly: () => Promise<void>; // open the sidebar with only the Nearly full status
+  inProject: (dir: string) => boolean; // project membership of a row's transcript folder (projectScope.ts)
+  archived: () => Set<string>; // archived ids: the list the click opens keeps them apart, so they are not counted
   onIndex: (fn: () => void) => void;
   log: (where: string, e: unknown) => void;
 }
@@ -60,13 +62,15 @@ class UsageBar implements vscode.Disposable {
   private async refresh(): Promise<void> {
     if (!vscode.workspace.getConfiguration().get<boolean>(BAR_SETTING, true)) { this.item.hide(); return; }
     try {
-      const n = nearlyFull(await this.d.rows(), NEARLY_PCT);
+      const rows = await this.d.rows(), archived = this.d.archived();
+      // Same set as the list the click opens: this project's chats that are not archived.
+      const n = nearlyFull(rows, NEARLY_PCT, (r) => this.d.inProject(r.dir) && !archived.has(r.id));
       if (!n) { this.item.hide(); return; }
       // The icon stays outside the translated text so a translation cannot break the codicon syntax.
       this.item.text = '$(warning) ' + (n === 1 ? vscode.l10n.t('{0} session near full', n) : vscode.l10n.t('{0} sessions near full', n));
       this.item.tooltip = n === 1
-        ? vscode.l10n.t('{0} session is {1}% full or more. Click to list them in the panel.', n, NEARLY_PCT)
-        : vscode.l10n.t('{0} sessions are {1}% full or more. Click to list them in the panel.', n, NEARLY_PCT);
+        ? vscode.l10n.t('{0} session in this project is {1}% full or more. Click to list them in the panel.', n, NEARLY_PCT)
+        : vscode.l10n.t('{0} sessions in this project are {1}% full or more. Click to list them in the panel.', n, NEARLY_PCT);
       this.item.show();
     } catch (e) { this.item.hide(); this.d.log('usage status bar', e); }
   }
@@ -77,6 +81,9 @@ class UsageBar implements vscode.Disposable {
 export function registerUsage(ctx: vscode.ExtensionContext, d: UsageDeps): void {
   const bar = new UsageBar(d);
   d.onIndex(() => bar.schedule());
+  // Adding or removing a workspace folder changes which chats count.
+  const folders = vscode.workspace.onDidChangeWorkspaceFolders?.(() => bar.schedule());
+  if (folders) { ctx.subscriptions.push(folders); }
   ctx.subscriptions.push(bar,
     vscode.commands.registerCommand(SUMMARY_CMD, () => showSummary(d).catch((e) => { d.log('usage summary', e); void vscode.window.showErrorMessage(vscode.l10n.t('Usage summary failed: {0}', knownMessage(e instanceof Error ? e.message : String(e), hostTr))); })),
     vscode.commands.registerCommand(BAR_CMD, () => d.showNearly()));

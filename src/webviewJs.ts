@@ -148,6 +148,7 @@ else if(d.type==='ring'){ringMax=d.max>0?d.max:300000;rerender();}
 else if(d.type==='setQuery'){q.value=d.query||'';histIdx=-1;go();}
 else if(d.type==='setSort'){sortSet(d.sort);draft();if(sessOn&&!hasResults)askSess();rerender();}
 else if(d.type==='setStatuses'){stLoad(d.checked);rerender();}
+else if(d.type==='showNearly'){q.value='';all.checked=false;setOpts('any',0,frm.value);stLoad(['nearly']);go();/* the status bar item counted this project's chats: clear whatever would widen or narrow the list before showing them */}
 else if(d.type==='digestChanged')digChanged(d); /* a digest was built: row markers and an open card update in place */
 else if(d.type==='digestState')digState(d);
 else if(d.type==='digestText')digText(d); /* the localized digest strings from the host */

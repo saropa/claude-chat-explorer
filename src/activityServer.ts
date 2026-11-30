@@ -13,7 +13,7 @@ export interface ServerDeps {
   projectTitle(): string;
   /** The chat in the focused tab (keeps its caption and waiting state), or ''. */
   currentId(): string;
-  /** Every live chat id. */
+  /** Every live chat id of this project. */
   liveIds(): string[];
   /** Display title of a chat, or '' when unknown. */
   titleOf(id: string): string;

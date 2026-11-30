@@ -17,7 +17,7 @@ Keywords: Claude Code, AI agent, session history, session search, transcript sea
 - Warns when a live session nears a full context window.
 - Project Status page: branches, worktrees, pull requests and sessions of one repository, grouped by what to do next.
 - Account & Usage: your Claude Code account and the tokens used in the last hours and days.
-- Token totals per session and per branch, a blue count badge for sessions waiting for you, and automatic session titles.
+- Token totals per session and per branch, a blue count badge for this project's sessions waiting for you, and automatic session titles.
 - Claude Config: a read-only review of your Claude Code configuration.
 - Options screen for every setting, and an optional, opt-in list of Web (cloud) sessions.
 - Local by default. The optional pull request lookup runs your own `gh` command (setting `saropaChats.lookupPullRequests`, on by default). Web sessions are off by default.
@@ -127,9 +127,9 @@ An 8 px dot sits left of each session title. It uses the same states as the agen
 - Tokens: the card shows cumulative tokens per session (input, output, cache read, cache write, kept separate, no price). /compact never lowers them and subagent replies count. Each branch row on Project Status shows a per-branch total.
 - Context ring: every row with token data shows a small ring that fills as the session's context grows, against `saropaChats.contextRingTokens` (default 300000, minimum 10000). Warning color at 80 percent, error color at 100 percent or more. Hover for "136.8k of 300k tokens".
 - Context pill: shown from 60 percent (amber 60 to 79, orange 80 to 89, red 90 and above). The card always shows a Context stat, such as "82% (164k of 200k, opus-4-6)". The figure approximates the agent's own and lags one turn.
-- Warnings: a live session that reaches 80 or 90 percent gets one notification with Open session and Dismiss (the 90 percent one also offers Copy hand-over note). Each session warns once per level, again after a compaction or after it falls 10 points below the level. At most 1 notification per 30 second check and 3 in 10 minutes. Turn off with `saropaChats.contextWarnings`.
-- Activity bar badge: a blue count of sessions waiting for you. It clears when none are.
-- Status bar: "3 sessions near full" appears only when sessions are 80 percent full or more. Click it to filter to Nearly full. Hide with `saropaChats.showUsageStatusBar`.
+- Warnings: a live session of this project that reaches 80 or 90 percent gets one notification with Open session and Dismiss (the 90 percent one also offers Copy hand-over note). Each session warns once per level, again after a compaction or after it falls 10 points below the level. At most 1 notification per 30 second check and 3 in 10 minutes. Turn off with `saropaChats.contextWarnings`.
+- Activity bar badge: a blue count of this project's sessions waiting for you. It clears when none are.
+- Status bar: "3 sessions near full" appears only when unarchived sessions of this project are 80 percent full or more. Click it to clear the search and filter this project's list to Nearly full (pinned sessions stay in their own section). Hide with `saropaChats.showUsageStatusBar`.
 
 ### Expanded card
 
@@ -175,7 +175,7 @@ A digest is a short stored record of one session: the goal, your decisions, the 
 
 ### Automatic session titles
 
-- Setting `saropaChats.autoTitle.enabled` (off by default), or the "Auto-title sessions" toggle in the "..." menu of the view. A live session is named after its first prompt (topic emoji plus the first sentence, up to 50 characters) and renamed once after the third prompt, by appending a title line to the session file. Sessions you named yourself are left alone.
+- Setting `saropaChats.autoTitle.enabled` (off by default), or the "Auto-title sessions" toggle in the "..." menu of the view. A live session of this project (the open workspace folders; none with no folder open) is named after its first prompt (topic emoji plus the first sentence, up to 50 characters) and renamed once after the third prompt, by appending a title line to the session file. Sessions you named yourself are left alone.
 - `autoTitle.useHaiku` lets `claude -p --model haiku` write the title instead of the rules. `emojiRules` and `emojiRulesReplaceDefaults` customize the emoji.
 - The Session Manager three-dot menu also lists Build session digests, Export session digests to project, Show decisions timeline, Archive empty and tiny sessions, Usage summary and Open results in editor (the same commands as in the Command Palette).
 - "Keep Claude sessions warm" (the three-dot menu on the Session Manager header): a checkable item that turns the `saropaChats.keepWarm.enabled` setting on or off without opening Settings. The check shows the current state and follows changes made in Settings.
@@ -188,7 +188,7 @@ A section at the top of the sidebar, closed until opened, laid out like the nati
 
 ## Activity
 
-The "Activity" panel under the session list (collapsible) shows Claude as a center circle with eight groups around it: Chat, Memory, Files, Terminal, Web, Agents, Connect and Control. When the current chat gets a new message, the line of its group flashes and fades back over a few seconds; thinking flashes the center. Old messages are not replayed when you open or switch chats. With reduced motion on, the flash is a brief brightness change with no animation. The gear button at the right end of the Activity header opens its settings: refresh speed and fade-out speed (Slow, Medium or Fast), an All chats checkbox (follow every live chat, each in its own color), and Open in browser.
+The "Activity" panel under the session list (collapsible) shows Claude as a center circle with eight groups around it: Chat, Memory, Files, Terminal, Web, Agents, Connect and Control. When the current chat gets a new message, the line of its group flashes and fades back over a few seconds; thinking flashes the center. Old messages are not replayed when you open or switch chats. With reduced motion on, the flash is a brief brightness change with no animation. The gear button at the right end of the Activity header opens its settings: refresh speed and fade-out speed (Slow, Medium or Fast), an All chats checkbox (follow every live chat in this project, each in its own color), and Open in browser. The Activity panel and its browser view show only sessions of the current project (the open workspace folders, the same rule as the session list); sessions of other projects are not followed, drawn, counted or named, also while the list shows all projects. With no folder open, nothing is followed.
 
 ## Claude Config
 
@@ -208,7 +208,7 @@ Right-click a file in the Explorer, the editor or its tab and choose "Saropa: Fi
 
 ## API for other extensions
 
-Other extensions get a read-only API: `chatsForFile(path)`, `tokensForChat(id)`, `tokensForWork(key)`, `listChats()`, `getChat(id)`, `listWork()` and `getAccountUsage()`. See [docs/API.md](docs/API.md).
+Other extensions get a read-only API: `chatsForFile(path)`, `tokensForChat(id)`, `tokensForWork(key)`, `listChats()`, `getChat(id)`, `listWork()` and `getAccountUsage()`. The live `state` of a chat is reported only for the window's project. See [docs/API.md](docs/API.md).
 
 ## Project Status page
 
@@ -247,7 +247,7 @@ One page answers: what is still open in this repository, and what do I do to clo
 | Command | What it does |
 |---|---|
 | Saropa: Usage Summary | Cost per day (14), week (8), project and model, and your 10 priciest sessions. Picking a session resumes it. |
-| Saropa: Show Nearly Full Sessions | Filters the panel to sessions at 80 percent context or more. |
+| Saropa: Show Nearly Full Sessions | Filters the panel to this project's sessions at 80 percent context or more. |
 | Saropa: Archive Empty and Tiny Sessions | Archives sessions with 0 to 3 messages after a modal count confirmation. Pinned and open sessions are skipped. |
 | Saropa: Copy Resume Command | Copies `cd <folder> && claude --resume <id>`. |
 | Saropa: Export Session as Markdown | Writes one session to a `.md` file through a save dialog. |
@@ -274,15 +274,15 @@ One page answers: what is still open in this repository, and what do I do to clo
 | `saropaChats.activity.fadeMs` | 4000 | How long an Activity flash takes to fade out, in milliseconds (1000 to 10000). Applied live. |
 | `saropaChats.activity.refreshMs` | 250 | How often the Activity panel checks the selected chat for new messages, in milliseconds (100 to 2000). Applied live; no checks while the panel is collapsed. |
 | `saropaChats.contextRingTokens` | 300000 | Token count that fills the context ring (minimum 10000). |
-| `saropaChats.contextWarnings` | true | Notify at 80 and 90 percent context. |
-| `saropaChats.showUsageStatusBar` | true | Status bar item for nearly full sessions. |
+| `saropaChats.contextWarnings` | true | Notify at 80 and 90 percent context (this project's sessions). |
+| `saropaChats.showUsageStatusBar` | true | Status bar item for this project's nearly full sessions. |
 | `saropaChats.showFileSessionsStatusBar` | true | Status bar count of sessions that touched the active file. |
 | `saropaChats.openWorkDays` | 14 | Days of sessions on Project Status (1 to 90). |
 | `saropaChats.lookupPullRequests` | true | Run `gh` for open pull requests and checks. Off: `gh` never starts. |
 | `saropaChats.animateDots` | true | Animate status dots. |
 | `saropaChats.search.contextLines` | 1 | Lines of each match shown in a result row (1 to 4). |
 | `saropaChats.webSessions.enabled` | false | Show Web (cloud) sessions in a Web tab. Unofficial API, uses your Claude Code login token. |
-| `saropaChats.autoTitle.enabled` | false | Name sessions automatically: topic emoji plus the first sentence of the first prompt, renamed once after the third prompt. Skips sessions you named yourself. |
+| `saropaChats.autoTitle.enabled` | false | Name this project's sessions automatically: topic emoji plus the first sentence of the first prompt, renamed once after the third prompt. Skips sessions you named yourself. |
 | `saropaChats.keepWarm.enabled` | false | Keep Claude sessions warm: adds a Stop hook to `~/.claude/settings.json` that pings an idle session before its 1-hour prompt cache expires. Needs Node.js on the PATH. Honors `CLAUDE_CONFIG_DIR`. Off removes the hook. While on, a status-bar item (`$(flame) Warm`, with today's ping count) shows pings today, how much of the cached context was read, and the last hook run; it turns to the warning color when the hook has not run for 24 hours, and a click opens these settings. |
 | `saropaChats.autoTitle.useHaiku` | false | Let `claude -p --model haiku` write the title in the background instead of the rules. Falls back to the rules on failure. |
 | `saropaChats.digest.auto` | false | Rebuild out-of-date digests in the background once the session file has been quiet for 10 minutes and the session is not running. |

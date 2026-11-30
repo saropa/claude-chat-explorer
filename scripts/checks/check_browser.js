@@ -31,7 +31,7 @@ async function main() {
   const server = new ActivityServer({
     projectTitle: () => 'My <Project> & "co"', currentId: () => 'a', liveIds: () => ['a'], titleOf: () => 'First chat', tracker,
     focusChat: async (id) => { if (focusFails) { throw new Error('boom'); } focused.push(id); },
-    refreshMs: () => 100, fadeMs: () => 4000, log: () => {}, texts: { subtitle: 'Activity of all live chats', lost: 'Connection lost.', unknownChat: 'Chat', focusSent: 'Sending', focusDone: 'Done', focusFailed: 'Failed' },
+    refreshMs: () => 100, fadeMs: () => 4000, log: () => {}, texts: { subtitle: 'Activity of the live chats in this project', lost: 'Connection lost.', unknownChat: 'Chat', focusSent: 'Sending', focusDone: 'Done', focusFailed: 'Failed' },
   });
   try {
     const url = await server.start();
