@@ -251,7 +251,30 @@ def groups() -> None:
     check("groups: release notes keep the headings", "### Added" in notes and "### Updated" in notes and "- old" not in notes)
 
 
+def history_split() -> None:
+    """Older releases live in CHANGELOG_HISTORY.md, behind a pointer section in CHANGELOG.md."""
+    pointer = "## Older releases\n\n[CHANGELOG_HISTORY.md](CHANGELOG_HISTORY.md).\n"
+    entry = f"## 1.3.0\n\n{link('v1-3-0')}\n\n### Added\n\n- old\n\n---\n\n"
+    # Merging into the release right above the pointer must not pull the pointer into it.
+    data, _, _ = release(REAL, f"# C\n\n---\n\n## Unreleased\n\n- Added: new\n\n---\n\n{entry}{pointer}", "1.2.0")
+    want = (f"# C\n\n---\n\n## 1.3.0\n\n{link('v1-3-0')}\n\n### Added\n\n- Added: new\n- old\n\n"
+            f"---\n\n{pointer}")
+    check(f"history: pointer survives a merge (got {data.decode('utf-8')!r})", data.decode("utf-8") == want)
+
+    with sandbox("# C\n", "1.4.0") as (path, _):
+        for name in ("package.json", "README.md", "CHANGELOG_HISTORY.md"):
+            (path.parent / name).write_text("https://example.com/x\n" if name == "CHANGELOG_HISTORY.md" else "{}\n",
+                                            encoding="utf-8")
+        found = publish.url_errors()
+    check(f"history: its URLs are checked (got {found})", len(found) == 1 and "CHANGELOG_HISTORY.md" in found[0])
+
+    ignored = (publish.ROOT / ".vscodeignore").read_text(encoding="utf-8").splitlines()
+    check("history: left out of the package", "CHANGELOG_HISTORY.md" in ignored
+          and "extension/changelog_history.md" in publish.FORBIDDEN_IN_VSIX)
+
+
 pure_functions()
+history_split()
 release_steps()
 section_rules()
 groups()

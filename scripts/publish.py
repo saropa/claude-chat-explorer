@@ -81,7 +81,8 @@ REQUIRED_IN_VSIX = {
     "extension/package.nls.json": "package.nls.json",
     "extension/l10n/bundle.l10n.json": "l10n/bundle.l10n.json",
 }
-FORBIDDEN_IN_VSIX = ("extension/plans/", "extension/scripts/", "extension/src/")
+# changelog_history.md: older release notes stay on GitHub (.vscodeignore). Names are lower-cased.
+FORBIDDEN_IN_VSIX = ("extension/plans/", "extension/scripts/", "extension/src/", "extension/changelog_history.md")
 # Seconds a failed-step prompt waits for an answer before retrying on its own, so an
 # unattended run recovers from a transient failure (network blip, locked file).
 AUTO_RETRY_SECONDS = 20
@@ -754,6 +755,19 @@ def png_size(path: Path) -> tuple[int, int]:
     return struct.unpack(">II", head[16:24])
 
 
+def url_errors() -> list:
+    """One message per non-Saropa URL in the published text files.
+
+    CHANGELOG_HISTORY.md is not packaged, but the packaged changelog links to it."""
+    url_re = re.compile(r"https?://[^\s\"')>\]]+")
+    errors = []
+    for name in ("package.json", "README.md", "CHANGELOG.md", "CHANGELOG_HISTORY.md"):
+        for url in url_re.findall((ROOT / name).read_text(encoding="utf-8")):
+            if not any(a in url for a in ALLOWED_URLS):
+                errors.append(f"{name} has a non-Saropa URL: {url}")
+    return errors
+
+
 def step_store_checks() -> None:
     heading("Step 5: Store metadata checks")
     pkg = read_pkg()
@@ -781,11 +795,7 @@ def step_store_checks() -> None:
     for target in re.findall(r"!\[[^\]]*\]\(([^)\s]+)", readme) + re.findall(r"<img[^>]+src=[\"']([^\"']+)", readme):
         if not re.match(r"(https?:|data:)", target):
             errors.append(f"README has a relative image: {target}")
-    url_re = re.compile(r"https?://[^\s\"')>\]]+")
-    for name in ("package.json", "README.md", "CHANGELOG.md"):
-        for url in url_re.findall((ROOT / name).read_text(encoding="utf-8")):
-            if not any(a in url for a in ALLOWED_URLS):
-                errors.append(f"{name} has a non-Saropa URL: {url}")
+    errors += url_errors()
     if errors:
         for e in errors:
             fail(e)
