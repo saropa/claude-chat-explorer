@@ -16,7 +16,7 @@ import { readDigest, digestDir } from './digestStore';
 import { Limiter } from './execLimit';
 import { Exec, ExecResult, pool } from './wipExec';
 import { isSessionId } from './sessionId';
-import { TimelineSrc, TimelineText, timelineDoc, timelineProjects } from './digestTimeline';
+import { TimelineSrc, timelineDoc, timelineProjects } from './digestTimeline';
 import { showReadOnly } from './editorView';
 import { COMMAND_STRINGS } from './stringsCommands';
 import { hostTr } from './l10nHost';
@@ -44,6 +44,9 @@ const EXTENSION_ID = 'saropa.claude-chat-explorer';
 /**
  * The title of a contributed command as the manifest holds it, so a message names the command the way the palette does.
  * A missing manifest entry or an unresolved %key% falls back to the translated English title.
+ * Untested assumption: VS Code replaces the %key% titles of extension.packageJSON with package.nls.<locale>.json text
+ * when it loads the extension. No check can show that outside VS Code; if it stops, the message shows the English
+ * manifest title (or the fallback), never a raw %key%.
  */
 function commandTitle(command: string, fallback: string): string {
   const list: unknown = vscode.extensions.getExtension(EXTENSION_ID)?.packageJSON?.contributes?.commands;
@@ -91,26 +94,6 @@ export function haikuCall(lim: Limiter): AiCall {
  * (saved with the exact parts only because the run's AI call cap was used up; stored as 'failed', so Build retries it).
  */
 type Outcome = AiState | 'gone' | 'lost' | 'capped';
-
-/**
- * The timeline's user-facing strings, localized in the host through vscode.l10n.t; the formatter (digestTimeline.ts) is
- * pure and only places them. The empty-state sentence is shared by the document and the "nothing to show" message.
- */
-const timelineText = (): TimelineText => ({
-  all: vscode.l10n.t('All projects'),
-  heading: (label) => vscode.l10n.t('Decisions timeline: {0}', label),
-  empty: (project) => (project
-    ? vscode.l10n.t('No digests of {0} have decisions yet. Run "{1}" to build digests.', project, buildTitle())
-    : vscode.l10n.t('No digests have decisions yet. Run "{0}" to build digests.', buildTitle())),
-  // Singular and plural are separate whole strings so each language can inflect them.
-  counts: (n, sessions) => (n === 1
-    ? (sessions === 1 ? vscode.l10n.t('1 decision in 1 session, newest first.') : vscode.l10n.t('1 decision in {0} sessions, newest first.', sessions))
-    : (sessions === 1 ? vscode.l10n.t('{0} decisions in 1 session, newest first.', n) : vscode.l10n.t('{0} decisions in {1} sessions, newest first.', n, sessions))),
-  sessionFile: vscode.l10n.t('Session file:'),
-  dialog: vscode.l10n.t('Dialog'),
-  // Two whole strings: a stored digest may have no message number.
-  message: (i) => (i !== undefined ? vscode.l10n.t('Message {0}', i) : vscode.l10n.t('Message')),
-});
 
 /** The drift line's strings, localized in the host: the shared English table (DRIFT_STRINGS) passed through vscode.l10n.t. */
 const driftText = (): DriftText => driftTextWith((m, ...a) => vscode.l10n.t(m, ...a));
@@ -393,20 +376,22 @@ export class DigestService {
     // No decision anywhere: say so and offer the Build command, instead of opening an empty document or an empty pick.
     if (!srcs.some((s) => s.d.decisions.length)) {
       const build = vscode.l10n.t('Build Session Digests');
-      const pick = await vscode.window.showInformationMessage(timelineText().empty(), build);
+      // A message, not the document: it is interface text, so it is translated.
+      const pick = await vscode.window.showInformationMessage(vscode.l10n.t('No digests have decisions yet. Run "{0}" to build digests.', buildTitle()), build);
       if (pick === build) { await vscode.commands.executeCommand(BUILD_CMD); }
       return;
     }
     const projects = timelineProjects(srcs);
     // The first item is the whole timeline; the rest are the projects that have digests, each with its folder for telling same-named projects apart.
-    const text = timelineText();
-    const items: Array<vscode.QuickPickItem & { key?: string }> = [{ label: text.all }, ...projects.map((p) => ({ label: p.label, description: p.path, key: p.key }))];
+    // The pick is interface text, so its first label is translated; the document writes its own English one.
+    const items: Array<vscode.QuickPickItem & { key?: string }> = [{ label: vscode.l10n.t('All projects') }, ...projects.map((p) => ({ label: p.label, description: p.path, key: p.key }))];
     const chosen = await vscode.window.showQuickPick(items, { title: vscode.l10n.t('Decisions timeline: project'), matchOnDescription: true });
     // A dismissed pick is the owner's cancel; it still gets a visible outcome.
     if (!chosen) { void vscode.window.showInformationMessage(vscode.l10n.t('Decisions timeline canceled: no project picked.')); return; }
     try {
       // Built inside the try: the stored digests are disk data, and a failure here must show the error message, not become an unhandled rejection.
-      const doc = timelineDoc(srcs, chosen.key, chosen.key === undefined ? undefined : chosen.label, text);
+      // No label for the unfiltered pick: its translated label must not reach the English document.
+      const doc = timelineDoc(srcs, chosen.key, chosen.key === undefined ? undefined : chosen.label);
       // The fallback is what the tab shows once the document was dropped from memory; it names this command, not the search.
       // Each link runs the digest opener (size check, stored line) instead of a raw file URI, the same path as the card's Message links.
       const files = doc.links.map((l) => ({ ...l, cmd: { command: OPEN_LINE_CMD, args: [l.id, l.at ?? 0] } }));

@@ -6,7 +6,7 @@ const vm = require('vm');
 /** A stub element; hidden, classes, attributes and listeners behave like the real thing for the page scripts. */
 function mkEl(id) {
   const cls = new Set();
-  return {
+  const el = {
     id, value: '', checked: false, hidden: false, disabled: false, title: '', textContent: '', innerHTML: '', className: '', tabIndex: 0,
     scrollTop: 0, scrollHeight: 0, clientHeight: 0, offsetWidth: 300, offsetHeight: 20, dataset: {}, style: { setProperty() {}, removeProperty() {} },
     children: [], childNodes: [], parentNode: null, get parentElement() { return mkEl(''); }, options: [{ text: 'Any', value: '' }], selectedIndex: 0, nextElementSibling: null, previousElementSibling: null, isConnected: true, open: false, type: '', selectionStart: 0,
@@ -19,6 +19,10 @@ function mkEl(id) {
     closest(sel) { return this.inPw && sel === '.pw' ? {} : null; }, matches: () => false, contains: () => false, querySelector: () => null, querySelectorAll: () => [],
     getBoundingClientRect: () => ({ top: 0, left: 0, right: 300, bottom: 20, width: 300, height: 20 }),
   };
+  // Hook for check_l10n_hostile.js (via l10n_hostile.js): it watches every markup write of every stub element, to catch a
+  // translation that reaches innerHTML unescaped. Unset in the normal checks, so their behavior does not change.
+  if (typeof globalThis.__ccsWatchEl === 'function') { globalThis.__ccsWatchEl(el); }
+  return el;
 }
 
 /** A fake clock: timers run only when advance(ms) is called; Date.now() follows it. */
@@ -133,6 +137,8 @@ function createHarness(opt) {
     console.log('check ' + name + ' OK: ' + (okText || 'page script ran ' + h.posted.length + ' posts, no exceptions'));
     process.exit(0);
   };
+  // Same hook as in mkEl: the hostile-translation run collects each harness to read its errors and posts at exit.
+  if (typeof globalThis.__ccsWatchHarness === 'function') { globalThis.__ccsWatchHarness(h); }
   return h;
 }
 

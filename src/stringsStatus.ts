@@ -1,5 +1,5 @@
 /**
- * English source strings of the Project status page (batch 3 of bugs/ux_hardcoded_english_strings.md). Rules for
+ * English source strings of the Project status page (batch 3 of plans/history/2026.11/2026.11.30/ux_hardcoded_english_strings.md). Rules for
  * strings*.ts modules are in stringsCommands.ts.
  *
  * Naming: "...One" and "...Many" are the whole singular and plural strings of one message ({0} is the count that picks

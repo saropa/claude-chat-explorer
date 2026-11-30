@@ -1,5 +1,5 @@
 /**
- * English source strings of the pure and worker-side modules (batch 5 of bugs/ux_hardcoded_english_strings.md). Rules
+ * English source strings of the pure and worker-side modules (batch 5 of plans/history/2026.11/2026.11.30/ux_hardcoded_english_strings.md). Rules
  * for strings*.ts modules are in stringsCommands.ts.
  */
 
@@ -41,6 +41,10 @@ export const ERROR_STRINGS = {
   // keepWarmSettings.ts: why Claude's settings.json was left alone.
   notAnObject: 'top level is not an object',
   settingsBusy: 'settings.json kept changing while it was being updated; try again',
+  // worker.ts and digestStore.ts: internal faults that reach an error message through a failed request.
+  indexNotReady: 'index not ready',
+  badDigestState: 'invalid digest state',
+  badSessionId: 'invalid session id',
   // webApi.ts: Web sessions failures, and the stand-in title of a session that has none.
   signIn: 'Sign in with the Claude Code CLI (claude auth login) and retry',
   webHttp: 'Web sessions request failed (HTTP {0})',

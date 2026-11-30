@@ -267,6 +267,30 @@ function withGroups(h) {
   if (h.errors.length) { console.error('check activity_page FAILED (session manager menu)'); [...new Set(h.errors)].forEach((e) => console.error('  - ' + e)); process.exit(1); }
 }
 
+// ---- 1b. Background-task pills: a 'bg' event must really draw a pill. The harness DOM has no pill templates, so the pill row is given
+// hand-made ones here; without them drawPills() skips every kind and a crash inside its loop would go unnoticed.
+{
+  const h = withGroups(createHarness({ page: activityHtml(4000), name: 'activity_page_pills' }));
+  const bar = h.els.get('bg'), drawn = [];
+  // A cloneable stand-in for one hidden pill template: its own dataset, count slot and timer slot.
+  const template = () => ({ cloneNode: () => { const p = mkEl(''), b = mkEl(''), tm = mkEl(''); p.querySelector = (sel) => (sel === 'b' ? b : tm); p.remove = () => drawn.splice(drawn.indexOf(p), 1); p.b = b; p.tm = tm; return p; } });
+  const templates = { shell: template(), agent: template() };
+  bar.querySelector = (sel) => { if (sel === '.pill.live') { return drawn[0] || null; } const m = /data-k="(\w+)"/.exec(sel); return m ? templates[m[1]] : null; };
+  bar.querySelectorAll = (sel) => (sel === '.pill.live' ? [...drawn] : []);
+  bar.appendChild = (p) => drawn.push(p);
+  h.document.querySelectorAll = (sel) => (sel === '.pill.live' ? [...drawn] : []); // tick() times the live pills
+  h.start();
+  const bg = (v) => h.deliver({ type: 'events', events: [Object.assign({ t: 'bg' }, v)] }, 'bg event');
+  bg({ shell: 1, agent: 0, shellAt: h.clock.t - 5000 });
+  h.check('a background shell task draws one visible pill', drawn.length === 1 && drawn[0].hidden === false && drawn[0].classList.contains('live') && !!drawn[0].title);
+  h.check('the single-chat pill belongs to no chat key and shows its elapsed time', !!drawn[0] && drawn[0].dataset.ch === '' && drawn[0].tm.textContent !== '');
+  bg({ ch: 'chat-b', shell: 0, agent: 2 });
+  h.check('a second chat adds its own pill, with its chat key and count', drawn.length === 2 && drawn[1].dataset.ch === 'chat-b' && drawn[1].b.textContent === '2');
+  bg({ shell: 0, agent: 0 }); bg({ ch: 'chat-b', shell: 0, agent: 0 });
+  h.check('finished tasks remove their pills', drawn.length === 0);
+  if (h.errors.length) { console.error('check activity_page FAILED (background-task pills)'); [...new Set(h.errors)].forEach((e) => console.error('  - ' + e)); process.exit(1); }
+}
+
 // ---- 2. Sidebar section (host reachable through vs): click-to-focus on the other-chats hint. ----
 {
   const s = activitySection(4000);

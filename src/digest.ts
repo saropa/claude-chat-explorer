@@ -349,6 +349,12 @@ function dropLast(d: Digest, src: DecisionSource): boolean {
 }
 
 /**
+ * Names of the parts the cap can shorten, as stored in capTrimmed. They stay English in the stored digest and its
+ * Markdown; the card translates them at display (webviewDigest.ts), which reads the same values from here.
+ */
+export const CAP_PART = { open: 'open', goal: 'goal', message: 'message decisions', refs: 'references', dialog: 'dialog decisions' } as const;
+
+/**
  * Apply the 20 KB cap. Files changed is exempt and stays complete. The rest is trimmed in this order: Left open,
  * Goal, Message decisions, References, Dialog decisions; each step removes one item from the end of its part and
  * the next part is touched only when the previous one is empty. capTrimmed lists the parts that were shortened.
@@ -358,11 +364,11 @@ export function capDigest(src: Digest, cap = DIGEST_CAP): Digest {
   const mark = (part: string): void => { d.capTrimmed = [...new Set([...(d.capTrimmed ?? []), part])]; };
   // Each step is one small removal, re-measured after it, so the digest keeps as much as fits.
   const steps: Array<[string, () => boolean]> = [
-    ['open', () => { if (!d.open?.length) { return false; } d.open.pop(); if (!d.open.length) { delete d.open; } return true; }],
-    ['goal', () => { if (d.goal === undefined) { return false; } delete d.goal; return true; }],
-    ['message decisions', () => dropLast(d, 'message')],
-    ['references', () => { if (!d.refs.length) { return false; } d.refs.pop(); return true; }],
-    ['dialog decisions', () => dropLast(d, 'dialog')],
+    [CAP_PART.open, () => { if (!d.open?.length) { return false; } d.open.pop(); if (!d.open.length) { delete d.open; } return true; }],
+    [CAP_PART.goal, () => { if (d.goal === undefined) { return false; } delete d.goal; return true; }],
+    [CAP_PART.message, () => dropLast(d, 'message')],
+    [CAP_PART.refs, () => { if (!d.refs.length) { return false; } d.refs.pop(); return true; }],
+    [CAP_PART.dialog, () => dropLast(d, 'dialog')],
   ];
   for (const [part, step] of steps) {
     while (cappedBytes(d) > cap) {

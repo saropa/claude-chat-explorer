@@ -11,7 +11,7 @@ The full report lives in the translation hub.
 
 ## Finish Report (2026-11-30)
 
-Scope of the fix: wiring only. No locales are translated. Hard-coded English strings remain unwrapped (`bugs/ux_hardcoded_english_strings.md`): 50 notification calls with a literal first argument in 13 files, and 159 lines in 24 files with a literal `title`, `aria-label`, `data-tip` or `placeholder` value; other webview and host text is not counted.
+Scope of the fix: wiring only. No locales are translated. Hard-coded English strings remain unwrapped (`plans/history/2026.11/2026.11.30/ux_hardcoded_english_strings.md`): 50 notification calls with a literal first argument in 13 files, and 159 lines in 24 files with a literal `title`, `aria-label`, `data-tip` or `placeholder` value; other webview and host text is not counted.
 
 Review findings, fixed in `scripts/l10n_extract.js`:
 

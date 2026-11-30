@@ -6,7 +6,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { hostTr } from './l10nHost';
 import { knownMessage } from './pageStrings';
-import { fetchTranscript, listSessions, readToken, WebDeps, WebSession, webMarkdown } from './webApi';
+import { fetchTranscript, listSessions, readToken, WebDeps, WebSession, webMarkdown, webTabTitle } from './webApi';
 import { isSessionId } from './sessionId';
 
 const SECTION = 'saropaChats', KEY = 'webSessions.enabled', ACK = 'webSessions.consent';
@@ -76,7 +76,8 @@ export class WebSessions {
       // Same translation of the token reason as in load(); the rows already listed stay visible.
       if (!t.ok) { this.post({ type: 'webList', notice: knownMessage(t.msg, hostTr), rows: [...this.list.values()] }); return; }
       const msgs = await fetchTranscript(d, t, s.id);
-      const uri = vscode.Uri.from({ scheme: SCHEME, path: `/${s.title.replace(/[\\/\s]+/g, ' ').slice(0, 60)}.md`, query: String(++this.seq) });
+      // The path names the editor tab, so it takes the translated stand-in title; the document below keeps English.
+      const uri = vscode.Uri.from({ scheme: SCHEME, path: `/${webTabTitle(s.title, hostTr).replace(/[\\/\s]+/g, ' ').slice(0, 60)}.md`, query: String(++this.seq) });
       this.docs.set(uri.toString(), webMarkdown(s, msgs));
       const td = await vscode.workspace.openTextDocument(uri);
       try { await vscode.languages.setTextDocumentLanguage(td, 'markdown'); } catch { /* plain text */ }

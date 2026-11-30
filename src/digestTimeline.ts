@@ -27,35 +27,22 @@ export interface TimelineLink { line: number; from: number; to: number; file: st
 export interface TimelineDoc { text: string; links: TimelineLink[]; count: number; }
 
 /**
- * The user-facing strings of the document. The host fills them through vscode.l10n.t (this file has no vscode import, so
- * it stays testable); the formatter only places them. DEFAULT_TIMELINE_TEXT is the English set the checks use.
+ * The wording of the document. A generated document is English whatever the display language, so this is the one text set
+ * and timelineDoc takes no other; the host translates only the interface around it (quick pick, messages, tab title).
  */
-export interface TimelineText {
-  all: string; // label of the unfiltered timeline; also the first item of the host's quick pick
-  heading: (label: string) => string; // first line of the document
-  empty: (project?: string) => string; // the empty state, with the command that builds digests
-  counts: (decisions: number, sessions: number) => string; // the line under the heading
-  sessionFile: string; // label before the session-file link
-  // Source tags of an entry line. Optional: a text set without them gets the English tags.
-  dialog?: string;
-  message?: (i?: number) => string; // i is the message number, when the digest stored one
-}
-
-/** Heading label of the unfiltered timeline, English; the host passes its translated label in TimelineText.all. */
-export const ALL_PROJECTS = 'All projects';
-
-/** The English text set: the source strings of the host's l10n calls, and what the unit checks use. */
-export const DEFAULT_TIMELINE_TEXT: TimelineText = {
-  all: ALL_PROJECTS,
-  heading: (label) => `# Decisions timeline: ${label}`,
-  empty: (project) => (project
+export const TIMELINE_TEXT = {
+  all: 'All projects', // heading label of the unfiltered timeline
+  heading: (label: string): string => `# Decisions timeline: ${label}`, // first line of the document
+  // The empty state names the command that builds digests, by its English title like the rest of the document.
+  empty: (project?: string): string => (project
     ? `No digests of ${project} have decisions yet. Run "${COMMAND_STRINGS.buildTitle}" to build digests.`
     : `No digests have decisions yet. Run "${COMMAND_STRINGS.buildTitle}" to build digests.`),
-  counts: (n, sessions) => `${n} decision${n === 1 ? '' : 's'} in ${sessions} session${sessions === 1 ? '' : 's'}, newest first.`,
-  sessionFile: 'Session file:',
-  dialog: 'Dialog',
-  message: (i) => (i !== undefined ? `Message ${i}` : 'Message'),
-};
+  // The line under the heading.
+  counts: (n: number, sessions: number): string => `${n} decision${n === 1 ? '' : 's'} in ${sessions} session${sessions === 1 ? '' : 's'}, newest first.`,
+  sessionFile: 'Session file:', // label before the session-file link
+  dialog: 'Dialog', // source tag of an answer given in the question dialog
+  message: (i?: number): string => (i !== undefined ? `Message ${i}` : 'Message'), // i is the message number, when the digest stored one
+} as const;
 
 /** The folder a digest belongs to: the folder the session started in, else its working folder (the same rule as the export). */
 const folderOf = (d: TimelineSrc['d']): string => d.start ?? d.folder;
@@ -95,7 +82,7 @@ const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
  * by session and file line, so the order is stable. Each entry names project, session title and source, quotes the
  * decision exactly (Dialog: question and answer), and ends with the session file and line, which is a link.
  */
-export function timelineDoc(srcs: TimelineSrc[], project?: string, projectLabel?: string, text: TimelineText = DEFAULT_TIMELINE_TEXT): TimelineDoc {
+export function timelineDoc(srcs: TimelineSrc[], project?: string, projectLabel?: string): TimelineDoc {
   const items: Item[] = [];
   for (const s of srcs) {
     // The project filter compares normalized keys, the same as the quick pick that produced the key.
@@ -111,26 +98,26 @@ export function timelineDoc(srcs: TimelineSrc[], project?: string, projectLabel?
     }
   }
   items.sort((a, b) => b.at - a.at || a.s.d.id.localeCompare(b.s.d.id) || (b.x.line ?? 0) - (a.x.line ?? 0));
-  const head = text.heading(project === undefined ? text.all : projectLabel ?? project);
+  const head = TIMELINE_TEXT.heading(project === undefined ? TIMELINE_TEXT.all : projectLabel ?? project);
   // Nothing to list: the empty state names the command that builds digests, so the document is never blank.
-  if (!items.length) { return { text: [head, '', text.empty(project === undefined ? undefined : projectLabel ?? project)].join('\n') + '\n', links: [], count: 0 }; }
+  if (!items.length) { return { text: [head, '', TIMELINE_TEXT.empty(project === undefined ? undefined : projectLabel ?? project)].join('\n') + '\n', links: [], count: 0 }; }
   const sessions = new Set(items.map((i) => i.s.d.id)).size;
-  const lines = [head, text.counts(items.length, sessions)];
+  const lines = [head, TIMELINE_TEXT.counts(items.length, sessions)];
   const links: TimelineLink[] = [];
   let day = '';
   for (const it of items) {
     const d = dayOf(it.at);
     // A new day starts a new group: the items are sorted, so each day's heading appears exactly once.
     if (d !== day) { day = d; lines.push('', `## ${d}`); }
-    // The source tag comes from the text set so it matches the language of the rest of the document.
-    const src = it.x.src === 'dialog' ? text.dialog ?? DEFAULT_TIMELINE_TEXT.dialog : (text.message ?? DEFAULT_TIMELINE_TEXT.message!)(it.x.i);
+    // The source tag says where the decision came from: the question dialog, or a numbered owner message.
+    const src = it.x.src === 'dialog' ? TIMELINE_TEXT.dialog : TIMELINE_TEXT.message(it.x.i);
     lines.push('', `${clockOf(it.at)}  ${baseName(folderOf(it.s.d))} | ${oneLine(it.s.d.title)} | ${src}`);
     // The quote is exact: a Dialog shows its question and the chosen answer; every line of a multi-line quote is indented, never joined.
     const quote = it.x.src === 'dialog' ? `${oneLine(it.x.q ?? '')} → ${it.x.a}` : it.x.a;
     // Split on every line break VS Code counts (CRLF, lone CR, LF), so the document line numbers match the link targets.
     for (const q of quote.split(/\r\n|\r|\n/)) { lines.push(q ? '    ' + q : ''); }
     // The session-file reference: path and line, the whole of it a link that opens the file at that line.
-    const ref = it.x.line ? `${it.s.file}:${it.x.line}` : it.s.file, pre = `    ${text.sessionFile} `;
+    const ref = it.x.line ? `${it.s.file}:${it.x.line}` : it.s.file, pre = `    ${TIMELINE_TEXT.sessionFile} `;
     links.push({ line: lines.length, from: pre.length, to: pre.length + ref.length, file: it.s.file, at: it.x.line, id: it.s.d.id });
     lines.push(pre + ref);
   }

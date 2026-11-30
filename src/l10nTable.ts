@@ -39,6 +39,16 @@ export function msgMatch(message: string, pairs: ReadonlyArray<ReadonlyArray<str
   // The entry with the most fixed text is tried first, so a specific pattern beats a general one.
   const fixed = (s: string): number => s.replace(/\{\d+\}/g, '').replace(/\s/g, '').length;
   const patterns = pairs.filter((p) => /\{\d+\}/.test(p[0]) && fixed(p[0]) >= 3).sort((a, b) => fixed(b[0]) - fixed(a[0]));
+  // A captured value that is itself a whole known message (the reason in "Could not read git state: {0}") is translated
+  // too, or it would stay English inside a translated sentence. Only values with a space: a one-word entry such as
+  // "error" can also be a branch or folder name, which must never be translated.
+  const inner = (v: string): string => { if (/\s/.test(v)) { for (const p of pairs) { if (p[0] === v) { return p[1]; } } } return v; };
+  // Bug fix: a subagent note "subagent {0} ran in {1}" whose {0} holds a description such as "(check what hooks
+  // created)" also matched "subagent {0} created {1}", tried first for its longer fixed text, and the translation showed
+  // the wrong sentence with the description cut in two. Such a wrong parse leaves a bracket open in a captured value, so a
+  // parse whose values are all balanced wins; the first parse is kept only when none is balanced.
+  const balanced = (v: string): boolean => { let depth = 0; for (const c of v) { if (c === '(') { depth++; } else if (c === ')' && --depth < 0) { return false; } } return depth === 0; };
+  let fallback: string | undefined;
   for (const p of patterns) {
     const order: number[] = [];
     // split with a capture group alternates fixed text (even positions) and placeholder numbers (odd positions).
@@ -47,10 +57,14 @@ export function msgMatch(message: string, pairs: ReadonlyArray<ReadonlyArray<str
       return part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     }).join('');
     const hit = new RegExp('^' + source + '$').exec(message);
+    if (!hit) { continue; }
     // Captures are placed by placeholder number, so a translation may reorder them.
-    if (hit) { return p[1].replace(/\{(\d+)\}/g, (m, k) => { const at = order.indexOf(Number(k)); return at < 0 ? m : hit[at + 1]; }); }
+    const text = p[1].replace(/\{(\d+)\}/g, (m, k) => { const at = order.indexOf(Number(k)); return at < 0 ? m : inner(hit[at + 1]); });
+    if (hit.slice(1).every(balanced)) { return text; }
+    // Unbalanced: keep the first such parse in case no pattern parses cleanly (a cut description with one bracket).
+    if (fallback === undefined) { fallback = text; }
   }
-  return message;
+  return fallback === undefined ? message : fallback;
 }
 
 /** Plain-English translator, the default everywhere: output without a translator reads exactly as the English source. */

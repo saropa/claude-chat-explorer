@@ -21,6 +21,7 @@ import { Abort, Compiled, Ctx, Result } from './types';
 import { DigestCache, digestDir } from './digestStore';
 import { DigestBuilder } from './digestBuild';
 import { AiState } from './digest';
+import { ERROR_STRINGS } from './stringsErrors';
 
 const BATCH_MS = 50;
 const PROGRESS_MS = 100;
@@ -75,7 +76,8 @@ async function job(m: any, run: (c: Compiled, sig: Abort) => Promise<object>): P
   live.set(m.id, sig);
   try {
     await loaded;
-    if (!ix) { throw new Error('index not ready'); }
+    // English from the table: the host translates it with knownMessage where it is shown.
+    if (!ix) { throw new Error(ERROR_STRINGS.indexNotReady); }
     if (ix.stale && !busy) { await refresh(); }
     const c = compile(m.query, m.o);
     post({ t: 'started', id: m.id });
@@ -217,7 +219,7 @@ async function digestRequest(m: any): Promise<unknown> {
   if (m.t === 'digestSave') {
     // Only the four states a build can end in are accepted; anything else from the host is a bug and saves nothing.
     const st = String(m.state) as AiState;
-    if (!['ok', 'off', 'failed', 'none'].includes(st)) { throw new Error('invalid digest state'); }
+    if (!['ok', 'off', 'failed', 'none'].includes(st)) { throw new Error(ERROR_STRINGS.badDigestState); }
     // keepAi: the host skipped the AI only for the call cap, so a stored digest's good AI parts are carried forward.
     return digests.save(id, st, st === 'ok' ? m.part : undefined, m.keepAi === true);
   }

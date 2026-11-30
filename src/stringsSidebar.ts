@@ -1,5 +1,5 @@
 /**
- * English source strings of the sidebar page (batch 2 of bugs/ux_hardcoded_english_strings.md). Rules for strings*.ts
+ * English source strings of the sidebar page (batch 2 of plans/history/2026.11/2026.11.30/ux_hardcoded_english_strings.md). Rules for strings*.ts
  * modules are in stringsCommands.ts.
  */
 

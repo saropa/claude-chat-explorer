@@ -39,7 +39,10 @@ interface Prof { c: Chat; own: Sig; subs: Array<{ c: Chat; s: Sig }>; inRepo: bo
 interface Acc { why: Set<string>; notes: string[]; cr: boolean; rc: Proof[]; }
 
 const sigOf = (c: Chat): Sig => ({ cwds: (c.cwds ?? (c.cwd ? [c.cwd] : [])).map(norm), seen: new Set([...(c.seen ?? []), ...(c.git?.branches ?? [])]), made: c.made ?? [] });
-const agentNote = (s: Chat, what: string): string => 'subagent ' + s.id.slice(0, 8) + (s.desc ? ' (' + s.desc.replace(/\s+/g, ' ').slice(0, 50) + ')' : '') + ' ' + what;
+// The description is free text inside brackets. Its own brackets are dropped, so the note's one bracket pair stays
+// balanced: msgMatch (l10nTable.ts) tells which "subagent {0} ... {1}" sentence a note is by that balance, even when the
+// description holds words of another sentence ("created", "ran in") or is cut at 50 characters inside a bracket.
+const agentNote = (s: Chat, what: string): string => 'subagent ' + s.id.slice(0, 8) + (s.desc ? ' (' + s.desc.replace(/[()]/g, '').replace(/\s+/g, ' ').slice(0, 50) + ')' : '') + ' ' + what;
 
 /** Where a target is: its worktree (cwd, folder name, agent id) and its branch. */
 interface Spec { wt?: RelWt; branch: string; def: boolean; }

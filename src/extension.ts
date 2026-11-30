@@ -101,6 +101,7 @@ class Provider implements vscode.WebviewViewProvider {
   private readonly gitLive = new GitLiveService(uiExec, ghUiExec, prCache);
   private readonly work = new ChatWork({
     request: (m) => this.client.request(m as Parameters<WorkerClient['request']>[0], true, true), exec: uiExec, ghExec: ghUiExec, cache: prCache, folders: folderPaths, prsOn,
+    tr: hostTr, // without it the card's work badge, receipt tooltips and mention notes stay English
   });
   private readonly counts = new CardCounts({
     request: (m) => this.client.request(m as Parameters<WorkerClient['request']>[0], true, true), folders: folderPaths, log: logErr,

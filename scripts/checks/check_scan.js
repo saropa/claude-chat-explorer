@@ -786,6 +786,13 @@ async function chatWorkTests() {
   const tok = (value) => ({ kind: 'branch', value });
   const pm = { ...top(P), made: ix.subsOf(top(P)).flatMap((s) => s.made || []) };
   check('chat work: branch: matches a branch created by a subagent (the merged made list), even when it was never recorded as a branch name, and a mention does not match', gitMatched(pm, tok('feat/gone')).join() === 'feat/gone (created)' && gitMatched(top(X), tok('feat/alive')).length === 0 && gitMatched(pm, tok('nothing')).length === 0);
+
+  // The card's translator (the host passes hostTr) must reach the badge and the receipt tooltip. The badge check above pins
+  // English for the default; this one fails if ChatWork ignores the tr it is given, which no English output can show.
+  const { msgFill } = require(path.join(OUT, 'l10nTable.js'));
+  const tw = new ChatWork({ request, exec: realExec, ghExec, cache, folders: () => [repo], prsOn: () => true, tr: (s, ...a) => '~' + msgFill(s, ...a) });
+  const tv = (await tw.resolve(P)).view;
+  check('chat work: a given translator reaches the badge and the receipt tooltip (' + JSON.stringify(tv && [tv.badge, tv.created[0] && tv.created[0].tip]) + ')', !!tv && tv.badge.startsWith('~created branch feat/alive at ') && tv.created[0].tip.startsWith('~Created by a tool call at '));
   await ix.dispose();
 }
 

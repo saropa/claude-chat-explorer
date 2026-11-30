@@ -1,5 +1,5 @@
 /** Claude Code Web (cloud) sessions: read-only client for an unofficial, undocumented API. No vscode dependency. The token is only read, held in memory for one call and never logged, stored or put in an error. */
-import { msgFill } from './l10nTable';
+import { fillPlain, msgFill, Tr } from './l10nTable';
 import { textOf } from './parse';
 import { ERROR_STRINGS } from './stringsErrors';
 
@@ -61,7 +61,7 @@ export function parseList(json: unknown): WebSession[] | undefined {
     if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) { continue; }
     const src = Array.isArray(rec(r.session_context).sources) ? (rec(r.session_context).sources as unknown[]) : [];
     const s0 = rec(src[0]);
-    // The stand-in title stays English in the data: the transcript document and its tab name use it as it is.
+    // The stand-in title stays English in the data and the transcript document; the list and the tab name translate it.
     out.push({ id, title: str(r.title).replace(/\s+/g, ' ').trim() || ERROR_STRINGS.webUntitled, updated: time(r.updated_at), status: str(r.session_status),
       repo: str(s0.url) || str(s0.git_repo_url), branch: str(s0.revision) || str(s0.branch) });
   }
@@ -92,6 +92,14 @@ export const mapPayloads = (ps: unknown[]): WebMsg[] => ps.map(mapPayload).filte
 
 const two = (n: number) => String(n).padStart(2, '0');
 const stampOf = (ms: number): string => { if (!ms) { return '-'; } const d = new Date(ms); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`; };
+
+/**
+ * Name for a transcript's editor tab: the stand-in title of an untitled session in the display language, any other
+ * title as the owner wrote it. Only an exact stand-in is translated, so a real title is never taken for a message.
+ */
+export function webTabTitle(title: string, tr: Tr = fillPlain): string {
+  return title === ERROR_STRINGS.webUntitled ? tr(ERROR_STRINGS.webUntitled) : title;
+}
 
 /** The transcript as Markdown, same layout as the local session export. */
 export function webMarkdown(s: Pick<WebSession, 'id' | 'title'>, msgs: WebMsg[]): string {

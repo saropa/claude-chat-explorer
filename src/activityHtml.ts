@@ -190,7 +190,9 @@ function pills(m) {
 function drawPills() {
   const bar = document.getElementById('bg');
   bar.querySelectorAll('.pill.live').forEach((p) => p.remove());
-  for (const b of bgBy.values()) {
+  // entries(), not values(): each pill records its chat key. Bug fixed: looping over values() left the key variable undeclared, so
+  // building the first pill threw a ReferenceError and no background-task pill was ever shown.
+  for (const [key, b] of bgBy) {
     for (const k of ['shell', 'agent']) {
       const n = b[k], t = bar.querySelector('.pill[data-k="' + k + '"]:not(.live)');
       if (!n || !t) { continue; }

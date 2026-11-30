@@ -12,6 +12,8 @@ const { FORWARDERS, scanSource, tokenize, declaredTables, readTables, extract, f
 const ROOT = path.join(__dirname, '..', '..');
 const OUT = process.env.CCS_OUT || path.join(ROOT, 'out');
 const failures = [];
+// Checks that need a promise; the report at the end waits for all of them.
+const asyncChecks = [];
 const check = (what, cond) => { if (!cond) { failures.push(what); } };
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -205,6 +207,14 @@ const pairs = [['Failed', 'F!'], ['Failed: {0}', 'F: {0}'], ['{0} of {1} (git)',
 check('exact message', msgMatch('Failed', pairs) === 'F!');
 check('pattern message keeps its value', msgMatch('Failed: a $1\nb', pairs) === 'F: a $1\nb');
 check('captures can be reordered', msgMatch('2 of 9 (git)', pairs) === '9 / 2 (git)');
+// A subagent description holding the words of a longer pattern must not pick that pattern (the real REASON entries).
+const notes = [['subagent {0} ran in {1}', 'R {0} | {1}'], ['subagent {0} created {1}', 'C {0} | {1}'], ['timed out', 'T!'], ['error', 'E!'], ['Could not read git state: {0}', 'G: {0}']];
+check('a description with another pattern\'s words keeps its own sentence', msgMatch('subagent ab12 (check what hooks created) ran in wt-x', notes) === 'R ab12 (check what hooks created) | wt-x');
+check('a note without a description still matches the longer pattern', msgMatch('subagent ab12 created wt-x', notes) === 'C ab12 | wt-x');
+check('with no balanced parse the first parse is kept', msgMatch('subagent ab12 (a created b ran in c', notes) === 'C ab12 (a | b ran in c');
+// A known reason inside a known message is translated as well; a one-word value that could be a name is not.
+check('a known multi-word reason inside a message is translated', msgMatch('Could not read git state: timed out', notes) === 'G: T!');
+check('a one-word value inside a message stays as it is', msgMatch('Could not read git state: error', notes) === 'G: error');
 check('unknown text, regex characters and a bare placeholder never match', msgMatch('aXb c', pairs) === 'aXb c' && msgMatch('other', pairs) === 'other' && msgMatch('', pairs) === '' && msgMatch(undefined, pairs) === undefined);
 const pseudo = (s) => `~${s}~`;
 check('localize translates values only', eq(localize({ a: 'x {0}' }, pseudo), { a: '~x {0}~' }) && eq(localize({ a: 'x' }), { a: 'x' }));
@@ -216,6 +226,28 @@ const { hostTr } = require(path.join(OUT, 'l10nHost.js'));
 const { pageStrings, knownMessage, PAGE_TABLES } = require(path.join(OUT, 'pageStrings.js'));
 Module._load = load;
 check('hostTr fills through vscode.l10n', hostTr('a {0}', 1) === 'a 1');
+// The editor tab of an untitled web session is translated; a real title is passed through, even one that is a message.
+const { webTabTitle } = require(path.join(OUT, 'webApi.js'));
+const mark = (s) => `~${s}~`;
+check('untitled web tab name is translated', webTabTitle('Untitled web session', mark) === '~Untitled web session~' && webTabTitle('Untitled web session') === 'Untitled web session');
+check('a real web title is not translated', webTabTitle('Could not load details', mark) === 'Could not load details');
+// The internal faults of the worker and the digest store are known messages, so their display sites translate them.
+const { ERROR_STRINGS } = require(path.join(OUT, 'stringsErrors.js'));
+check('internal fault messages translate at display', ['indexNotReady', 'badDigestState', 'badSessionId'].every((k) => ERROR_STRINGS[k] && knownMessage(ERROR_STRINGS[k], mark) === `~${ERROR_STRINGS[k]}~`));
+// The thrower must use the table text, or knownMessage has nothing to match: a bad id is refused with exactly that text.
+const { writeDigest } = require(path.join(OUT, 'digestStore.js'));
+asyncChecks.push(writeDigest(os.tmpdir(), { id: '../not-a-session' }).then(() => failures.push('writeDigest accepted a bad session id'), (e) => check(`writeDigest refuses a bad id with the table text (${e.message})`, e.message === ERROR_STRINGS.badSessionId)));
+// Every part name the size cap stores has a display entry; a new part without one would show its stored English name.
+const { CAP_PART } = require(path.join(OUT, 'digest.js'));
+const capKeys = JSON.parse((/const DG_CAP=(\{[^\n]*\});/.exec(require(path.join(OUT, 'webviewDigest.js')).DIGEST_JS) || [])[1] || '{}');
+check('every stored size-cap part name has a translated display name', Object.values(CAP_PART).every((p) => typeof DIGEST_TEXT[capKeys[p]] === 'string'));
+// A card-work object built without a translator shows English badges and tooltips without any error, so the wiring is pinned.
+// That the given translator is used is checked in check_scan.js; this pins that extension.ts gives it one.
+const chatWorkPin = /new ChatWork\(\{[^;]*?\btr: hostTr\b[^;]*?\}\);/;
+const extensionSrc = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'extension.ts'), 'utf8');
+check('the sidebar hands ChatWork the host translator', chatWorkPin.test(extensionSrc));
+// The pin must also fail when the line is gone, or it proves nothing: the same source without "tr: hostTr" is rejected.
+check('the ChatWork pin rejects a construction without the translator', !chatWorkPin.test(extensionSrc.replace(/\btr: hostTr,?/, '')) && extensionSrc.replace(/\btr: hostTr,?/, '') !== extensionSrc);
 const tables = {
   ...require(path.join(OUT, 'stringsSidebar.js')), ...require(path.join(OUT, 'stringsStatus.js')),
   ...require(path.join(OUT, 'stringsPanels.js')), ...require(path.join(OUT, 'stringsErrors.js')),
@@ -254,5 +286,74 @@ check('host knownMessage translates a known pattern', knownMessage('ERROR_STRING
 check('every page builds its table source', Object.keys(PAGE_TABLES).every((p) => pageStrings(p).includes('function msgKnown')));
 for (const n of probed) { delete tables[n].zzProbe; }
 
-if (failures.length) { console.error('check_l10n_extract FAILED:\n - ' + failures.join('\n - ')); process.exit(1); }
-console.log('check_l10n_extract OK: tokenizer cases, rejected forms, strings modules, translation helpers, page builders, English fallback, manifest key guard, ignore patterns, locale parity, build freshness');
+// 10. Placeholder parity between the tables and their use sites. A call that fills an entry with fewer arguments than it
+// has placeholders shows a literal "{1}" in every language; English review misses it when the short branch is rare. A call
+// with no arguments is a deferred fill (translated now, filled later by msgFill) and is skipped.
+const SRC = path.join(ROOT, 'src');
+const parityTables = { ...tables, IDLE_STRINGS: require(path.join(OUT, 'activityIdle.js')).IDLE_STRINGS, DRIFT_STRINGS: require(path.join(OUT, 'digestMd.js')).DRIFT_STRINGS, DIGEST_TEXT };
+// L_<name> and EN_<name> in page scripts: matched to their table by content, so a new page table needs no entry here.
+const pageWorld = vm.createContext({});
+vm.runInContext(Object.keys(PAGE_TABLES).map((p) => pageStrings(p).replace(/\bconst /g, 'var ')).join('\n'), pageWorld);
+for (const k of Object.keys(pageWorld).filter((x) => /^EN_/.test(x))) {
+  const hit = Object.entries(parityTables).find(([, t]) => eq(t, pageWorld[k]));
+  check(`page table ${k} matches a strings table`, !!hit);
+  if (hit) { parityTables['L_' + k.slice(3)] = hit[1]; parityTables[k] = hit[1]; }
+}
+/** Highest placeholder number + 1: the arguments a fill needs so that no "{n}" is left in the text. */
+const needs = (s) => Math.max(0, ...[...s.matchAll(/\{(\d+)\}/g)].map((m) => Number(m[1]) + 1));
+/** The top-level arguments of a call whose "(" ends just before `i`; quotes and brackets nest, as in the page scripts. */
+function callArgs(src, i) {
+  const out = []; let depth = 0, cur = '', q = '';
+  for (; i < src.length; i++) {
+    const c = src[i];
+    if (q) { cur += c; if (c === '\\') { cur += src[++i]; } else if (c === q) { q = ''; } continue; }
+    if (c === "'" || c === '"' || c === '`') { q = c; cur += c; continue; }
+    if ('([{'.includes(c)) { depth++; }
+    if (')]}'.includes(c)) { if (!depth) { if (cur.trim()) { out.push(cur.trim()); } return out; } depth--; }
+    if (c === ',' && !depth) { out.push(cur.trim()); cur = ''; continue; }
+    cur += c;
+  }
+  return out;
+}
+/** Every resolved fill in one source file and the ones short of arguments, as "file:line ..." texts. */
+function parityOf(file, src) {
+  const found = { calls: 0, short: [] };
+  // Short local names for a table (t = localizeHtml(SIDEBAR_STRINGS, tr), s=L_SIDEBAR); the nearest one before a call wins.
+  const aliases = [...src.matchAll(/\b([A-Za-z]{1,3})\s*=\s*(?:localize(?:Html)?\()?([A-Z][A-Z_]*)\b/g)].filter((m) => parityTables[m[2]]).map((m) => ({ at: m.index, name: m[1], table: m[2] }));
+  /** The table entries an argument expression names: T.key, alias.key, or either side of a ternary. */
+  const entries = (expr, at) => [...expr.matchAll(/\b([A-Za-z_][A-Za-z_]*)\.(\w+)\b/g)].flatMap((m) => {
+    const al = aliases.filter((a) => a.at < at && a.name === m[1]).pop();
+    const t = parityTables[m[1]] || (al && parityTables[al.table]);
+    return t && typeof t[m[2]] === 'string' ? [[m[0], t[m[2]]]] : [];
+  });
+  for (const m of src.matchAll(/\b(msgFill|msgPlural|hostTr|tr)\(/g)) {
+    const args = callArgs(src, m.index + m[0].length);
+    // msgPlural(n, one, many, ...rest) fills {0} with n and the rest after it; the others fill from their second argument.
+    const [texts, given] = m[1] === 'msgPlural' ? [args.slice(1, 3), args.length - 2] : [args.slice(0, 1), args.length - 1];
+    if (given <= 0) { continue; }
+    const line = src.slice(0, m.index).split('\n').length;
+    for (const [name, text] of texts.flatMap((e) => entries(e, m.index))) {
+      found.calls++;
+      if (given < needs(text)) { found.short.push(`${file}:${line} ${m[1]}(${name}) gives ${given} argument(s) for "${text}"`); }
+    }
+  }
+  return found;
+}
+let parityCalls = 0;
+for (const file of fs.readdirSync(SRC).filter((f) => f.endsWith('.ts'))) {
+  const r = parityOf(file, fs.readFileSync(path.join(SRC, file), 'utf8'));
+  parityCalls += r.calls;
+  r.short.forEach((x) => failures.push(`placeholder parity: ${x}`));
+}
+// Seen failing: an entry with two placeholders filled with one argument, directly, through an alias and in a page ternary.
+const two = Object.entries(parityTables.SIDEBAR_STRINGS).find(([, v]) => needs(v) === 2)[0];
+const shortSrc = `msgFill(SIDEBAR_STRINGS.${two}, a); const s=L_SIDEBAR; tr(x ? s.${two} : s.${two}, a); msgFill(SIDEBAR_STRINGS.${two}, a, b);`;
+check('placeholder parity reports a short fill (direct, alias, ternary) and passes a full one', parityOf('x.ts', shortSrc).short.length === 3 && parityOf('x.ts', shortSrc).calls === 4);
+// A floor, so a change that stops the scan from resolving calls (a renamed helper or table) cannot pass by finding none.
+check(`placeholder parity resolved ${parityCalls} calls (expected at least 400)`, parityCalls >= 400);
+
+// The report waits for the checks that need a promise (the refused digest write).
+Promise.all(asyncChecks).then(() => {
+  if (failures.length) { console.error('check_l10n_extract FAILED:\n - ' + failures.join('\n - ')); process.exit(1); }
+  console.log(`check_l10n_extract OK: tokenizer cases, rejected forms, strings modules, translation helpers, page builders, English fallback, manifest key guard, ignore patterns, locale parity, build freshness, placeholder parity (${parityCalls} calls)`);
+});

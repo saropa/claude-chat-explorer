@@ -1,6 +1,6 @@
 /**
  * English source strings of the Activity diagram, Options and Claude Config screens (batch 4 of
- * bugs/ux_hardcoded_english_strings.md). Rules for strings*.ts modules are in stringsCommands.ts.
+ * plans/history/2026.11/2026.11.30/ux_hardcoded_english_strings.md). Rules for strings*.ts modules are in stringsCommands.ts.
  */
 
 /** Activity diagram, in the sidebar section and in the browser page: page global L_ACT. */

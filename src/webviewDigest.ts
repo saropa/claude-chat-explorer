@@ -3,6 +3,9 @@
  * card's Digest section (goal, decisions, files changed, references, left open, notes and the Build button).
  * Shares top-level scope with webviewJs; the host side is digestRun.ts.
  */
+// The stored names of the parts the size cap shortens, so the page's name lookup cannot drift from what is stored.
+import { CAP_PART } from './digest';
+
 /** Digest CSS: theme variables only, so the section follows every color theme. */
 export const DIGEST_CSS = String.raw`
 .dgm{display:inline-flex;align-items:center;flex:none;padding:0 2px;color:var(--vscode-descriptionForeground);cursor:pointer;opacity:.8}
@@ -69,7 +72,19 @@ export const DIGEST_TEXT = {
   buildDigest: 'Build digest',
   section: 'Digest',
   outOfDate: 'out of date',
+  // Part names inside the size-cap warning. "left open" rather than the stored name "open": the bundle is keyed by the
+  // English text, and "open" is already the pull request state, which many languages word differently.
+  capOpen: 'left open',
+  capGoal: 'goal',
+  capMessage: 'message decisions',
+  capRefs: 'references',
+  capDialog: 'dialog decisions',
 } as const;
+
+/** Stored part name (capTrimmed) to the DIGEST_TEXT key that displays it. */
+const CAP_KEYS: Readonly<Record<string, keyof typeof DIGEST_TEXT>> = {
+  [CAP_PART.open]: 'capOpen', [CAP_PART.goal]: 'capGoal', [CAP_PART.message]: 'capMessage', [CAP_PART.refs]: 'capRefs', [CAP_PART.dialog]: 'capDialog',
+};
 
 /** The digest strings as the host sends them: the same keys as DIGEST_TEXT, each value localized. */
 export type DigestTextTable = { [K in keyof typeof DIGEST_TEXT]: string };
@@ -78,6 +93,9 @@ export type DigestTextTable = { [K in keyof typeof DIGEST_TEXT]: string };
 export const DIGEST_JS = String.raw`
 const DG_NOTES=L_NOTE;
 const DG_T=` + JSON.stringify(DIGEST_TEXT) + String.raw`;
+const DG_CAP=` + JSON.stringify(CAP_KEYS) + String.raw`;
+/* display name of a part the size cap shortened; a name this version does not know (hand-edited or newer digest) shows as stored */
+function dgPart(p){return Object.prototype.hasOwnProperty.call(DG_CAP,p)?DG_T[DG_CAP[p]]:p;}
 /* the host's localized strings replace the English defaults key by key; only known keys with string values are taken, so a bad message cannot add or break entries */
 function digText(d){const t=d&&d.text;if(!t||typeof t!=='object')return;for(const k of Object.keys(DG_T)){if(typeof t[k]==='string')DG_T[k]=t[k];}rerender();}
 /* fill the {0}, {1} placeholders of a DG_T string with the given values, in order */
@@ -103,7 +121,7 @@ return '<button class="xb'+(st==='busy'?' busy':'')+'" data-a="dgbuild"'+(st==='
 /* the warnings of a digest (no close, unreadable dialog answers, trimmed input, AI failed or off, size cap), one line each, from the same texts as the exported Markdown */
 function dgNotes(d){const n=[];if(d.noClose)n.push(DG_NOTES.noClose);if(d.dialogUnread)n.push(DG_NOTES.dialogUnread);if(d.inputTrimmed)n.push(DG_NOTES.inputTrimmed);
 if(d.ai==='failed')n.push(DG_NOTES.failed);else if(d.ai==='off')n.push(DG_NOTES.off);
-if(d.capTrimmed&&d.capTrimmed.length)n.push(DG_NOTES.cap+' ('+d.capTrimmed.join(', ')+')');
+if(d.capTrimmed&&d.capTrimmed.length)n.push(DG_NOTES.cap+' ('+d.capTrimmed.map(p=>dgPart(p)).join(', ')+')');
 return n.map(x=>'<div class="dgn">'+esc(x)+'</div>').join('');}
 /* one decision: Dialog shows its question beside the answer; Message links to its message (opens the session file at that line) */
 function dgDec(x){if(x.src==='dialog')return '<div class="dgd"><span class="dgs" data-tip="'+esc(DG_T.dialogTip)+'">'+esc(DG_T.dialog)+'</span><div class="dgq"'+(x.opts&&x.opts.length?' data-tip="'+esc(dgF(DG_T.options,x.opts.join(' | ')))+'"':'')+'>'+esc(x.q||'')+'</div><div class="dga">'+esc(x.a)+'</div></div>';

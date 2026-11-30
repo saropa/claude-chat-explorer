@@ -7,6 +7,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const Module = require('module'); // the timeline command is loaded with a stand-in vscode
 const { createHarness } = require('./webview_harness');
 
 const OUT = process.env.CCS_OUT || path.join(__dirname, '..', '..', 'out');
@@ -559,7 +560,7 @@ function timelineTests() {
   const none = tl.timelineDoc(srcs, projects.find((p) => p.label === 'docs').key, 'docs');
   check('timeline: a project without decisions shows the empty state', none.count === 0 && none.text.includes('No digests of docs have decisions yet') && none.text.includes('Saropa: Build Session Digests') && none.links.length === 0);
   const zero = tl.timelineDoc([]);
-  check('timeline: no digests at all shows the empty state', zero.count === 0 && zero.text.includes(tl.DEFAULT_TIMELINE_TEXT.empty()) && tl.DEFAULT_TIMELINE_TEXT.empty().includes('"' + require(path.join(OUT, 'stringsCommands.js')).COMMAND_STRINGS.buildTitle + '"'));
+  check('timeline: no digests at all shows the empty state', zero.count === 0 && zero.text.includes(tl.TIMELINE_TEXT.empty()) && tl.TIMELINE_TEXT.empty().includes('"' + require(path.join(OUT, 'stringsCommands.js')).COMMAND_STRINGS.buildTitle + '"'));
   // Damaged stored decisions (non-string answer or question, non-finite time) are skipped; the rest of the document still builds.
   const bad = { d: Object.assign({}, shop.d, { decisions: [{ src: 'message', a: 42, i: 1, line: 2, at: at(2, 9, 0) }, { src: 'dialog', q: null, a: 'x', line: 3 }, { src: 'message', a: 'ok', i: 2, line: 4, at: 'soon' }, { src: 'message', a: 'Kept.', i: 3, line: 5, at: NaN }] }), file: shop.file };
   let damaged;
@@ -569,9 +570,50 @@ function timelineTests() {
   const cr = tl.timelineDoc([{ d: Object.assign({}, shop.d, { decisions: [{ src: 'message', a: 'one\rtwo\r\nthree', i: 1, line: 4, at: at(2, 9, 0) }] }), file: shop.file }]);
   const crLines = cr.text.split(/\r\n|\r|\n/);
   check('timeline: a lone CR splits the quote and the link line matches', !cr.text.includes('\r') && crLines[cr.links[0].line].includes('Session file:') && crLines.includes('    two') && crLines.includes('    three'));
-  // The host passes localized strings in; the formatter only places them.
-  const fr = tl.timelineDoc(srcs, undefined, undefined, { all: 'Tous', heading: (l) => '# T: ' + l, empty: () => 'vide', counts: (n, m) => n + '/' + m, sessionFile: 'Fichier:' });
-  check('timeline: injected strings are used', fr.text.startsWith('# T: Tous\n3/2\n') && fr.text.includes('    Fichier: /h/'));
+}
+
+/**
+ * The timeline command under a translating vscode: the quick pick, tab title and messages are translated while the
+ * document it opens stays English from its heading to its tags. Runs the real out/digestRun.js with a stand-in vscode.
+ */
+async function timelineHostTests() {
+  const seen = { picks: [], info: [], docs: [] };
+  // Every translated string is wrapped in ~ ~, so a translated word inside the document is unmistakable.
+  const t = (s, ...a) => '~' + s.replace(/\{(\d+)\}/g, (m, k) => String(a[k])) + '~';
+  const inert = new Proxy(function () {}, { get: (o, k) => (k === Symbol.toPrimitive ? () => '' : inert), apply: () => inert, construct: () => inert });
+  let choose = 0; // which quick pick item the stand-in owner takes
+  const window = {
+    showQuickPick: async (items, opt) => { seen.picks.push({ items, title: opt.title }); return items[choose]; },
+    showInformationMessage: async (m) => { seen.info.push(m); },
+    showErrorMessage: async (m) => { seen.info.push('ERROR ' + m); },
+  };
+  const parts = { l10n: { t }, window, extensions: { getExtension: () => undefined } };
+  const vscode = new Proxy(parts, { get: (o, k) => (k in o ? o[k] : inert) });
+  const load = Module._load;
+  // editorView is replaced too: what it is asked to show is the document under test.
+  Module._load = function (request, ...rest) {
+    if (request === 'vscode') { return vscode; }
+    if (request === './editorView') { return { showReadOnly: async (title, doc, gone) => { seen.docs.push({ title, text: doc.text, gone }); } }; }
+    return load.call(this, request, ...rest);
+  };
+  let DigestService;
+  try { ({ DigestService } = require(path.join(OUT, 'digestRun.js'))); } finally { Module._load = load; }
+  const src = { d: { id: ID, title: 'Pricing', folder: '/w/shop', dir: '-w-shop', first: 1, last: Date.UTC(2026, 9, 1, 12), decisions: [{ src: 'dialog', q: 'Which?', a: 'Monthly', line: 3 }, { src: 'message', a: 'Ship it.', i: 7, line: 9 }, { src: 'message', a: 'Soon.', line: 11 }] }, file: '/h/a.jsonl' };
+  let rows = [src];
+  const svc = new DigestService({ request: async () => rows, log: (w, e) => failures.push('timeline host log: ' + w + ' ' + e) }, async () => '');
+  await svc.timeline();
+  const all = seen.docs[0] || { title: '', text: '', gone: '' };
+  check('timeline host: the quick pick and tab title are translated', !!seen.picks[0] && seen.picks[0].items[0].label === '~All projects~' && seen.picks[0].title.startsWith('~') && all.title === '~Decisions: ~All projects~~' && all.gone.startsWith('~'));
+  check('timeline host: the whole document is English (' + all.text.split('\n').slice(0, 2).join(' / ') + ')', all.text.startsWith('# Decisions timeline: All projects\n3 decisions in 1 session, newest first.\n') && !all.text.includes('~'));
+  check('timeline host: tags and the file label are English', / \| Dialog\n/.test(all.text) && / \| Message 7\n/.test(all.text) && / \| Message\n/.test(all.text) && all.text.includes('    Session file: /h/a.jsonl:3'));
+  // One project: its folder name heads the English document.
+  choose = 1;
+  await svc.timeline();
+  check('timeline host: a project timeline is English too', !!seen.docs[1] && seen.docs[1].text.startsWith('# Decisions timeline: shop\n') && !seen.docs[1].text.includes('~'));
+  // Nothing to show: no document, and the message is interface text, so it is translated.
+  rows = [];
+  await svc.timeline();
+  check('timeline host: the nothing-to-show message is translated', seen.docs.length === 2 && seen.info.length === 1 && seen.info[0].startsWith('~No digests have decisions yet.'));
 }
 
 function panelTests(d) {
@@ -597,6 +639,14 @@ function panelTests(d) {
   H.check('Digest section shows "Dialog answers could not be read"', list.innerHTML.includes('Dialog answers could not be read'));
   H.step('expanded again', () => H.deliver({ type: 'expanded', id: ID, offset: 0, lite: false, items: [], total: 0, files: [], commands: [], git: { prs: [], commits: [], moreCommits: 0 }, digest: { d, stale: true } }));
   H.check('Digest section parts', ['Goal', 'Decisions (4)', 'Files changed (2)', 'References (', 'Left open', 'Friday release', '>Dialog<', '>Message<', 'data-a="dgmsg" data-i="3"', 'This session changed after the digest was built', 'Session ended without a close', 'Rebuild digest'].every((x) => html.includes(x)));
+  // The size-cap warning: part names read in English by default, follow the host table, and an unknown name shows as stored.
+  const capped = { type: 'expanded', id: ID, offset: 0, lite: false, items: [], total: 0, files: [], commands: [], git: { prs: [], commits: [], moreCommits: 0 }, digest: { d: Object.assign({}, d, { capTrimmed: ['open', 'references', 'newer part'] }), stale: false } };
+  H.step('capped digest', () => H.deliver(capped));
+  H.check('size-cap warning names the parts in English by default', list.innerHTML.includes('(left open, references, newer part)'));
+  H.step('translated part names', () => H.deliver({ type: 'digestText', text: { capOpen: 'offen', capRefs: 'Verweise' } }));
+  H.check('size-cap warning names the parts in the display language', list.innerHTML.includes('(offen, Verweise, newer part)'));
+  H.step('restore English part names', () => H.deliver({ type: 'digestText', text: { capOpen: 'left open', capRefs: 'references' } }));
+  H.step('expanded after the cap case', () => H.deliver({ type: 'expanded', id: ID, offset: 0, lite: false, items: [], total: 0, files: [], commands: [], git: { prs: [], commits: [], moreCommits: 0 }, digest: { d, stale: true } }));
   H.check('no raw hex colors in the digest CSS', !/#[0-9a-fA-F]{3,8}\b/.test(require(path.join(OUT, 'webviewDigest.js')).DIGEST_CSS));
   H.step('no digest yet', () => H.deliver({ type: 'expanded', id: ID, offset: 0, lite: false, items: [], total: 0, files: [], commands: [], git: { prs: [], commits: [], moreCommits: 0 }, digest: null }));
   H.check('no digest: a Build button', list.innerHTML.includes('No digest yet') && list.innerHTML.includes('data-a="dgbuild"'));
@@ -622,6 +672,7 @@ function panelTests(d) {
     gateTests();
     await aiTests();
     timelineTests();
+    await timelineHostTests();
     const d = await buildTests(tmp);
     for (const e of panelTests(d)) { failures.push('panel: ' + e); }
   } catch (e) { failures.push('threw: ' + (e && e.stack || e)); }

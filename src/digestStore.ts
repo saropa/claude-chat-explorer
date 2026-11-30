@@ -8,6 +8,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { Digest, DIGEST_DIR, DigestEntry, digestLines, DigestLookup, validDigest } from './digest';
 import { isSessionId } from './sessionId';
+import { ERROR_STRINGS } from './stringsErrors';
 
 /** How long a directory listing is trusted before it is read again; another window may have built digests meanwhile. */
 export const LIST_TTL_MS = 30000;
@@ -32,7 +33,8 @@ export function readDigest(dir: string, id: string): Digest | undefined {
 /** Write one digest through a same-folder temp file and a rename, so a reader never sees half a file. */
 export async function writeDigest(dir: string, d: Digest): Promise<void> {
   const f = digestFile(dir, d.id);
-  if (!f) { throw new Error('invalid session id'); }
+  // English from the table: the host translates it with knownMessage where it is shown.
+  if (!f) { throw new Error(ERROR_STRINGS.badSessionId); }
   await fs.promises.mkdir(dir, { recursive: true });
   const tmp = `${f}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
   try {

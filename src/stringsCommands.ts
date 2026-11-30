@@ -1,6 +1,6 @@
 /**
  * English source strings of commands, notifications and status bar items that are built outside vscode-importing files
- * (batch 1 of bugs/ux_hardcoded_english_strings.md). Files that import vscode call vscode.l10n.t with a literal instead.
+ * (batch 1 of plans/history/2026.11/2026.11.30/ux_hardcoded_english_strings.md). Files that import vscode call vscode.l10n.t with a literal instead.
  * A strings*.ts module holds only "export const NAME_STRINGS = {...} as const" tables with literal values: the
  * extractor reads every one of them, so no registry needs an entry.
  */
