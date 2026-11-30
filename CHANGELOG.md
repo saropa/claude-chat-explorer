@@ -33,9 +33,9 @@ at the end of this file.
 
 ---
 
-## Unreleased
+## 1.4.1
 
-A build check that could fail at random now gives the same result on a busy machine.
+A build check that could fail at random now gives the same result on a busy machine. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/#v1-4-1)
 
 ### Internal
 
