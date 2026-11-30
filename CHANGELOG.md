@@ -33,9 +33,9 @@ at the end of this file.
 
 ---
 
-## Unreleased
+## 1.5.0
 
-File search results are less busy, with one icon on the title line showing what each session did with the file.
+File search results are less busy, with one icon on the title line showing what each session did with the file. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/#v1-5-0)
 
 ### Fixed
 
