@@ -21,6 +21,7 @@ the page forwards them to that major's archive.
 - Fixed: check_ring no longer requires postRing() to sit directly before postMeta() in restore(); it checks that restore() calls it.
 - Fixed: the packaging check (`scripts/checks/check_webview.js`) now allows the product-name wording of the Session Manager "Keep Claude sessions warm" menu item (label and tooltip: "Claude sessions", "Claude settings"), so `npm run package` no longer fails the neutral-wording check.
 - Added: the changelog links to its saropa.com pages (the full release history in the header and a link under each released version), and the extension homepage is now https://saropa.com/developers/. `scripts/publish.py` adds the link to each new release. `scripts/checks/check_changelog_links.js` runs before packaging and fails on a missing or wrong link.
+- Changed: release commits made by `scripts/publish.py` no longer carry a `Co-Authored-By` trailer.
 
 ## 1.3.0
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/#v1-3-0)

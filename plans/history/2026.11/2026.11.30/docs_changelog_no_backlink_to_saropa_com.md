@@ -119,6 +119,6 @@ Neither the changelog nor the package metadata linked to saropa.com, so mirror c
 - The saropa.com forwarding of old anchors after a new major.
 - The guard on a machine without Python or without git tags.
 
-### Noted, unchanged
+### Related change
 
-Release messages written by `publish.py` carry a `Co-Authored-By` trailer in four places. The trailer predates this fix.
+The `Co-Authored-By` trailer in four release messages written by `publish.py` predates this fix and was removed in a separate commit.
