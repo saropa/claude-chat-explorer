@@ -62,6 +62,9 @@ REQUIRED_IN_VSIX = {
     "extension/readme.md": "README.md",
     "extension/license.txt": "LICENSE",
     "extension/changelog.md": "CHANGELOG.md",
+    # Without these the manifest shows raw %key% text and VS Code has no bundle folder to load.
+    "extension/package.nls.json": "package.nls.json",
+    "extension/l10n/bundle.l10n.json": "l10n/bundle.l10n.json",
 }
 FORBIDDEN_IN_VSIX = ("extension/plans/", "extension/scripts/", "extension/src/")
 # Seconds a failed-step prompt waits for an answer before retrying on its own, so an

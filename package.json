@@ -1,7 +1,7 @@
 {
   "name": "claude-chat-explorer",
-  "displayName": "Saropa Chats",
-  "description": "Search your AI agent session history in VS Code: full-text search of every session, including subagents, then resume the session you find.",
+  "displayName": "%extension.displayName%",
+  "description": "%extension.description%",
   "version": "1.3.0",
   "icon": "images/icon.png",
   "license": "MIT",
@@ -38,6 +38,7 @@
     "ai"
   ],
   "main": "./out/extension.js",
+  "l10n": "./l10n",
   "activationEvents": [
     "onStartupFinished"
   ],
@@ -46,7 +47,7 @@
       "activitybar": [
         {
           "id": "saropaChats",
-          "title": "Saropa Chats",
+          "title": "%viewsContainer.saropaChats.title%",
           "icon": "icon.svg"
         }
       ]
@@ -56,7 +57,7 @@
         {
           "type": "webview",
           "id": "saropaChats.view",
-          "name": "Saropa Chats",
+          "name": "%view.saropaChats.view.name%",
           "icon": "icon.svg"
         }
       ]
@@ -64,149 +65,149 @@
     "commands": [
       {
         "command": "saropaChats.claudeConfig",
-        "title": "Saropa Chats: Claude Config"
+        "title": "%command.saropaChats.claudeConfig.title%"
       },
       {
         "command": "saropaChats.activityRefreshSpeed",
-        "title": "Refresh Speed..."
+        "title": "%command.saropaChats.activityRefreshSpeed.title%"
       },
       {
         "command": "saropaChats.activityFadeSpeed",
-        "title": "Fade Speed..."
+        "title": "%command.saropaChats.activityFadeSpeed.title%"
       },
       {
         "command": "saropaChats.activityAllChats",
-        "title": "All Chats",
+        "title": "%command.saropaChats.activityAllChats.title%",
         "toggled": "saropaChats.activityAll"
       },
       {
         "command": "saropaChats.activityBrowser",
-        "title": "Saropa: Open Activity in Browser"
+        "title": "%command.saropaChats.activityBrowser.title%"
       },
       {
         "command": "saropaChats.keepWarmSettings",
-        "title": "Saropa Chats: Keep Warm Settings"
+        "title": "%command.saropaChats.keepWarmSettings.title%"
       },
       {
         "command": "saropaChats.options",
-        "title": "Saropa Chats: Options"
+        "title": "%command.saropaChats.options.title%"
       },
       {
         "command": "saropaChats.usageSummary",
-        "title": "Saropa: Usage Summary"
+        "title": "%command.saropaChats.usageSummary.title%"
       },
       {
         "command": "saropaChats.usageBar.show",
-        "title": "Saropa: Show Nearly Full Sessions"
+        "title": "%command.saropaChats.usageBar.show.title%"
       },
       {
         "command": "saropaChats.archiveTiny",
-        "title": "Saropa: Archive Empty and Tiny Sessions"
+        "title": "%command.saropaChats.archiveTiny.title%"
       },
       {
         "command": "saropaChats.archiveClosed",
-        "title": "Saropa: Clean Up Sessions (Archive All Except Open)"
+        "title": "%command.saropaChats.archiveClosed.title%"
       },
       {
         "command": "saropaChats.regenTitles",
-        "title": "Saropa Chats: Generate Session Titles",
+        "title": "%command.saropaChats.regenTitles.title%",
         "icon": "$(sparkle)"
       },
       {
         "command": "saropaChats.generateTitle",
-        "title": "Generate Title"
+        "title": "%command.saropaChats.generateTitle.title%"
       },
       {
         "command": "saropaChats.autoTitleOn",
-        "title": "Auto-title sessions"
+        "title": "%command.saropaChats.autoTitleOn.title%"
       },
       {
         "command": "saropaChats.autoTitleOff",
-        "title": "$(check) Auto-title sessions"
+        "title": "%command.saropaChats.autoTitleOff.title%"
       },
       {
         "command": "saropaChats.copyResume",
-        "title": "Saropa: Copy Resume Command"
+        "title": "%command.saropaChats.copyResume.title%"
       },
       {
         "command": "saropaChats.exportChatMarkdown",
-        "title": "Saropa: Export Session as Markdown"
+        "title": "%command.saropaChats.exportChatMarkdown.title%"
       },
       {
         "command": "saropaChats.buildDigests",
-        "title": "Saropa: Build Session Digests"
+        "title": "%command.saropaChats.buildDigests.title%"
       },
       {
         "command": "saropaChats.rebuildDigest",
-        "title": "Saropa: Rebuild Session Digest"
+        "title": "%command.saropaChats.rebuildDigest.title%"
       },
       {
         "command": "saropaChats.exportDigests",
-        "title": "Saropa: Export Session Digests to Project"
+        "title": "%command.saropaChats.exportDigests.title%"
       },
       {
         "command": "saropaChats.showDecisionsTimeline",
-        "title": "Saropa: Show Decisions Timeline"
+        "title": "%command.saropaChats.showDecisionsTimeline.title%"
       },
       {
         "command": "saropaChats.openWork",
-        "title": "Saropa Chats: Project Status",
+        "title": "%command.saropaChats.openWork.title%",
         "icon": "$(checklist)"
       },
       {
         "command": "saropaChats.searchTips",
-        "title": "Saropa Chats: Search Tips",
+        "title": "%command.saropaChats.searchTips.title%",
         "icon": "$(info)"
       },
       {
         "command": "saropaChats.sortResults",
-        "title": "Saropa Chats: Sort Results",
+        "title": "%command.saropaChats.sortResults.title%",
         "icon": "$(sort-precedence)"
       },
       {
         "command": "saropaChats.filterStatus",
-        "title": "Saropa Chats: Filter by Status",
+        "title": "%command.saropaChats.filterStatus.title%",
         "icon": "$(filter)"
       },
       {
         "command": "saropaChats.fileSessions.show",
-        "title": "Saropa: Find Related Sessions"
+        "title": "%command.saropaChats.fileSessions.show.title%"
       },
       {
         "command": "saropaChats.clearHistory",
-        "title": "Saropa Chats: Clear Search History"
+        "title": "%command.saropaChats.clearHistory.title%"
       },
       {
         "command": "saropaChats.openResultsInEditor",
-        "title": "Saropa Chats: Open Results in Editor"
+        "title": "%command.saropaChats.openResultsInEditor.title%"
       },
       {
         "command": "saropaChats.importArchived",
-        "title": "Saropa Chats: Import Archived Sessions from the Agent"
+        "title": "%command.saropaChats.importArchived.title%"
       },
       {
         "command": "saropaChats.diagnostics",
-        "title": "Saropa Chats: Show Diagnostics"
+        "title": "%command.saropaChats.diagnostics.title%"
       },
       {
         "command": "saropaChats.archive",
-        "title": "Archive Session"
+        "title": "%command.saropaChats.archive.title%"
       },
       {
         "command": "saropaChats.unarchive",
-        "title": "Unarchive Session"
+        "title": "%command.saropaChats.unarchive.title%"
       },
       {
         "command": "saropaChats.pin",
-        "title": "Pin Session"
+        "title": "%command.saropaChats.pin.title%"
       },
       {
         "command": "saropaChats.unpin",
-        "title": "Unpin Session"
+        "title": "%command.saropaChats.unpin.title%"
       },
       {
         "command": "saropaChats.markRead",
-        "title": "Mark as Read"
+        "title": "%command.saropaChats.markRead.title%"
       }
     ],
     "menus": {
@@ -379,81 +380,81 @@
       ]
     },
     "configuration": {
-      "title": "Saropa Chats",
+      "title": "%configuration.title%",
       "properties": {
         "saropaChats.webSessions.enabled": {
           "type": "boolean",
           "default": false,
-          "markdownDescription": "Show Claude Code Web (cloud) sessions in a Web tab. Uses an unofficial, undocumented Anthropic API with your Claude Code login token (read-only; never stored or logged). It may break or change without notice. Off by default: when off, no network call and no credential read is made."
+          "markdownDescription": "%configuration.saropaChats.webSessions.enabled.markdownDescription%"
         },
         "saropaChats.keepWarm.enabled": {
           "type": "boolean",
           "default": false,
           "scope": "application",
-          "markdownDescription": "Keep Claude Code sessions warm. Adds a Stop hook to `~/.claude/settings.json` that pings an idle session with a short \"warm\" reply before the 1-hour prompt cache expires, so the cache is re-read instead of rewritten at the higher write rate. Stops after a run of pings until a real message is sent. Needs Node.js on the PATH. Off by default: when off, the hook is removed and nothing is written. To pause without changing the hook, create `~/.claude/keepwarm.off` (all projects) or `.claude/keepwarm.off` in a project."
+          "markdownDescription": "%configuration.saropaChats.keepWarm.enabled.markdownDescription%"
         },
         "saropaChats.showFileSessionsStatusBar": {
           "type": "boolean",
           "default": true,
-          "description": "Show a status bar count of the sessions that touched the active file."
+          "description": "%configuration.saropaChats.showFileSessionsStatusBar.description%"
         },
         "saropaChats.showUsageStatusBar": {
           "type": "boolean",
           "default": true,
-          "description": "Show a status bar item with the number of sessions whose context is 80 percent full or more (hidden when there are none). Click it to list those sessions in the panel."
+          "description": "%configuration.saropaChats.showUsageStatusBar.description%"
         },
         "saropaChats.contextWarnings": {
           "type": "boolean",
           "default": true,
-          "description": "Show a notification when a live session reaches 80 and 90 percent of its context window. The 90 percent notification also offers Copy hand-over note."
+          "description": "%configuration.saropaChats.contextWarnings.description%"
         },
         "saropaChats.maxResults": {
           "type": "number",
           "default": 500,
           "minimum": 50,
           "maximum": 2000,
-          "description": "The most sessions listed in search results and in All sessions. Sessions beyond it are still counted, and the panel says so."
+          "description": "%configuration.saropaChats.maxResults.description%"
         },
         "saropaChats.openWorkDays": {
           "type": "number",
           "default": 14,
           "minimum": 1,
           "maximum": 90,
-          "description": "How many days of sessions the Project Status page lists. Sessions that are open now are always listed. Archived sessions are left out."
+          "description": "%configuration.saropaChats.openWorkDays.description%"
         },
         "saropaChats.lookupPullRequests": {
           "type": "boolean",
           "default": true,
-          "description": "Look up open pull requests and their check results (passing, failing, pending) for the Git section of a session card and for the Project Status page, with the gh command (GitHub CLI). This contacts GitHub using your own gh sign-in. Turn it off to never run gh."
+          "description": "%configuration.saropaChats.lookupPullRequests.description%"
         },
         "saropaChats.autoTitle.enabled": {
           "type": "boolean",
           "default": false,
-          "description": "Name new Claude Code sessions automatically: an emoji for the topic plus the first sentence of your first prompt, renamed once after your third prompt. Works in the background from the session file; a session you already named yourself is left alone."
+          "description": "%configuration.saropaChats.autoTitle.enabled.description%"
         },
         "saropaChats.autoTitle.useHaiku": {
           "type": "boolean",
           "default": false,
-          "description": "Let the claude command (Haiku model) write the automatic session title and emoji instead of the rules. Runs in the background and starts a claude process; if it fails, the rule-based title is used. Only applies when automatic titles are on."
+          "description": "%configuration.saropaChats.autoTitle.useHaiku.description%"
         },
         "saropaChats.digest.auto": {
           "type": "boolean",
           "default": false,
           "scope": "machine",
-          "description": "Rebuild out-of-date session digests in the background: a digest is rebuilt once its session file has not changed for 10 minutes and the session is not running. Starts the claude command (Haiku) when AI parts are on. Off: digests are built only by the Build and Rebuild commands."
+          "description": "%configuration.saropaChats.digest.auto.description%"
         },
         "saropaChats.digest.useAi": {
           "type": "boolean",
           "default": true,
           "scope": "machine",
-          "description": "Let the claude command (Haiku model) write the goal and the work left open of each session digest, and pick the owner messages that are decisions. Off: a digest holds only the exact parts (dialog answers, files changed, references, dates and branch)."
+          "description": "%configuration.saropaChats.digest.useAi.description%"
         },
         "saropaChats.digest.maxAiCallsPerRun": {
           "type": "number",
           "default": 200,
           "minimum": 0,
           "scope": "machine",
-          "description": "Most AI calls (claude command, Haiku model), retries included, that one Build Session Digests run, one Rebuild, or one automatic background pass may make. Once a run reaches it, the remaining sessions get the exact parts only and their AI parts read \"not generated\" (the next Build retries them). 0 turns AI parts off for every run."
+          "description": "%configuration.saropaChats.digest.maxAiCallsPerRun.description%"
         },
         "saropaChats.emojiRules": {
           "type": "array",
@@ -463,14 +464,14 @@
             "properties": {
               "emoji": {
                 "type": "string",
-                "description": "One emoji."
+                "description": "%configuration.saropaChats.emojiRules.items.emoji.description%"
               },
               "keywords": {
                 "type": "array",
                 "items": {
                   "type": "string"
                 },
-                "description": "Whole words that choose this emoji; the emoji with the most matches wins."
+                "description": "%configuration.saropaChats.emojiRules.items.keywords.description%"
               }
             },
             "required": [
@@ -478,72 +479,72 @@
               "keywords"
             ]
           },
-          "description": "Your own emoji rules for automatic session titles. A rule with the same emoji as a built-in one replaces that one's keywords; other rules are added and win ties."
+          "description": "%configuration.saropaChats.emojiRules.description%"
         },
         "saropaChats.emojiRulesReplaceDefaults": {
           "type": "boolean",
           "default": false,
-          "description": "Use only your emoji rules and ignore the built-in ones."
+          "description": "%configuration.saropaChats.emojiRulesReplaceDefaults.description%"
         },
         "saropaChats.activity.refreshMs": {
           "type": "integer",
           "default": 250,
           "minimum": 100,
           "maximum": 2000,
-          "description": "How often the Activity panel checks the selected chat for new messages, in milliseconds. Also set from the settings (gear) button on the Activity section header (Slow 1000, Medium 250, Fast 100)."
+          "description": "%configuration.saropaChats.activity.refreshMs.description%"
         },
         "saropaChats.activity.fadeMs": {
           "type": "number",
           "default": 4000,
           "minimum": 1000,
           "maximum": 10000,
-          "description": "How long a flash on the Activity panel takes to fade out, in milliseconds. Also set from the settings (gear) button on the Activity section header (Slow 8000, Medium 4000, Fast 2000)."
+          "description": "%configuration.saropaChats.activity.fadeMs.description%"
         },
         "saropaChats.activity.allChats": {
           "type": "boolean",
           "default": true,
-          "description": "Follow every live chat on the Activity diagram, not only the chat in the focused tab. Each chat gets its own color (a bar beside its name in the session list and the glow on the diagram). Also set by the All chats checkbox under the settings (gear) button on the Activity section header."
+          "description": "%configuration.saropaChats.activity.allChats.description%"
         },
         "saropaChats.account.hideEmail": {
           "type": "boolean",
           "default": false,
-          "description": "Hide the email address in the Account block of the Account & Usage section (display only; the account data itself is unchanged). Also set by the Hide account email checkbox under the settings (gear) button on the Account & Usage header."
+          "description": "%configuration.saropaChats.account.hideEmail.description%"
         },
         "saropaChats.account.screenShare": {
           "type": "boolean",
           "default": false,
-          "description": "Screen-share mode for the Account & Usage section: hides the email, name and organization (plan and usage stay). Implies Hide account email. Display only; the account data itself is unchanged. Also set by the Screen-share mode checkbox under the settings (gear) button on the Account & Usage header."
+          "description": "%configuration.saropaChats.account.screenShare.description%"
         },
         "saropaChats.contextRingTokens": {
           "type": "number",
           "default": 300000,
           "minimum": 10000,
-          "description": "Each session row shows a small ring that fills as the session's context grows. This is the token count that fills it. The ring turns to the warning color at 80 percent of this number and to the error color at 100 percent or more."
+          "description": "%configuration.saropaChats.contextRingTokens.description%"
         },
         "saropaChats.colorDormantMinutes": {
           "type": "number",
           "default": 3,
           "minimum": 0,
-          "description": "Minutes a session can sit without activity before the colored marker beside its name is hidden in the session list, to reduce visual noise. The color returns as soon as the session is active again. 0 never hides the marker."
+          "description": "%configuration.saropaChats.colorDormantMinutes.description%"
         },
         "saropaChats.search.contextLines": {
           "type": "integer",
           "default": 1,
           "minimum": 1,
           "maximum": 4,
-          "description": "How many lines of each matching message (the snippet and the extra matching messages) a search result row shows before cutting it off. Narrow side bars always show one line."
+          "description": "%configuration.saropaChats.search.contextLines.description%"
         },
         "saropaChats.animateDots": {
           "type": "boolean",
           "default": true,
-          "description": "Animate the session dots: running, waiting and background dots throb, and a session with several states at once (for example background agents and unread) alternates between their colors. Turn it off for still dots that show the most important state; the tooltip lists them all. Dots are also still when your system asks for reduced motion."
+          "description": "%configuration.saropaChats.animateDots.description%"
         }
       }
     },
     "colors": [
       {
         "id": "saropaChats.dotRunning",
-        "description": "Session dot: the agent is running.",
+        "description": "%color.saropaChats.dotRunning.description%",
         "defaults": {
           "dark": "#89d185",
           "light": "#89d185",
@@ -553,7 +554,7 @@
       },
       {
         "id": "saropaChats.dotWaiting",
-        "description": "Session dot: the agent is waiting for you.",
+        "description": "%color.saropaChats.dotWaiting.description%",
         "defaults": {
           "dark": "#3b82f6",
           "light": "#3b82f6",
@@ -563,7 +564,7 @@
       },
       {
         "id": "saropaChats.dotUnread",
-        "description": "Session dot: finished while you were away.",
+        "description": "%color.saropaChats.dotUnread.description%",
         "defaults": {
           "dark": "#d97757",
           "light": "#d97757",
@@ -573,7 +574,7 @@
       },
       {
         "id": "saropaChats.dotBackground",
-        "description": "Session dot: waiting on background agents or tasks that are still running.",
+        "description": "%color.saropaChats.dotBackground.description%",
         "defaults": {
           "dark": "#b180d7",
           "light": "#b180d7",
@@ -583,7 +584,7 @@
       },
       {
         "id": "saropaChats.dotIdle",
-        "description": "Session dot: idle.",
+        "description": "%color.saropaChats.dotIdle.description%",
         "defaults": {
           "dark": "#9d9d9d66",
           "light": "#61616166",
@@ -596,9 +597,10 @@
   "scripts": {
     "clean": "node -e \"require('fs').rmSync('out',{recursive:true,force:true})\"",
     "compile": "tsc -p .",
-    "vscode:prepublish": "npm run clean && npm run compile && node scripts/checks/check_manifest.js && node scripts/checks/check_webview.js && node scripts/checks/check_header.js && node scripts/checks/check_openwork.js && node scripts/checks/check_scan.js && node scripts/checks/check_prs.js && node scripts/checks/check_prs_e2e.js && node scripts/checks/check_guards.js && node scripts/checks/check_dots.js && node scripts/checks/check_ring.js && node scripts/checks/check_regen.js && node scripts/checks/check_autotitle.js && node scripts/checks/check_autotitle_flag.js && node scripts/checks/check_web.js && node scripts/checks/check_options.js && node scripts/checks/check_claude_config.js && node scripts/checks/check_account.js && node scripts/checks/check_tokens.js && node scripts/checks/check_api.js && node scripts/checks/check_activity.js && node scripts/checks/check_activity_page.js && node scripts/checks/check_staleconfig.js && node scripts/checks/check_bg.js && node scripts/checks/check_browser.js && node scripts/checks/check_keepwarm.js && node scripts/checks/check_digest.js",
+    "vscode:prepublish": "npm run clean && npm run compile && node scripts/checks/check_manifest.js && node scripts/checks/check_l10n.js && node scripts/checks/check_l10n_extract.js && node scripts/checks/check_webview.js && node scripts/checks/check_header.js && node scripts/checks/check_openwork.js && node scripts/checks/check_scan.js && node scripts/checks/check_prs.js && node scripts/checks/check_prs_e2e.js && node scripts/checks/check_guards.js && node scripts/checks/check_dots.js && node scripts/checks/check_ring.js && node scripts/checks/check_regen.js && node scripts/checks/check_autotitle.js && node scripts/checks/check_autotitle_flag.js && node scripts/checks/check_web.js && node scripts/checks/check_options.js && node scripts/checks/check_claude_config.js && node scripts/checks/check_account.js && node scripts/checks/check_tokens.js && node scripts/checks/check_api.js && node scripts/checks/check_activity.js && node scripts/checks/check_activity_page.js && node scripts/checks/check_staleconfig.js && node scripts/checks/check_bg.js && node scripts/checks/check_browser.js && node scripts/checks/check_keepwarm.js && node scripts/checks/check_digest.js",
     "vscode:uninstall": "node ./resources/uninstall_keepwarm.js",
-    "package": "npx --yes @vscode/vsce package --allow-missing-repository --skip-license"
+    "package": "npx --yes @vscode/vsce package --allow-missing-repository --skip-license",
+    "l10n:extract": "npm run compile && node scripts/l10n_extract.js"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

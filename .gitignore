@@ -4,6 +4,9 @@ out
 .DS_Store
 .saropa/
 __pycache__/
+# Leftovers of an interrupted translation write: l10n/*.tmp and the translation hub's prefixed temp files.
+l10n/*.tmp
+**/.saropa-translate-tmp-*
 
 # Saropa Capture
 reports/

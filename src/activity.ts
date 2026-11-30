@@ -185,7 +185,8 @@ export function registerActivity(ctx: vscode.ExtensionContext, currentId: () => 
       // guardedWrite shows the reload prompt for a stale registry; any other failure is shown here, so no click ends silently.
       try { await guardedWrite(() => vscode.workspace.getConfiguration('saropaChats').update(at, val, targetOf(at))); } catch (e) {
         log('activity: could not save ' + at + ': ' + String(e));
-        void vscode.window.showErrorMessage(tr('Could not save the Activity setting: {0}', String(e instanceof Error ? e.message : e)));
+        // Called on vscode.l10n.t itself, not the tr alias: the bundle extractor reads literals only at l10n.t calls.
+        void vscode.window.showErrorMessage(vscode.l10n.t('Could not save the Activity setting: {0}', String(e instanceof Error ? e.message : e)));
       }
     }
     prefs();

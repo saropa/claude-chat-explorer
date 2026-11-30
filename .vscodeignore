@@ -12,6 +12,10 @@ plans/**
 .gitignore
 out/**/*.map
 **/__pycache__/**
+# Translation temp files and hub settings must not ship in the package.
+l10n/*.tmp
+**/.saropa-translate-tmp-*
+.saropa-translate/**
 PUBLISHING.md
 CONTRIBUTING.md
 CODE_OF_CONDUCT.md

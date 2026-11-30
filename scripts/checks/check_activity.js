@@ -185,7 +185,8 @@ const tagged = tagEvents([{ t: 'flash', g: 'files' }, { t: 'caption', text: 'x' 
 check('another chat keeps flashes, sub flashes and pills only, tagged with its colour', eq(tagged.map((e) => e.t), ['flash', 'sub', 'bg']) && tagged.every((e) => e.ch === 'c1' && e.col === '#f51b50' && e.cur === false));
 check('the current chat keeps every event', tagEvents([{ t: 'caption', text: 'x' }, { t: 'wait', g: 'think' }], 'c1', '#f51b50', true).length === 2);
 check('page glows per chat colour and keeps pills and last group per chat', page.includes("style.setProperty('--hl', col)") && page.includes('const bgBy = new Map()') && page.includes('const lastOf = new Map()') && page.includes('function drawPills()'));
-const pk = require(path.join(ROOT, 'package.json')).contributes;
+// Resolved through package.nls.json: the manifest holds %key% placeholders, and the title assertions below are about the English wording.
+const pk = require('./manifest_nls').resolvedManifest(ROOT).contributes;
 check('allChats setting is a boolean on by default, with a toggled command titled without "Show"', pk.configuration.properties['saropaChats.activity.allChats'].default === true && pk.commands.some((c) => c.command === 'saropaChats.activityAllChats' && c.toggled === 'saropaChats.activityAll' && c.title === 'All Chats'));
 // The Activity settings live on the section's own header, not in the whole view's ... menu (where they read as settings of the entire panel).
 const ACT_CMDS = ['saropaChats.activityRefreshSpeed', 'saropaChats.activityFadeSpeed', 'saropaChats.activityAllChats', 'saropaChats.activityBrowser'];
