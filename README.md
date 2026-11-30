@@ -397,7 +397,7 @@ Yes. The open window marker is not available there, and copied commands use Powe
 
 ## Requirements
 
-- VS Code 1.90.0 or newer.
+- VS Code 1.146.0 or newer.
 - The agent extension, to resume sessions.
 - `git`, for the Git section of a session card and Project Status. Optional `gh` (signed in), for pull requests and checks.
 - Optional `sqlite3` on your PATH, for Import Archived Sessions and tab detection.
