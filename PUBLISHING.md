@@ -43,12 +43,15 @@ The publisher, the Open VSX namespace and probably both tokens already exist.
 - Never commit them. Never paste them in chat. Replace them before they expire.
 
 ## 5. Dry run
-- `cd` into the repo, then `python3 scripts/publish.py`
-- It publishes nothing. It prints every check and what it would do.
+- `cd` into the repo, then `python3 scripts/publish.py --dry-run`
+- It publishes, tags and releases nothing. It runs the checks, compiles, packages the `.vsix` and prints what a real run would do.
+- Needs: on `main`, clean working tree, in sync with origin. Add `--allow-dirty` (dry run only) to tolerate a dirty or unsynced tree.
 
 ## 6. Real publish
-- `python3 scripts/publish.py --publish`
-- Needs: clean working tree, on `main`, in sync with origin, package.json version equal to the top CHANGELOG entry.
+- `python3 scripts/publish.py` (no flags). It publishes without asking for confirmation.
+- A dirty working tree is committed (`git add -A`, every changed and untracked file) and pushed. Local commits ahead of origin are pushed. Check `git status` first.
+- Needs: on `main`, not behind origin, `gh` logged in, package.json version equal to the top CHANGELOG entry (the script bumps it for a `## Unreleased` section or a newer top heading).
+- A store whose token is not set is skipped; the script prints where to upload the `.vsix` by hand.
 - Needs a release intro: one very short sentence saying what is in the release, written as a plain paragraph under `## Unreleased`, above the `###` groups. Without it `publish.py` stops before changing anything.
 - After a version is tagged, the next release needs a new `## Unreleased` section. If it holds only the intro, the entries come from the commit subjects since the tag.
 - It publishes to the Marketplace and Open VSX, then tags and creates the release.

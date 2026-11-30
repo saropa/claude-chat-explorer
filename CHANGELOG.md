@@ -70,6 +70,7 @@ Interface text is now translatable, and Activity and context warnings cover only
 - Changed: release commits made by `scripts/publish.py` no longer carry a `Co-Authored-By` trailer.
 - Changed: release notes for 0.31.0 and older moved from `CHANGELOG.md` to `CHANGELOG_HISTORY.md`, which stays on GitHub and is left out of the package; the two files link to each other, and `scripts/checks/check_changelog_links.js` and `scripts/publish.py` cover both.
 - Changed: every released version needs a very short intro sentence above its saropa.com link. `scripts/checks/check_changelog_links.js` fails on a missing intro, and `scripts/publish.py` keeps the intro above the link and refuses to release without it, before committing or writing anything. An already tagged version is no longer rolled forward from git log alone: it needs a `## Unreleased` section with the intro (and the entries still come from git log when that section holds only the intro).
+- Fixed: `PUBLISHING.md` gave `scripts/publish.py` with no flags as the dry run, which publishes, and named a `--publish` flag that does not exist. The dry run is `--dry-run`; the real publish takes no flags and commits and pushes a dirty tree itself.
 
 ---
 
