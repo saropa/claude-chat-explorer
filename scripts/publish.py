@@ -52,6 +52,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 BRANCH = "main"
+# saropa.com is the original of the changelog: every released heading links back to it, so the
+# GitHub and Marketplace copies point search engines at the saropa.com page.
+CHANGELOG_URL = "https://saropa.com/developers/saropa-chats/changelog/"
+# Start of the per-release link line: written by release_link() and matched by LINK_LINE.
+LINK_PREFIX = "[saropa.com]("
+# A line that is nothing but that link. A line with more text after the link is entry text.
+LINK_LINE = re.compile(re.escape(LINK_PREFIX) + r"[^)]*\)\s*$")
 # Substrings a URL must contain one of (github.com/saropa/... is also Saropa, kept explicit).
 ALLOWED_URLS = ("github.com/saropa/claude-chat-explorer", "saropa.com")
 REQUIRED_IN_VSIX = {
@@ -383,6 +390,55 @@ def changelog_version() -> str:
     return ""
 
 
+def release_link(version: str) -> str:
+    """The "[saropa.com](...#vX-Y-Z)" line that sits under a release heading.
+
+    0.x releases live on the 0.x/ archive page. Later majors use the bare page: it holds the
+    current major and forwards an anchor to the <N>.x archive once a newer major replaces it."""
+    anchor = "v" + re.sub(r"[^0-9A-Za-z]+", "-", version).strip("-")
+    page = CHANGELOG_URL + ("0.x/" if version.startswith("0.") else "")
+    return f"{LINK_PREFIX}{page}#{anchor})"
+
+
+def ensure_release_link(lines: list, version: str) -> bool:
+    """Make the lines under the version heading exactly: link, blank. True if lines changed.
+
+    Idempotent, so a retried step cannot add it twice. Blank lines before the link and a link
+    copied from another entry are replaced: fold_unreleased inserts bullets at a fixed offset,
+    and a wrong anchor would otherwise ship. The blank line is required because saropa.com's
+    Markdown renderer does not let a list interrupt a paragraph."""
+    head = next((i for i, ln in enumerate(lines) if re.match(rf"^##\s+\[?{re.escape(version)}(?![\d.])", ln)), None)
+    if head is None:
+        return False
+    end = head + 1
+    # Consume everything that belongs to the link block: blank lines and link-only lines.
+    while end < len(lines) and (not lines[end].strip() or LINK_LINE.match(lines[end])):
+        end += 1
+    block = [release_link(version), ""]
+    if lines[head + 1:end] == block:
+        return False
+    lines[head + 1:end] = block
+    return True
+
+
+def link_release(args, version: str) -> None:
+    """Add or correct the saropa.com link for the version being released.
+
+    sync_to_changelog calls it before its own commit. step_version calls it again as the
+    catch-all (a hand-written heading that already matches package.json), where step_push
+    commits the change. A dry run only announces it."""
+    path = ROOT / "CHANGELOG.md"
+    lines = path.read_text(encoding="utf-8").splitlines()
+    if not ensure_release_link(lines, version):
+        return
+    if not args.publish:
+        warn(f"CHANGELOG {version} has no correct saropa.com link; a real run writes it")
+        return
+    # newline="\n": the Windows default would rewrite the whole file with CRLF.
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    ok(f"wrote the saropa.com link under CHANGELOG {version}")
+
+
 def next_version(version: str) -> str:
     """Next minor: major.minor+1.0."""
     major, minor = (int(x) for x in version.split(".")[:2])
@@ -402,6 +458,8 @@ def sync_to_changelog(args, version: str) -> str:
     if not args.publish:
         warn(f"CHANGELOG top heading {top} is ahead of package.json {version}; a real run bumps package.json to {top}")
         return top
+    # Before the commit below: linking afterwards made step_push create a second "chore: release".
+    link_release(args, top)
     cmds = [
         ["npm", "version", top, "--no-git-tag-version"],
         ["git", "add", "-A"],
@@ -436,11 +494,19 @@ def fold_unreleased(args, version: str) -> str:
         if head is None:
             head = start
             rest[head:head] = [f"## {target}", ""]
-        rest[head + 1:head + 1] = bullets
+        # Link first, so merged bullets land below it instead of between heading and link.
+        ensure_release_link(rest, target)
+        # +3 skips the heading, the link line and the blank line after it.
+        rest[head + 3:head + 3] = bullets
+        # A brand-new entry still needs a blank line before the next heading.
+        end_new = head + 3 + len(bullets)
+        if end_new < len(rest) and rest[end_new].startswith("## "):
+            rest.insert(end_new, "")
     if not args.publish:
         warn(f"CHANGELOG has an Unreleased section; a real run publishes it as {target}")
         return target
-    path.write_text("\n".join(rest) + "\n", encoding="utf-8")
+    # newline="\n" keeps the file LF on Windows (see link_release).
+    path.write_text("\n".join(rest) + "\n", encoding="utf-8", newline="\n")
     cmds = []
     if target != version:
         cmds.append(["npm", "version", target, "--no-git-tag-version"])
@@ -471,6 +537,8 @@ def step_version(args) -> str:
         # re-run after new commits needs no manual bump.
         version = bump_past_released_tag(args, version)
         tag = f"v{version}"
+    # After the version is final, so a rolled-forward version gets its own anchor.
+    link_release(args, version)
     ok(f"tag {tag} does not exist")
     return version
 
@@ -511,7 +579,10 @@ def bump_past_released_tag(args, version: str) -> str:
     # New entry goes above the newest existing "## " heading, below the intro.
     head = next((i for i, ln in enumerate(lines) if ln.startswith("## ")), len(lines))
     lines[head:head] = [f"## {target}"] + [f"- Changed: {n}" for n in notes] + [""]
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    # Linked before the commit below, so the release is one commit.
+    ensure_release_link(lines, target)
+    # newline="\n" keeps the file LF on Windows (see link_release).
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     cmds = [
         ["npm", "version", target, "--no-git-tag-version"],
         ["git", "add", "-A"],
@@ -640,7 +711,11 @@ def extract_notes(version: str) -> str:
             break
         elif on:
             out.append(line)
-    return "\n".join(out).strip() or f"Release {version}"
+    notes = "\n".join(out).strip()
+    # The saropa.com line alone is not release notes: keep the link, but name the release.
+    if not any(ln.strip() and not LINK_LINE.match(ln) for ln in out):
+        return f"Release {version}\n\n{notes}".strip()
+    return notes
 
 
 def store_publish(label: str, cmd: list[str]) -> None:
