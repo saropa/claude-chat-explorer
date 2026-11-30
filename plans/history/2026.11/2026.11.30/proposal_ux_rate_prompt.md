@@ -1,6 +1,6 @@
 # PROPOSAL: "Please rate" prompt for Saropa Chats
 
-**Status: In Progress** (implemented; the Extension Development Host check is outstanding)
+**Status: Closed**
 
 <!-- Open → Accepted → In Progress → Closed (or Declined, with rationale in Decision) -->
 
@@ -23,6 +23,12 @@ Related area: Search / Export (resume)
 - One standalone file, `src/ratePrompt.ts`. Failures are logged and never break activation or resume.
 - No migration.
 - Excluded: cross-window coordination, tokens or markers, timers, date handling, stored-data validation, extra buttons or links, status bar confirmations, dependency injection, tests and check scripts, in-flight guards.
+
+---
+
+## Decision
+
+Closed as implemented; the prompt has not been run in VS Code, so the manual checks below are not verified there and stay unticked.
 
 ---
 

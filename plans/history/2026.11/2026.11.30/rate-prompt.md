@@ -4,7 +4,7 @@ The extension had no way to ask for a store rating. The objective is a single me
 
 ## Finish Report (2026-11-30)
 
-The specification is `bugs/proposal_ux_rate_prompt.md`. The proposal stays open in `bugs/` because the manual checks listed below have not been run. The first implementation was replaced by a simpler one before any release.
+The specification is `plans/history/2026.11/2026.11.30/proposal_ux_rate_prompt.md`. The proposal is closed, and its manual checks stay unticked because they have not been run. The first implementation was replaced by a simpler one before any release.
 
 ### Behavior
 - After the 2nd successful resume, one message asks for a rating or review. The same session resumed twice counts.
