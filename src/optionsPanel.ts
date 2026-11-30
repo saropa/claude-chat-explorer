@@ -1,6 +1,8 @@
 /** Options screen: an editor tab that edits every saropaChats.* setting, built from the manifest schema. */
+import * as fs from 'fs';
+import * as path from 'path';
 import * as vscode from 'vscode';
-import { OPT_PREFIX, OptEntry, parseSchema, validateValue } from './optionsForm';
+import { OPT_PREFIX, OptEntry, parseSchema, resolveLeftoverNls, validateValue } from './optionsForm';
 import { OPT_TITLE, optionsHtml } from './optionsHtml';
 import { isUnregisteredError } from './staleConfig';
 import { promptReload } from './staleConfigUi';
@@ -9,7 +11,9 @@ export const OPTIONS_CMD = 'saropaChats.options';
 
 export function registerOptions(ctx: vscode.ExtensionContext, log: (where: string, e: unknown) => void): void {
   let panel: vscode.WebviewPanel | undefined;
-  const entries = (): OptEntry[] => parseSchema((ctx.extension?.packageJSON ?? vscode.extensions.getExtension('saropa.claude-chat-explorer')?.packageJSON)?.contributes?.configuration?.properties);
+  // Reads an NLS file shipped beside the manifest; only reached when a %key% was left unresolved.
+  const nlsFile = (file: string): unknown => JSON.parse(fs.readFileSync(path.join(ctx.extensionPath, file), 'utf8'));
+  const entries = (): OptEntry[] => parseSchema(resolveLeftoverNls((ctx.extension?.packageJSON ?? vscode.extensions.getExtension('saropa.claude-chat-explorer')?.packageJSON)?.contributes?.configuration?.properties, nlsFile, vscode.env.language));
   const state = (list: OptEntry[], errs: Record<string, string> = {}, reset = false) => {
     const cfg = vscode.workspace.getConfiguration(), out: Record<string, object> = {};
     for (const e of list) { out[e.key] = { value: cfg.get(e.key) ?? e.def ?? '', isDefault: cfg.inspect(e.key)?.globalValue === undefined, error: errs[e.key], reset }; }

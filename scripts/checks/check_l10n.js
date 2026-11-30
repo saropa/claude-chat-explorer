@@ -1,12 +1,16 @@
-// Fails when the translation wiring drifts: a stale English bundle, a literal or unknown manifest string,
-// an unused package.nls.json key, or a locale file whose keys or placeholders do not match its English file.
+// Fails when the translation wiring drifts: a stale English bundle, a literal or unknown manifest string, an unused
+// package.nls.json key, or a locale file that is unreadable, has empty text or changes placeholders. A locale file
+// that lacks or has extra keys only warns: VS Code shows English for a missing key and never reads an extra one.
 const fs = require('fs');
 const path = require('path');
 const { ROOT, BUNDLE_DIR, BUNDLE_FILE, extract, render } = require('../l10n_extract');
 const { REF, readJson, textValues } = require('./manifest_nls');
 
 const errors = [];
+const warnings = [];
 const bad = (m) => errors.push(m);
+// Reported but never blocking: the next translation run settles these.
+const warn = (m) => warnings.push(m);
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 // A value is either the text or the { message, comment } form VS Code also accepts.
 const textOf = (v) => (typeof v === 'string' ? v : v && typeof v.message === 'string' ? v.message : '');
@@ -24,16 +28,18 @@ function catalog(rel) {
   return undefined;
 }
 
-/** A locale file must hold exactly the English keys, each with text and the same placeholders. */
+/** Each English key a locale file holds needs text and the same placeholders; key differences only warn. */
 function parity(rel, english, sourceName) {
   const loc = catalog(rel);
   if (!loc) { return; }
   for (const k of Object.keys(english)) {
-    if (!own(loc, k)) { bad(`${rel} is missing the key ${JSON.stringify(k)} of ${sourceName}`); continue; }
+    // English fallback covers an absent key, so new or reworded strings do not block packaging.
+    if (!own(loc, k)) { warn(`${rel} is missing the key ${JSON.stringify(k)} of ${sourceName} (English is shown)`); continue; }
     if (!textOf(loc[k]).trim()) { bad(`${rel}: empty text for ${JSON.stringify(k)}`); }
     else if (marks(textOf(loc[k])) !== marks(textOf(english[k]))) { bad(`${rel}: placeholders differ for ${JSON.stringify(k)}`); }
   }
-  for (const k of Object.keys(loc)) { if (!own(english, k)) { bad(`${rel} has the key ${JSON.stringify(k)}, which ${sourceName} does not have`); } }
+  // Left over from reworded or removed strings; VS Code never looks it up.
+  for (const k of Object.keys(loc)) { if (!own(english, k)) { warn(`${rel} has the key ${JSON.stringify(k)}, which ${sourceName} does not have (ignored)`); } }
 }
 
 const pkg = readJson('package.json');
@@ -42,7 +48,9 @@ const pkg = readJson('package.json');
 if (pkg.l10n !== BUNDLE_DIR) { bad(`package.json "l10n" must be "${BUNDLE_DIR}"`); }
 
 // 2. The English bundle is exactly what the sources say now.
-const { bundle, errors: unreadable } = extract();
+const { bundle, errors: unreadable, unbuilt } = extract();
+// Without a current build the table strings are unknown, so stop before reporting differences that are not real.
+if (unbuilt) { console.error('Translation wiring check FAILED:\n - ' + unreadable.join('\n - ')); process.exit(1); }
 unreadable.forEach(bad);
 const bundleName = path.relative(ROOT, BUNDLE_FILE).replace(/\\/g, '/');
 const stored = catalog(bundleName);
@@ -82,5 +90,6 @@ if (fs.existsSync(l10nDir)) {
   for (const f of fs.readdirSync(l10nDir).filter((n) => /^bundle\.l10n\..+\.json$/.test(n))) { locales.push(f); parity(`l10n/${f}`, bundle, bundleName); }
 }
 
+if (warnings.length) { console.warn(`Translation wiring warnings (${warnings.length}):\n - ` + warnings.join('\n - ')); }
 if (errors.length) { console.error('Translation wiring check FAILED:\n - ' + errors.join('\n - ')); process.exit(1); }
 console.log(`Translation wiring check passed: ${Object.keys(bundle).length} bundle strings, ${Object.keys(nls).length} manifest strings, ${locales.length} locale files.`);

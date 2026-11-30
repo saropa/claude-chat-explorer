@@ -23,7 +23,7 @@ No locales are translated. The wiring covers the manifest and the strings that r
 
 ## Constraint once locale files exist
 
-`scripts/checks/check_l10n.js` fails packaging when a locale file lacks a key of the English file. Any added or reworded string then blocks `npm run package` until every locale file is updated.
+`scripts/checks/check_l10n.js` warns, and packaging continues, when a locale file lacks a key of the English file or holds an extra one; VS Code shows English for a missing key. Empty text, changed placeholders and invalid JSON fail packaging.
 
 ## Done when
 
