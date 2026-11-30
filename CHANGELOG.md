@@ -36,6 +36,8 @@ at the end of this file.
 
 Interface text is now translatable, and Activity and context warnings cover only the current project. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/#v1-4-0)
 
+[saropa.com](https://saropa.com/developers/saropa-chats/changelog/#v1-4-0)
+
 ### Added
 
 - Added: a rating prompt. After the 2nd successful resume (the same session twice counts), one notification asks for a rating or review, with the buttons Rate on Marketplace and Rate on Open VSX, each opening that review page. It is shown once ever. The code is in `src/ratePrompt.ts`.
