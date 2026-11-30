@@ -122,11 +122,11 @@ An 8 px dot sits left of each session title. It uses the same states as the agen
 - `saropaChats.animateDots` (default on) animates the dots. Off, or with reduced motion, they stay still and show the most important state. Colors: `saropaChats.dotRunning`, `dotWaiting`, `dotUnread`, `dotBackground`, `dotIdle`.
 - The session open in this window is highlighted like the official sidebar. It follows the focused Claude tab.
 
-### Context ring, pill and warnings
+### Context ring and warnings
 
 - Tokens: the card shows cumulative tokens per session (input, output, cache read, cache write, kept separate, no price). /compact never lowers them and subagent replies count. Each branch row on Project Status shows a per-branch total.
-- Context ring: every row with token data shows a small ring that fills as the session's context grows, against `saropaChats.contextRingTokens` (default 300000, minimum 10000). Warning color at 80 percent, error color at 100 percent or more. Hover for "136.8k of 300k tokens".
-- Context pill: shown from 60 percent (amber 60 to 79, orange 80 to 89, red 90 and above). The card always shows a Context stat, such as "82% (164k of 200k, opus-4-6)". The figure approximates the agent's own and lags one turn.
+- Context ring: every row with token data shows a small ring that fills as the session's tokens approach the model's context window. Warning color at 80 percent, error color at 90 percent or more, including on live sessions. Hover for the percent and the token counts ("Context 61% full", "619.4k of 1M tokens"); click for the details.
+- Context stat: the card always shows one, such as "82% (164k of 200k, opus-4-6)". The figure approximates the agent's own and lags one turn.
 - Warnings: a live session of this project that reaches 80 or 90 percent gets one notification with Open session and Dismiss (the 90 percent one also offers Copy hand-over note). Each session warns once per level, again after a compaction or after it falls 10 points below the level. At most 1 notification per 30 second check and 3 in 10 minutes. Turn off with `saropaChats.contextWarnings`.
 - Activity bar badge: a blue count of this project's sessions waiting for you. It clears when none are.
 - Status bar: "3 sessions near full" appears only when unarchived sessions of this project are 80 percent full or more. Click it to clear the search and filter this project's list to Nearly full (pinned sessions stay in their own section). Hide with `saropaChats.showUsageStatusBar`.
@@ -273,7 +273,6 @@ One page answers: what is still open in this repository, and what do I do to clo
 | `saropaChats.maxResults` | 500 | Most sessions listed (50 to 2000). |
 | `saropaChats.activity.fadeMs` | 4000 | How long an Activity flash takes to fade out, in milliseconds (1000 to 10000). Applied live. |
 | `saropaChats.activity.refreshMs` | 250 | How often the Activity panel checks the selected chat for new messages, in milliseconds (100 to 2000). Applied live; no checks while the panel is collapsed. |
-| `saropaChats.contextRingTokens` | 300000 | Token count that fills the context ring (minimum 10000). |
 | `saropaChats.contextWarnings` | true | Notify at 80 and 90 percent context (this project's sessions). |
 | `saropaChats.showUsageStatusBar` | true | Status bar item for this project's nearly full sessions. |
 | `saropaChats.showFileSessionsStatusBar` | true | Status bar count of sessions that touched the active file. |
@@ -375,7 +374,7 @@ Search `sha:<prefix>` or `pr:<number>`. In a session card, click a commit id in 
 Open Project Status. The creator session is listed first on each row. Or search `branch:<name>`.
 
 **How do I know when a session is about to hit its context limit?**
-Watch the context ring and pill, or leave `saropaChats.contextWarnings` on. Copy hand-over note carries the state to a new session.
+Watch the context ring, or leave `saropaChats.contextWarnings` on. Copy hand-over note carries the state to a new session.
 
 **Does it send my sessions anywhere?**
 No. The only outside contacts are the optional `gh` pull request lookup (your own sign-in; turn it off with `saropaChats.lookupPullRequests`) and the opt-in Web sessions list, which is off by default.

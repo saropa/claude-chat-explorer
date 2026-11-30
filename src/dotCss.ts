@@ -17,9 +17,9 @@ export const DOT_ANIM_CSS = String.raw`
 .rs .dot.waiting:not(.m2):not(.m3){animation-name:dotBounceSm}
 .dot.m2{animation:dotAlt2 2.4s ease-in-out infinite alternate,dotThrob 2s ease-in-out infinite}
 .dot.m3{animation:dotAlt3 3.6s ease-in-out infinite,dotThrob 2s ease-in-out infinite}
-/* ring segment alternates colors in step with the dot (same duration and direction) */
-.rs.m2 .rg .rf{animation:ringAlt2 2.4s ease-in-out infinite alternate}
-.rs.m3 .rg .rf{animation:ringAlt3 3.6s ease-in-out infinite}
+/* ring segment alternates colors in step with the dot (same duration and direction); not at the warning or error step, because an animated stroke would override the nearly-full color */
+.rs.m2 .rg:not(.rw):not(.re) .rf{animation:ringAlt2 2.4s ease-in-out infinite alternate}
+.rs.m3 .rg:not(.rw):not(.re) .rf{animation:ringAlt3 3.6s ease-in-out infinite}
 .dot.idle,.dot.none{animation:none!important}
 /* .dot and ring rules kept separate so check_dots can match the exact .dot rule; the ring segment animation is switched off by the same setting and media query */
 .noanim .dot{animation:none!important}

@@ -456,6 +456,8 @@ function ctxPopChecks(rid, check, step) {
   // The slot button's name carries the status words and the context percent; its ring and dot are hidden from assistive tech (no role=img nested in a button).
   const slotM = /<span class="rs[^"]*" role="button" tabindex="0" data-a="ctx"[^>]*aria-label="([^"]*)">([\s\S]*?<\/svg><\/span>(?:<span [^>]*><\/span>)?)<\/span>/.exec(els.get('list').innerHTML);
   check('the slot button is named with the status and context percent, and its children are aria-hidden', !!slotM && /\. Context 61% full: show details$/.test(slotM[1]) && !/role="img"/.test(slotM[2]) && /class="rg[^"]*" aria-hidden="true"/.test(slotM[2]));
+  // Context fill shows once per row: the ring. The percent pill is gone; the ring's hover text carries the percent against the model window.
+  check('rows have no context pill and the ring hover text gives percent and window tokens', !/class="cp[ "]/.test(els.get('list').innerHTML) && /data-tip="Context 61% full\n619\.4k of 1M tokens/.test(els.get('list').innerHTML));
   check('a row with context data renders its ring slot as a button', new RegExp('<span class="rs[^"]*" role="button" tabindex="0" data-a="ctx"').test(els.get('list').innerHTML));
   // The stub DOM cannot hold real nodes, so the click target is a stub whose closest() answers like the slot inside the row.
   const slot = mkEl('slot'); slot.dataset.a = 'ctx'; H.ctx.__slot = slot;

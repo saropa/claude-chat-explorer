@@ -1,5 +1,6 @@
 /** Usage Summary command (quick pick, all projects) and the usage status bar item (count of this project's chats at 80% context or more, hidden at 0). */
 import * as vscode from 'vscode';
+import { CTX_WARN_PCT } from './group';
 import { hostTr } from './l10nHost';
 import { knownMessage } from './pageStrings';
 import { nearlyFull, summarize, usd, Group } from './usageSummary';
@@ -8,7 +9,7 @@ import { UsageRow } from './usageRows';
 export const SUMMARY_CMD = 'saropaChats.usageSummary';
 export const BAR_CMD = 'saropaChats.usageBar.show';
 export const BAR_SETTING = 'saropaChats.showUsageStatusBar';
-const NEARLY_PCT = 80;
+const NEARLY_PCT = CTX_WARN_PCT; // the count matches the Nearly full filter and the ring's warning color
 const DEBOUNCE_MS = 1000;
 const when = (ms: number): string => new Date(ms).toLocaleDateString();
 

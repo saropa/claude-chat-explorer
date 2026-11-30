@@ -117,7 +117,6 @@ export const OPTION_NAME_STRINGS = {
   allChats: 'All chats',
   hideEmail: 'Hide email',
   screenShare: 'Screen share',
-  contextRingTokens: 'Context ring tokens',
   colorDormantMinutes: 'Color dormant minutes',
   contextLines: 'Context lines',
   animateDots: 'Animate dots',

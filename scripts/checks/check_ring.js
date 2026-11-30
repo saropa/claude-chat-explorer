@@ -1,5 +1,5 @@
-// Fails the build when the row context ring breaks its promises: no ring without token data, fill and color steps at 80% and 100%,
-// the "136.8k of 300k tokens" tooltip, no inline style (CSP is nonce-only), and the setting reaching the webview live.
+// Fails the build when the row context ring breaks its promises: no ring without token data, fill against the model window, color
+// steps at 80% and 90%, hover text with percent and token counts, no inline style (CSP is nonce-only), and no row pill or ring setting.
 const fs = require('fs');
 const path = require('path');
 const ROOT = path.join(__dirname, '..', '..');
@@ -8,22 +8,31 @@ const { CTX_JS, CTX_CSS } = require(path.join(OUT, 'webviewCtx.js'));
 // The fragments read the page's string tables and fill helpers, so each is evaluated after the page's own table source.
 const PAGE_STRINGS = require(path.join(OUT, 'pageStrings.js')).pageStrings('sidebar');
 const { SIDEBAR_STRINGS } = require(path.join(OUT, 'stringsSidebar.js'));
+// ctxLevel and the thresholds it reads, from the real source, as the page declares them before CTX_JS. Not the whole SHARED_SRC:
+// its other helpers would shadow the stubs below.
+const GROUP = require(path.join(OUT, 'group.js'));
+const SHARED_PRE = PAGE_STRINGS + `const CTX_WARN_PCT=${GROUP.CTX_WARN_PCT},CTX_FULL_PCT=${GROUP.CTX_FULL_PCT};\n${GROUP.ctxLevel.toString()}\n`;
 const failures = [];
 const check = (what, cond) => { if (!cond) { failures.push(what); } };
 
-const make = new Function('esc', 'tokTotalText', PAGE_STRINGS + 'return (function(){' + CTX_JS + '\nreturn {ringHtml, setMax(n){ringMax=n;}};})()');
+const make = new Function('esc', 'tokTotalText', SHARED_PRE + 'return (function(){' + CTX_JS + '\nreturn {ringHtml};})()');
 const ring = make((x) => String(x), (t) => 'in ' + t.input);
-const html = (tokens, max) => { if (max) { ring.setMax(max); } return ring.ringHtml(tokens === undefined ? {} : { ctx: { tokens } }); };
+// A chat's context facts as ctxInfo builds them: percent of the model window, rounded down, at most 100.
+const ctxOf = (tokens, window = 1000000) => ({ tokens, window, pct: Math.min(100, Math.floor((tokens / window) * 100)) });
+const html = (tokens, window) => ring.ringHtml({ ctx: ctxOf(tokens, window) });
+const cls = (h) => h.match(/class="rg[^"]*"/)[0];
 
-check('no ring without context data', html(undefined, 300000) === '' && ring.ringHtml({ ctx: { tokens: 0 } }) === '');
-const a = html(136800, 300000);
-check('tooltip reads "136.8k of 300k tokens"', /data-tip="136\.8k of 300k tokens"/.test(a) && /aria-label="136\.8k of 300k tokens"/.test(a));
-check('half-full ring has the normal color and a proportional dash', !/ rw| re/.test(a.match(/class="rg[^"]*"/)[0]) && /stroke-dasharray="17\.2 37\.7"/.test(a));
-check('warning from 80 percent', / rw"/.test(html(240000, 300000)) && !/ rw"/.test(html(239000, 300000)));
-check('error from 100 percent, dash capped at the full circle', / re"/.test(html(300000, 300000)) && / re"/.test(html(900000, 300000)) && /stroke-dasharray="37\.7 37\.7"/.test(html(900000, 300000)));
-check('the limit setting moves the steps (1M limit)', !/ rw| re/.test(html(500000, 1000000).match(/class="rg[^"]*"/)[0]) && /500k of 1M tokens/.test(html(500000, 1000000)));
-const withTok = ring.ringHtml({ ctx: { tokens: 1000 }, tok: { input: 5, output: 1, cacheRead: 0, cacheWrite: 0 } });
-check('tooltip adds the cumulative total line only when r.tok exists', /\nTotal used so far \(not reset by \/compact\): in 5"/.test(withTok) && !/Total used/.test(a) && /aria-label="1k of 1M tokens"|aria-label="1k of /.test(withTok));
+check('no ring without context data', ring.ringHtml({}) === '' && html(0) === '' && ring.ringHtml({ ctx: { tokens: 5 } }) === '');
+const a = html(136800);
+check('hover text gives the percent and "136.8k of 1M tokens"', /data-tip="Context 13% full\n136\.8k of 1M tokens"/.test(a) && /aria-label="Context 13% full\. 136\.8k of 1M tokens"/.test(a));
+const half = html(100000, 200000);
+check('half-full ring has the normal color and a proportional dash of the model window', !/ rw| re/.test(cls(half)) && /stroke-dasharray="18\.9 37\.7"/.test(half));
+check('warning from 80 percent', / rw"/.test(html(160000, 200000)) && !/ rw| re/.test(cls(html(159000, 200000))));
+check('error from 90 percent', / re"/.test(html(180000, 200000)) && / rw"/.test(html(179000, 200000)));
+check('dash capped at the full circle', /stroke-dasharray="37\.7 37\.7"/.test(html(900000, 200000)));
+check('the same tokens read differently per model window', / re"/.test(html(190000, 200000)) && !/ rw| re/.test(cls(html(190000, 1000000))));
+const withTok = ring.ringHtml({ ctx: ctxOf(1000), tok: { input: 5, output: 1, cacheRead: 0, cacheWrite: 0 } });
+check('tooltip adds the cumulative total line only when r.tok exists', /\nTotal used so far \(not reset by \/compact\): in 5"/.test(withTok) && !/Total used/.test(a));
 check('no inline style attribute in the ring', !/style=/.test(a));
 check('ring CSS uses theme variables and has warning and error colors', /\.rg\.rw/.test(CTX_CSS) && /\.rg\.re/.test(CTX_CSS) && /--vscode-editorWarning-foreground/.test(CTX_CSS) && /--vscode-editorError-foreground/.test(CTX_CSS));
 
@@ -32,33 +41,31 @@ check('ring CSS uses theme variables and has warning and error colors', /\.rg\.r
 const { dotAttrs } = require(path.join(OUT, 'group.js'));
 const { dotText } = require(path.join(OUT, 'group.js'));
 const makeSlot = new Function('esc', 'tokTotalText', 'dots', 'decorated', 'dotAttrs', 'dotHtml', 'dotText',
-  PAGE_STRINGS + 'return (function(){' + CTX_JS + '\nreturn {slotHtml, setMax(n){ringMax=n;}};})()');
+  SHARED_PRE + 'return (function(){' + CTX_JS + '\nreturn {slotHtml};})()');
 const dots = { live: { s: 'running' }, multi: { s: 'waiting', also: ['running'] } };
 // dotHtml stub mirrors the real one (role=img with the status words) so the slot's aria-hidden rewrite is exercised on the real attribute shape.
 const slot = makeSlot((x) => String(x), () => '', dots, (r) => !!dots[r.id], dotAttrs, (id) => '<span ' + dotAttrs(dots[id]) + ' role="img" aria-label="' + dotText(dots[id]) + '" data-tip="t"></span>', dotText);
-slot.setMax(300000);
-const live = slot.slotHtml({ id: 'live', ctx: { tokens: 150000 } });
+const live = slot.slotHtml({ id: 'live', ctx: ctxOf(500000) });
 // Before: the dot rendered at the row's left and the ring had no state. After: one slot holds the ring then the dot, carrying the dot's state classes.
 check('slot copies the live dot state and holds the ring before the dot', /^<span class="rs running"/.test(live) && live.indexOf('class="rg') < live.indexOf('class="dot running'));
 check('slot copies multi-state classes so the ring alternates with the dot', /^<span class="rs waiting m2 [^"]*c1-waiting[^"]*c2-running/.test(slot.slotHtml({ id: 'multi' })));
 check('an undecorated row with no context data still renders an empty slot (keeps the column aligned)', slot.slotHtml({ id: 'none' }) === '<span class="rs"></span>');
 // The slot of a row with context data is the context popover's button; a slot without a ring stays inert (no role, no tab stop).
-const btnSlot = slot.slotHtml({ id: 'live', ctx: { tokens: 150000, pct: 50 } });
+const btnSlot = slot.slotHtml({ id: 'live', ctx: ctxOf(500000) });
 // Accessibility: the button's name carries both the status words and the context percent (before: only "Context 50% full"), and its
 // ring and dot drop role=img for aria-hidden so no image role is nested in the button. An inert slot keeps the dot's role=img name.
 check('a slot with a ring is a keyboard-reachable button named with the status and the context percent', /^<span class="rs running" role="button" tabindex="0" data-a="ctx" aria-haspopup="dialog" aria-expanded="false" aria-label="Running\. Context 50% full: show details">/.test(btnSlot));
 check('the button slot hides its ring and dot from assistive tech (no nested role=img)', !/role="img"/.test(btnSlot) && (btnSlot.match(/aria-hidden="true"/g) || []).length >= 3 && /class="dot running" aria-hidden="true" data-tip="t"/.test(btnSlot));
-check('an undecorated row with a ring is named by context alone (no status to announce)', /aria-label="Context 50% full: show details"/.test(slot.slotHtml({ id: 'none', ctx: { tokens: 150000, pct: 50 } })));
+check('an undecorated row with a ring is named by context alone (no status to announce)', /aria-label="Context 50% full: show details"/.test(slot.slotHtml({ id: 'none', ctx: ctxOf(500000) })));
 check('a slot without a ring is not a button and keeps the dot role=img name', !/role="button"|data-a=/.test(slot.slotHtml({ id: 'live' })) && /class="dot running" role="img" aria-label="Running"/.test(slot.slotHtml({ id: 'live' })));
 // Popover body: tipCtx (stubbed kv/tokText from the shared scope) with the token bar under its heading, colored by the ring's steps.
-const makePopBody = new Function('esc', 'tokTotalText', 'kv', 'tokText', 'XI',
-  PAGE_STRINGS + 'return (function(){' + CTX_JS + '\nreturn {ctxPopHtml, tipCtx, setMax(n){ringMax=n;}};})()');
-const pb = makePopBody((x) => String(x), () => '', (rows) => '<dl>' + rows.filter((x) => x[1] !== '').map((x) => '<dt>' + x[0] + '</dt><dd>' + x[1] + '</dd>').join('') + '</dl>', (n) => String(n), { play: '' });
-pb.setMax(300000);
-const pr = { ctx: { tokens: 240000, pct: 24, window: 1000000, model: 'opus', comp: 2, pend: true, approx: false } };
+const makePopBody = new Function('esc', 'tokTotalText', 'kv', 'XI',
+  SHARED_PRE + 'return (function(){' + CTX_JS + '\nreturn {ctxPopHtml, tipCtx};})()');
+const pb = makePopBody((x) => String(x), () => '', (rows) => '<dl>' + rows.filter((x) => x[1] !== '').map((x) => '<dt>' + x[0] + '</dt><dd>' + x[1] + '</dd>').join('') + '</dl>', { play: '' });
+const pr = { ctx: { tokens: 800000, pct: 80, window: 1000000, model: 'opus', comp: 2, pend: true, approx: false } };
 const body = pb.ctxPopHtml(pr), tc = pb.tipCtx(pr);
-check('popover shows the token bar (warning step at 80% of the ring limit, proportional fill) and its text', /<div class="cxb rw" role="img" aria-label="240k of 300k tokens"><svg[^>]*><rect class="rt" width="100" height="6"\/><rect class="rf" width="80\.0" height="6"\/>/.test(body) && /240k of 300k tokens \(ring limit\)/.test(body));
-check('popover includes every part of the Context tooltip (heading, used, model, compactions, lag note)', body.startsWith('<div class="cxd"><b id="ctxh">Context 24% full</b><div class="cxb') && body.includes(tc.slice(tc.indexOf('</b>') + 4)) && /Lags one turn/.test(body));
+check('popover shows the token bar on the ring scale (warning step at 80% of the model window) and the same token text', /<div class="cxb rw" role="img" aria-label="800k of 1M tokens"><svg[^>]*><rect class="rt" width="100" height="6"\/><rect class="rf" width="80\.0" height="6"\/>/.test(body) && /<dt>Used<\/dt><dd>800k of 1M tokens<\/dd>/.test(body) && !/ring limit/.test(body));
+check('popover includes every part of the Context tooltip (heading, used, model, compactions, lag note)', body.startsWith('<div class="cxd"><b id="ctxh">Context 80% full</b><div class="cxb') && body.includes(tc.slice(tc.indexOf('</b>') + 4)) && /Lags one turn/.test(body));
 check('popover offers Resume and no compact action', /data-a="resume"/.test(body) && !/data-a="compact"|\/compact/.test(body));
 check('popover is empty for a chat without context data, and has no inline style', pb.ctxPopHtml({}) === '' && !/style=/.test(body));
 // Popover behavior (placement, scroll, live update, empty tap, focus restore): the real POP_JS + CTX_JS + CTX_POP_JS run against a small fake DOM.
@@ -83,10 +90,10 @@ function ctxRig() {
   const win = { innerHeight: 800, innerWidth: 400, addEventListener: (t, f) => { (WL[t] = WL[t] || []).push(f); } };
   // ResizeObserver stub: records each callback so the check can fire a results-area resize.
   function RObs(cb) { RO.push(cb); this.observe = () => {}; }
-  const f = new Function('document', 'window', '$', 'resOf', 'openId', 'tipHide', 'res', 'XI', 'esc', 'tokTotalText', 'kv', 'tokText', 'ResizeObserver',
-    PAGE_STRINGS + POP_JS + '\n' + CTX_JS + '\n' + CTX_POP_JS + '\nringMax=300000;return {ctxOpen, ctxSync, ctxClose, makePop, ctxId:()=>ctxId, ctxRefocus:()=>ctxRefocus};');
+  const f = new Function('document', 'window', '$', 'resOf', 'openId', 'tipHide', 'res', 'XI', 'esc', 'tokTotalText', 'kv', 'ResizeObserver',
+    SHARED_PRE + POP_JS + '\n' + CTX_JS + '\n' + CTX_POP_JS + '\nreturn {ctxOpen, ctxSync, ctxClose, makePop, ctxId:()=>ctxId, ctxRefocus:()=>ctxRefocus};');
   const api = f(doc, win, () => popEl, (id) => rows[id], () => {}, () => {}, { getBoundingClientRect: () => ({ top: 0, bottom: 800 }) }, { play: '' }, (x) => String(x), () => '',
-    (r) => '<dl>' + r.filter((x) => x[1] !== '').map((x) => '<dt>' + x[0] + '</dt><dd>' + x[1] + '</dd>').join('') + '</dl>', (n) => String(n), RObs);
+    (r) => '<dl>' + r.filter((x) => x[1] !== '').map((x) => '<dt>' + x[0] + '</dt><dd>' + x[1] + '</dd>').join('') + '</dl>', RObs);
   return Object.assign(rig, { api, L, WL, RO, rows, rect, popEl, slot, doc, mkSlot });
 }
 const cx = ctxRig();
@@ -110,7 +117,7 @@ cx.rect.top = 100; cx.rect.bottom = 116; cx.api.ctxOpen('a', cx.slot);
 const btn0 = cx.popEl.btn;
 cx.rows.a = { ctx: { tokens: 120000, pct: 12, window: 1000000, model: 'm', comp: 0, pend: false, approx: false } };
 cx.api.ctxSync();
-check('a live update keeps the same Resume button node and rewrites the details in place', !!btn0 && cx.popEl.btn === btn0 && /Context 12% full/.test(cx.popEl.cxd.innerHTML) && /120k of 300k tokens/.test(cx.popEl.cxd.innerHTML));
+check('a live update keeps the same Resume button node and rewrites the details in place', !!btn0 && cx.popEl.btn === btn0 && /Context 12% full/.test(cx.popEl.cxd.innerHTML) && /120k of 1M tokens/.test(cx.popEl.cxd.innerHTML));
 // Focus restore for a re-rendered slot (pinned section or main list: ctxSlot searches the whole document). Before: the pending id was
 // honored on whatever render came next, even after the user moved focus elsewhere, and stole it back.
 const f0 = cx.slot.focused; cx.api.ctxClose(true);
@@ -174,7 +181,10 @@ check('no raw hex color in the context CSS other than the theme-variable fallbac
 check('the tooltip config is named (tipCfg) so check_webview can run a positive control without skip', /const tipCfg=\{bounds:/.test(fs.readFileSync(path.join(ROOT, 'src', 'webviewTip.ts'), 'utf8')));
 const tipSrc = fs.readFileSync(path.join(ROOT, 'src', 'webviewTip.ts'), 'utf8'), popSrc = fs.readFileSync(path.join(ROOT, 'src', 'webviewPop.ts'), 'utf8');
 check('tooltip engine honors a skip veto and the sidebar vetoes the open popover\'s own slot', /if\(cfg\.skip&&cfg\.skip\(el\)\)return/.test(popSrc) && /skip:el=>\{const s=ctxId&&el\.closest\('\.rs\[data-a=ctx\]'\)/.test(tipSrc));
-check('live states tint the ring segment and outrank warn/error', ['running', 'waiting', 'unread', 'background'].every((k) => CTX_CSS.includes('.rs.' + k + ' .rg .rf{stroke:var(--k-' + k + ')}')));
+check('live states tint the ring segment only below the warning step', ['running', 'waiting', 'unread', 'background'].every((k) => CTX_CSS.includes('.rs.' + k + ' .rg:not(.rw):not(.re) .rf{stroke:var(--k-' + k + ')}')));
+const { DOT_ANIM_CSS } = require(path.join(OUT, 'dotCss.js'));
+// An animated stroke beats any static rule, so the multi-state animation must skip the warning and error steps too.
+check('multi-state ring animation leaves the warning and error colors alone', ['m2', 'm3'].every((k) => DOT_ANIM_CSS.includes('.rs.' + k + ' .rg:not(.rw):not(.re) .rf{animation:')) && !/\.rs\.m[23] \.rg \.rf/.test(DOT_ANIM_CSS));
 const rowCss = Object.values(require(path.join(OUT, 'webviewCss.js'))).join('');
 check('hover hides the row meta but never the ring slot (the dot stays visible)', /\.rh:hover \.hd \.rc>:not\(\.rs\)/.test(rowCss) && !/\.rh:hover \.hd \.rc[,{]/.test(rowCss));
 // Slot geometry has one source: --rs (slot size) and --rg (.rc gap) on :root; --rw (the hover offset) is derived from both, never a literal,
@@ -188,17 +198,15 @@ check('open-row slot offset derives from the title line box (1lh) and --rs, not 
 check('the ring check runs in vscode:prepublish after check_dots', /check_dots\.js && node scripts\/checks\/check_ring\.js/.test(JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).scripts['vscode:prepublish']));
 
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-const set = pkg.contributes.configuration.properties['saropaChats.contextRingTokens'];
-check('contextRingTokens is a number, default 300000, minimum 10000', !!set && set.type === 'number' && set.default === 300000 && set.minimum === 10000);
-const ext = fs.readFileSync(path.join(ROOT, 'src', 'extension.ts'), 'utf8');
-// Order-independent: restore() must call postRing() somewhere in its body. The old regex required
-// postRing() directly before postMeta(), which broke whenever another post (e.g. postColorDormant)
-// was added between them even though behavior stayed correct.
-const restoreBody = (ext.match(/private restore\(\): void \{([\s\S]*?)\n  \}/) || [])[1] || '';
-check('a change of the setting is posted to the panel, and restore sends it', /affectsConfiguration\('saropaChats\.contextRingTokens'\)\) \{ provider\.postRing\(\)/.test(ext) && restoreBody.includes('this.postRing();'));
-check('the webview handles the ring message', /d\.type==='ring'/.test(fs.readFileSync(path.join(ROOT, 'src', 'webviewJs.ts'), 'utf8')));
+// The ring has one scale (the model window): the limit setting, its message and the row pill must not come back.
+check('there is no ring limit setting', !Object.keys(pkg.contributes.configuration.properties).some((k) => /contextRing/.test(k)));
+const srcOf = (f) => fs.readFileSync(path.join(ROOT, 'src', f), 'utf8');
+check('no ring message between the extension and the webview', !/postRing|contextRing/.test(srcOf('extension.ts')) && !/d\.type==='ring'/.test(srcOf('webviewJs.ts')));
+check('no row context pill', !/ctxPill|\.cp[{. ]/.test(CTX_CSS + CTX_JS + srcOf('webviewLayout.ts')) && !/k==='ctx'/.test(srcOf('webviewTipKinds.ts')));
+const { CTX_WARN_PCT, CTX_FULL_PCT } = require(path.join(OUT, 'group.js'));
+check('the thresholds are 80 and 90, and Nearly full uses the warning one', CTX_WARN_PCT === 80 && CTX_FULL_PCT === 90 && /NEARLY_PCT=80\b/.test(require(path.join(OUT, 'status.js')).STATUS_SRC));
 const st = require(path.join(OUT, 'status.js'));
 check('statuses keep Tiny, Huge, Empty and Nearly full', ['tiny', 'huge', 'empty', 'nearly'].every((k) => st.STATUS_KEYS ? st.STATUS_KEYS.includes(k) : true) && !st.pillOf);
 
 if (failures.length) { console.error('check_ring FAILED (' + failures.length + ')'); failures.forEach((e) => console.error('  - ' + e)); process.exit(1); }
-console.log('check_ring OK: ring fill, color steps, tooltip, no inline style, setting wiring');
+console.log('check_ring OK: ring fill, color steps, hover text, no inline style, no pill or ring setting');

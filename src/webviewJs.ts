@@ -144,7 +144,6 @@ else if(d.type==='dots'){dots=d.map||{};curId=d.cur||'';document.documentElement
 else if(d.type==='chatColors'){ccol=d.map||{};rerender();}
 else if(d.type==='ctxlines'){document.documentElement.style.setProperty('--ctxl',String(d.n>=1&&d.n<=4?Math.round(d.n):1));rerender();}
 else if(d.type==='ccdorm'){ccMs=d.ms>0?d.ms:0;/* clamp: a missing, negative or non-numeric value from the host means 'never hide' (0) rather than hiding every row */rerender();/* render() refreshes ccSig, so no reset here (it caused a second render on the next tick) */}
-else if(d.type==='ring'){ringMax=d.max>0?d.max:300000;rerender();}
 else if(d.type==='setQuery'){q.value=d.query||'';histIdx=-1;go();}
 else if(d.type==='setSort'){sortSet(d.sort);draft();if(sessOn&&!hasResults)askSess();rerender();}
 else if(d.type==='setStatuses'){stLoad(d.checked);rerender();}

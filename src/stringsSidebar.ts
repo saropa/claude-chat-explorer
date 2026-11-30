@@ -387,12 +387,11 @@ export const SIDEBAR_STRINGS = {
   subagentSource: 'Subagent {0}',
   clickToResume: 'Click to resume the session.',
 
-  // Context ring, pill, tooltip and popover.
+  // Context ring, hover text and popover.
   ringTokens: '{0} of {1} tokens',
   ringTotal: 'Total used so far (not reset by /compact): {0}',
   slotPct: 'Context {0}% full: show details',
   slotTokens: 'Context {0} tokens: show details',
-  ringLimit: '{0} (ring limit)',
   ctxNone: 'No context data for this chat.',
   ctxFull: 'Context {0}% full',
   ctxUsed: 'Used',
@@ -400,8 +399,6 @@ export const SIDEBAR_STRINGS = {
   ctxCompactions: 'Compactions',
   ctxLags: 'Lags one turn: the latest reply is not counted yet.',
   ctxApprox: 'approximate: model window inferred',
-  ctxPillAria: 'Context {0} percent full',
-  ctxPill: '{0}% full',
 
   // File touch pill.
   touchEditedTip: 'Edited this file',

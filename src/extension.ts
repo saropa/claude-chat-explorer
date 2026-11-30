@@ -59,7 +59,6 @@ import { realExec } from './wipExec';
 import { dotsAnimated } from './dotAnim';
 import { searchContextLines } from './ctxLines';
 import { currentChat } from './currentChat';
-import { contextRingTokens } from './ctxRing';
 import { colorDormantMs } from './colorDormant';
 import { WorkScan } from './workScan';
 import { WorkPrs } from './workPrs';
@@ -199,9 +198,8 @@ class Provider implements vscode.WebviewViewProvider {
   /** Clear unread of the chat being looked at. */
   clearViewed(): void { const id = this.viewingId(); if (id) { void this.actions?.markRead(id); } }
 
-  /** Push the context ring limit to the panel. */
+  /** Push the number of match lines a result row shows. */
   postCtxLines(): void { this.post({ type: 'ctxlines', n: searchContextLines() }); }
-  postRing(): void { this.post({ type: 'ring', max: contextRingTokens() }); }
   /** Push the dormancy threshold (ms, 0 = never hide) after which a row's color marker is hidden in the list. */
   postColorDormant(): void { this.post({ type: 'ccdorm', ms: colorDormantMs() }); }
 
@@ -233,7 +231,6 @@ class Provider implements vscode.WebviewViewProvider {
     this.postDots();
     this.web?.announce();
     this.postCtxLines();
-    this.postRing();
     this.postColorDormant();
     void this.postMeta();
     if (this.progress) { this.post({ type: 'indexing', ...this.progress }); }
@@ -553,7 +550,6 @@ export function activate(ctx: vscode.ExtensionContext): ChatExplorerApi {
   ctx.subscriptions.push(vscode.workspace.onDidChangeConfiguration((e) => { if (affectsAcctPrefs(e)) { provider.postAcctPrefs(); } }));
   // Keep warm changed from Settings UI, settings.json or elsewhere: the menu check follows.
   ctx.subscriptions.push(vscode.workspace.onDidChangeConfiguration((e) => { if (e.affectsConfiguration(KEEP_WARM_KEY)) { provider.postSmPrefs(); } }));
-  ctx.subscriptions.push(vscode.workspace.onDidChangeConfiguration((e) => { if (e.affectsConfiguration('saropaChats.contextRingTokens')) { provider.postRing(); } }));
   // Re-post the dormancy threshold live so changing the setting updates the list without a reload.
   ctx.subscriptions.push(vscode.workspace.onDidChangeConfiguration((e) => { if (e.affectsConfiguration('saropaChats.colorDormantMinutes')) { provider.postColorDormant(); } }));
   /** A chat's title: the open tab's title when there is one (synchronous, and what the user sees), else the cached index title ('' until it arrives). */

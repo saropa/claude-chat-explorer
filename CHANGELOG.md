@@ -33,6 +33,18 @@ at the end of this file.
 
 ---
 
+## 1.4.2
+
+Each session row now shows context fill once, as a ring measured against the model's context window. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/#v1-4-2)
+
+### Updated
+
+- Changed: the context ring fills against the model's context window, the same figure as the percent, so the ring, its hover text and the details popover agree. Warning color from 80 percent and error color from 90 percent, also on running, waiting, unread and background sessions. Hover shows the percent and the token counts.
+- Removed: the percent pill on session rows (shown from 60 percent). The percent is in the ring's hover text and the details popover.
+- Removed: the `saropaChats.contextRingTokens` setting.
+
+---
+
 ## 1.4.1
 
 A build check that could fail at random now gives the same result on a busy machine. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/#v1-4-1)

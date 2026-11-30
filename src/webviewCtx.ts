@@ -1,8 +1,5 @@
-/** Webview: the context ring and pill on the pill line, its tooltip, and the Context sort key. Shares top-level scope with webviewJs. */
+/** Webview: the context ring in each row, its hover text and popover, and the Context sort key. Shares top-level scope with webviewJs. */
 export const CTX_CSS = String.raw`
-.cp{flex:none;box-sizing:border-box;padding:0 6px;border-radius:9px;line-height:14px;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--c);border:1px solid color-mix(in srgb,var(--c) 60%,transparent);background:color-mix(in srgb,var(--c) 14%,transparent)}
-.cp.l1{--c:var(--vscode-charts-yellow,#cca700)}
-.cp.l2{--c:var(--vscode-charts-orange,#d18616)}
 /* Ring slot: a --rs square (16px, set once on :root in webviewCss), same on every row. Ring r=6 of a 16-unit viewBox with a 2.5 stroke leaves a ~9.5px hole at 16px, so the 6px dot sits clear of the stroke. */
 .rs{position:relative;display:inline-flex;flex:none;align-items:center;justify-content:center;width:var(--rs);height:var(--rs)}
 .rs .dot{position:absolute;inset:0;margin:auto;width:6px;height:6px}
@@ -10,17 +7,16 @@ export const CTX_CSS = String.raw`
 /* the ring fills the slot: same --rs size, so the dot stays centered in its hole if the slot size changes */
 .rg svg{width:var(--rs);height:var(--rs);display:block}
 .rg .rt{stroke:currentColor;opacity:.3}
-/* --rc: the fill color of a context meter. One set of steps (normal, warning from 80%, error from 100%) shared by the row ring and the popover bar, so both always agree. */
+/* --rc: the fill color of a context meter. One set of steps (normal, warning, error; thresholds in ctxLevel) shared by the row ring and the popover bar, so both always agree. */
 .rg,.cxb{--rc:var(--vscode-charts-blue,#3794ff)}
 .rg.rw,.cxb.rw{--rc:var(--vscode-editorWarning-foreground,#cca700)}
 .rg.re,.cxb.re{--rc:var(--vscode-editorError-foreground,#f14c4c)}
 .rg .rf{stroke:var(--rc)}
-/* Live dot states tint the ring segment with the dot's color. Selector has one more class than .rg.rw/.re so the live color wins over warn/error; idle keeps blue/warn/error. */
-.rs.running .rg .rf{stroke:var(--k-running)}
-.rs.waiting .rg .rf{stroke:var(--k-waiting)}
-.rs.unread .rg .rf{stroke:var(--k-unread)}
-.rs.background .rg .rf{stroke:var(--k-background)}
-.cp.l3{--c:var(--vscode-charts-red,#f14c4c);font-weight:600}
+/* Live dot states tint the ring segment with the dot's color, but only below the warning step: a warning or error color is the row's only nearly-full signal, so it must survive a live state (the dot in the hole still shows the state). */
+.rs.running .rg:not(.rw):not(.re) .rf{stroke:var(--k-running)}
+.rs.waiting .rg:not(.rw):not(.re) .rf{stroke:var(--k-waiting)}
+.rs.unread .rg:not(.rw):not(.re) .rf{stroke:var(--k-unread)}
+.rs.background .rg:not(.rw):not(.re) .rf{stroke:var(--k-background)}
 /* A slot with context data is a button that opens the context popover: pointer cursor, a round hover wash behind the ring, and the theme focus ring for keyboard users. */
 .rs[data-a=ctx]{cursor:pointer;border-radius:50%}
 .rs[data-a=ctx]:hover{background:var(--vscode-toolbar-hoverBackground)}
@@ -42,22 +38,26 @@ body.vscode-high-contrast .cxb svg,body.vscode-high-contrast-light .cxb svg{outl
 body.vscode-high-contrast #ctxp,body.vscode-high-contrast-light #ctxp{border-color:var(--vscode-contrastBorder,var(--vscode-focusBorder))}
 body.vscode-high-contrast .rs[data-a=ctx]:hover,body.vscode-high-contrast-light .rs[data-a=ctx]:hover{outline:1px dashed var(--vscode-contrastActiveBorder,var(--vscode-focusBorder));outline-offset:1px}
 body.vscode-high-contrast .rs[data-a=ctx]:focus-visible,body.vscode-high-contrast-light .rs[data-a=ctx]:focus-visible{outline:1px solid var(--vscode-contrastActiveBorder,var(--vscode-focusBorder))}
-/* Forced colors (OS high contrast outside VS Code's own HC themes): theme variables are overridden by the system palette, so system colors keep the track, fill, bar outline and popover border visible. The fill uses !important because the live-state tints (.rs.running .rg .rf, 4 classes) would otherwise outrank it with a theme color the system palette ignores. */
+/* Forced colors (OS high contrast outside VS Code's own HC themes): theme variables are overridden by the system palette, so system colors keep the track, fill, bar outline and popover border visible. The fill uses !important because the live-state tints (.rs.running .rg:not(.rw):not(.re) .rf) would otherwise outrank it with a theme color the system palette ignores. */
 @media (forced-colors:active){.rg .rt{stroke:CanvasText;opacity:1;stroke-width:1}.rg .rf{stroke:Highlight!important}.cxb .rt{opacity:0}.cxb .rf{fill:Highlight}.cxb svg{outline:1px solid CanvasText}#ctxp{border:1px solid CanvasText}.rs[data-a=ctx]:focus-visible{outline:1px solid Highlight}}
 /* Popover actions sit at the bottom right, like a dialog. */
 .cxa{display:flex;justify-content:flex-end;margin-top:8px}
 `;
 
 export const CTX_JS = String.raw`
-let ringMax=300000;
 /* ctxId: the chat whose context popover is open ('' when closed). slotHtml reads it so a re-rendered slot keeps aria-expanded right. */
 let ctxId='';
-/* The color step of a context meter for fraction f of the ring limit: one source for the ring and the popover bar. */
-function ringCls(f){return f>=1?' re':f>=0.8?' rw':'';}
+/* The color step of a context meter, from the same percent the hover text shows: one source for the ring and the popover bar. */
+function ringCls(pct){const l=ctxLevel(pct);return l===2?' re':l===1?' rw':'';}
 function ringTok(n){return n>=1e6?msgFill(L_SHARED.tokensMillions,+(n/1e6).toFixed(1)):n>=1000?msgFill(L_SHARED.tokensThousands,+(n/1000).toFixed(1)):String(n);}
-function ringHtml(r){const t=r.ctx?r.ctx.tokens:0;if(!(t>0)||!(ringMax>0))return '';
-const f=t/ringMax,cl=ringCls(f),tip=esc(msgFill(L_SIDEBAR.ringTokens,ringTok(t),ringTok(ringMax))),C=37.7,d=(Math.min(f,1)*C).toFixed(1);
-return '<span class="rg'+cl+'" role="img" aria-label="'+tip+'" data-tip="'+tip+(r.tok?esc('\n'+msgFill(L_SIDEBAR.ringTotal,tokTotalText(r.tok))):'')+'"><svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke-width="2.5"><circle class="rt" cx="8" cy="8" r="6"/><circle class="rf" cx="8" cy="8" r="6" transform="rotate(-90 8 8)" stroke-dasharray="'+d+' '+C+'"/></svg></span>';}
+/* Filled share of a meter: tokens of the model window (the window behind ctx.pct), capped at a full circle or bar. */
+function ringFrac(c){return Math.min(c.tokens/c.window,1);}
+/* "136.8k of 1M tokens": one wording and rounding for the ring, the bar and the Used row, so they never disagree. */
+function ctxUsedText(c){return msgFill(L_SIDEBAR.ringTokens,ringTok(c.tokens),ringTok(c.window));}
+/* The ring shows on every row with token data; without a window there is no scale, so nothing is drawn. Hover text leads with the percent (the ring itself carries no number). */
+function ringHtml(r){const c=r.ctx;if(!(c&&c.tokens>0&&c.window>0))return '';
+const cl=ringCls(c.pct),head=msgFill(L_SIDEBAR.ctxFull,c.pct),used=ctxUsedText(c),C=37.7,d=(ringFrac(c)*C).toFixed(1),tip=esc(head+'\n'+used);
+return '<span class="rg'+cl+'" role="img" aria-label="'+esc(head+'. '+used)+'" data-tip="'+tip+(r.tok?esc('\n'+msgFill(L_SIDEBAR.ringTotal,tokTotalText(r.tok))):'')+'"><svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke-width="2.5"><circle class="rt" cx="8" cy="8" r="6"/><circle class="rf" cx="8" cy="8" r="6" transform="rotate(-90 8 8)" stroke-dasharray="'+d+' '+C+'"/></svg></span>';}
 /* The fixed-width slot at the right end of every row header: ring (when the chat has context data) with the status dot centered in its hole. The slot always renders, empty or dot-only, so the column stays aligned. The slot copies the dot's state classes (state, m2/m3, c1-..) so CSS can color the ring segment exactly like the dot; the replace turns the dot's 'dot' class into 'rs'. */
 /* A slot that shows a ring (the chat has context data) is also a keyboard-reachable button (role, tabindex, data-a="ctx") that opens the context popover; the shared click handler stops data-a clicks from opening the row. A slot without a ring stays inert: there is nothing to show. */
 /* Accessibility: a button's children are presentational, so the ring's and dot's own role=img names would be dropped or announced as nested images inside the button. When the slot is a button, its name carries both the status (the dot's words) and the context percent, and the ring and dot are hidden from assistive tech (aria-hidden replaces their role=img name; data-tip stays for mouse users). An inert slot (no ring) keeps the dot's role=img name untouched. */
@@ -67,13 +67,13 @@ if(!rg)return '<span '+a+'>'+dh+'</span>';
 /* the status words lead only when the row shows a dot; an undecorated row has no status to announce */
 const nm=(dc?dotText(d)+'. ':'')+(r.ctx.pct!=null?msgFill(L_SIDEBAR.slotPct,r.ctx.pct):msgFill(L_SIDEBAR.slotTokens,ringTok(r.ctx.tokens)));
 return '<span '+a+' role="button" tabindex="0" data-a="ctx" aria-haspopup="dialog" aria-expanded="'+(ctxId===r.id)+'" aria-label="'+esc(nm)+'">'+slotAh(rg)+slotAh(dh)+'</span>';}
-/* Horizontal token bar for the popover: tokens used of the ring limit, filled and colored with the same steps as the ring (ringCls), plus the same "136.8k of 300k tokens" text. */
-function ctxBar(t){const f=t/ringMax,w=(Math.min(f,1)*100).toFixed(1),raw=msgFill(L_SIDEBAR.ringTokens,ringTok(t),ringTok(ringMax)),lab=esc(raw);
-return '<div class="cxb'+ringCls(f)+'" role="img" aria-label="'+lab+'"><svg viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect class="rt" width="100" height="6"/><rect class="rf" width="'+w+'" height="6"/></svg></div><p class="tsm">'+esc(msgFill(L_SIDEBAR.ringLimit,raw))+'</p>';}
-/* Popover details: the Context tooltip (tipCtx, the single source of the details) with the bar placed under its heading. Empty when the chat has no context data. Split from the actions so a live update can rewrite only this part. */
-/* The heading gets id="ctxh" here (not in tipCtx, which the tooltip also renders) so the dialog's aria-labelledby names it without a duplicate id in the tooltip. */
+/* Horizontal token bar for the popover: same scale (ringFrac) and color steps (ringCls) as the ring. No caption: the heading gives the percent and the Used row the token counts. */
+function ctxBar(c){const w=(ringFrac(c)*100).toFixed(1),lab=esc(ctxUsedText(c));
+return '<div class="cxb'+ringCls(c.pct)+'" role="img" aria-label="'+lab+'"><svg viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect class="rt" width="100" height="6"/><rect class="rf" width="'+w+'" height="6"/></svg></div>';}
+/* Popover details: the Context details (tipCtx, the single source of the details) with the bar placed under its heading. Empty when the chat has no context data. Split from the actions so a live update can rewrite only this part. */
+/* The heading gets id="ctxh" here (not in tipCtx, which stays free of ids) so the dialog's aria-labelledby names it. */
 function ctxDetails(r){const h=r&&r.ctx&&r.ctx.tokens>0?tipCtx(r):'';if(!h)return '';const i=h.indexOf('</b>')+4;
-return h.slice(0,i).replace('<b>','<b id="ctxh">')+ctxBar(r.ctx.tokens)+h.slice(i);}
+return h.slice(0,i).replace('<b>','<b id="ctxh">')+ctxBar(r.ctx)+h.slice(i);}
 /* Shown when a slot is activated for a chat with no context data (stale slot): a visible outcome instead of a silent no-op. */
 /* id="ctxh": the message is the dialog's name too, so aria-labelledby never points at a missing element. */
 const CTX_EMPTY='<p class="nt" id="ctxh">'+esc(L_SIDEBAR.ctxNone)+'</p>';
@@ -81,11 +81,10 @@ const CTX_EMPTY='<p class="nt" id="ctxh">'+esc(L_SIDEBAR.ctxNone)+'</p>';
 function ctxPopHtml(r){const d=ctxDetails(r);if(!d)return '';
 return '<div class="cxd">'+d+'</div><div class="cxa"><button class="xb pri" data-a="resume" aria-label="'+esc(L_SIDEBAR.resumeAria)+'">'+XI.play+'<span>'+esc(L_SIDEBAR.resume)+'</span></button></div>';}
 function ctxKey(r){return r.ctx?r.ctx.pct*1e9+r.ctx.tokens:-1;}
+/* The Context details: percent heading, used tokens, model, compactions and caveats. */
 function tipCtx(r){const c=r.ctx,s=L_SIDEBAR;if(!c)return '';
-return '<b>'+esc(msgFill(s.ctxFull,c.pct))+'</b>'+kv([[s.ctxUsed,esc(msgFill(s.ringTokens,tokText(c.tokens),tokText(c.window)))],[s.ctxModel,esc(c.model)],[s.ctxCompactions,c.comp>0?c.comp:'']])
+return '<b>'+esc(msgFill(s.ctxFull,c.pct))+'</b>'+kv([[s.ctxUsed,esc(ctxUsedText(c))],[s.ctxModel,esc(c.model)],[s.ctxCompactions,c.comp>0?c.comp:'']])
 +(c.pend?'<p class="nt">'+esc(s.ctxLags)+'</p>':'')+(c.approx?'<p class="nt">'+esc(s.ctxApprox)+'</p>':'');}
-function ctxPill(r){const c=r.ctx,l=c?ctxLevel(c.pct):0;if(!l)return '';
-return '<span class="cp l'+l+'" role="img" aria-label="'+esc(msgFill(L_SIDEBAR.ctxPillAria,c.pct))+'" data-tip="k:ctx">'+esc(msgFill(L_SIDEBAR.ctxPill,c.pct))+'</span>';}
 `;
 
 /**

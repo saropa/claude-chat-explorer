@@ -1,4 +1,5 @@
 /** Chat status definitions, shared by the extension and the webview script. Change thresholds here. */
+import { CTX_WARN_PCT } from './group';
 import { msgFill as hostFill } from './l10nTable';
 import { SIDEBAR_STRINGS } from './stringsSidebar';
 
@@ -12,7 +13,7 @@ const ABANDONED_MS = 30 * 24 * 60 * 60 * 1000; // Abandoned: last active longer 
 const TINY_MAX_MSGS = 3; // Tiny: this many messages or fewer (but not zero)
 const HUGE_MIN_MSGS = 300; // Huge: this many messages or more
 const HUGE_BYTES = 10 * 1024 * 1024; // Huge: or a file larger than this
-const NEARLY_PCT = 80; // Nearly full: context window this full or more
+const NEARLY_PCT = CTX_WARN_PCT; // Nearly full: context window this full or more (same step as the ring's warning color)
 
 export const STATUS_KEYS = ['normal', 'active', 'empty', 'tiny', 'huge', 'nearly', 'abandoned', 'pinned'];
 /**

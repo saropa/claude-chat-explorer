@@ -515,12 +515,6 @@
           "default": false,
           "description": "%configuration.saropaChats.account.screenShare.description%"
         },
-        "saropaChats.contextRingTokens": {
-          "type": "number",
-          "default": 300000,
-          "minimum": 10000,
-          "description": "%configuration.saropaChats.contextRingTokens.description%"
-        },
         "saropaChats.colorDormantMinutes": {
           "type": "number",
           "default": 3,

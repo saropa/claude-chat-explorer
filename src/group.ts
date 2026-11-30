@@ -110,11 +110,17 @@ export function tokTotalText(n: { input: number; output: number; cacheRead: numb
   return msgFill(t.tokenTotals, tokText(n.input, t), tokText(n.output, t), tokText(n.cacheRead, t), tokText(n.cacheWrite, t));
 }
 
-/** Warning level of a context percent: 0 below 60, 1 from 60, 2 from 80, 3 from 90. */
+// Context thresholds, percent of the model window: the single source for the ring colors, the Nearly full status and the
+// status bar count. Exported in a separate statement so the compiled functions keep the bare names the webview copy needs.
+const CTX_WARN_PCT = 80, CTX_FULL_PCT = 90;
+export { CTX_WARN_PCT, CTX_FULL_PCT };
+
+/** Warning level of a context percent: 0 normal, 1 warning (from CTX_WARN_PCT), 2 error (from CTX_FULL_PCT). */
 export function ctxLevel(pct: number): number {
-  return pct >= 90 ? 3 : pct >= 80 ? 2 : pct >= 60 ? 1 : 0;
+  return pct >= CTX_FULL_PCT ? 2 : pct >= CTX_WARN_PCT ? 1 : 0;
 }
 
 /** Source of the helpers above, for the webview script. */
 export const SHARED_SRC = [shortAgo, dotText, dotAttrs, dayBucket, durText, sizeText, costText, statsText, tokText, ctxStat, tokTotalText, ctxLevel]
-  .map((f) => f.toString()).join('\n') + '\nconst DAY_ORDER=' + JSON.stringify(DAY_ORDER) + ';\n';
+  .map((f) => f.toString()).join('\n') + '\nconst CTX_WARN_PCT=' + CTX_WARN_PCT + ',CTX_FULL_PCT=' + CTX_FULL_PCT + ';' // read by ctxLevel in the page
+  + '\nconst DAY_ORDER=' + JSON.stringify(DAY_ORDER) + ';\n';

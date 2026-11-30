@@ -25,5 +25,5 @@ return head+'<p class="q">'+tmark(it.snippet,it.ranges)+'</p><p class="nt">'+esc
 function tipKind(k,el){const row=el.closest('.r'),r=row&&resOf(row.dataset.id);if(!r)return '';
 if(k==='title')return tipTitle(r);if(k==='count')return '<b>'+esc(msgPlural(r.msgs,L_SHARED.messagesOne,L_SHARED.messagesMany))+'</b>';
 if(k==='time')return tipTime(r);if(k==='snipsub')return '<b>'+esc(msgFill(L_SIDEBAR.subagentNamed,r.snipSub||L_SIDEBAR.subagent))+'</b><p class="tsm">'+esc(r.snipDesc||'')+'</p>';
-if(k==='ctx')return tipCtx(r);if(k==='snip')return tipSnip(r);if(k==='item')return tipItem(r,el);return '';}
+if(k==='snip')return tipSnip(r);if(k==='item')return tipItem(r,el);return '';}
 `;
