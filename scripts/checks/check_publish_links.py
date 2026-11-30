@@ -47,19 +47,21 @@ def pure_functions() -> None:
     check("0.x link uses the archive page", publish.release_link("0.49.0") == link("v0-49-0", "0.x/"))
     check("pre-release anchor", publish.release_link("2.0.0-rc.1") == link("v2-0-0-rc-1"))
 
-    want = ["## 1.4.0", link("v1-4-0"), "", "- a"]
+    # The layout: heading, blank, link, blank, then the entry.
+    want = ["## 1.4.0", "", link("v1-4-0"), "", "- a"]
     for name, start in (
         ("link added", ["## 1.4.0", "- a"]),
         ("blank before the list replaced", ["## 1.4.0", "", "- a"]),
-        ("blank before the link removed", ["## 1.4.0", "", link("v1-4-0"), "", "- a"]),
-        ("missing blank added", ["## 1.4.0", link("v1-4-0"), "- a"]),
-        ("copied link of another version corrected", ["## 1.4.0", link("v1-3-0"), "", "- a"]),
-        ("duplicate link collapsed", ["## 1.4.0", link("v1-4-0"), "", link("v1-4-0"), "", "- a"]),
+        ("missing blank before the link added", ["## 1.4.0", link("v1-4-0"), "", "- a"]),
+        ("doubled blank before the link collapsed", ["## 1.4.0", "", "", link("v1-4-0"), "", "- a"]),
+        ("missing blank after the link added", ["## 1.4.0", "", link("v1-4-0"), "- a"]),
+        ("copied link of another version corrected", ["## 1.4.0", "", link("v1-3-0"), "", "- a"]),
+        ("duplicate link collapsed", ["## 1.4.0", "", link("v1-4-0"), "", link("v1-4-0"), "", "- a"]),
     ):
         changed, out = ensured(start, "1.4.0")
         check(name, changed and out == want)
     check("correct entry is left alone", ensured(want, "1.4.0") == (False, want))
-    check("bracketed heading", ensured(["## [1.4.0]", "- a"], "1.4.0")[1][1] == link("v1-4-0"))
+    check("bracketed heading", ensured(["## [1.4.0]", "- a"], "1.4.0")[1][2] == link("v1-4-0"))
     check("1.4.0 does not match 11.4.0 or 1.4.0.1", not ensured(["## 11.4.0", "## 1.4.0.1"], "1.4.0")[0])
     text_after = f"{link('v1-4-0')} has the details"
     check("a line with text after the link is kept", text_after in ensured(["## 1.4.0", text_after], "1.4.0")[1])
@@ -116,7 +118,7 @@ def release(args, changelog: str, version: str, tags: tuple = ()) -> tuple:
 
 def release_steps() -> None:
     """Every way a release heading is made: one commit, linked, LF endings."""
-    old = f"## 1.3.0\n{link('v1-3-0')}\n\n- old\n"
+    old = f"## 1.3.0\n\n{link('v1-3-0')}\n\n- old\n"
     for name, text, tags, expected in (
         ("hand-written heading ahead of package.json", f"# C\n\n## 1.4.0\n\n- new\n\n{old}", (), "1.4.0"),
         ("folded Unreleased", f"# C\n\n## Unreleased\n- new\n\n{old}", (), "1.4.0"),
@@ -125,23 +127,23 @@ def release_steps() -> None:
         data, commits, final = release(REAL, text, "1.3.0", tags)
         check(f"{name}: version", final == expected)
         check(f"{name}: exactly one commit (got {len(commits)})", len(commits) == 1)
-        check(f"{name}: the commit holds the link", bool(commits) and f"## 1.4.0\n{link('v1-4-0')}\n\n- " in commits[0])
+        check(f"{name}: the commit holds the link", bool(commits) and f"## 1.4.0\n\n{link('v1-4-0')}\n\n- " in commits[0])
         check(f"{name}: LF endings", b"\r" not in data)
 
     # Heading written by hand AND package.json already bumped: only step_push commits.
     data, commits, _ = release(REAL, f"# C\n\n## 1.4.0\n- new\n\n{old}", "1.4.0")
     check("matching hand-written heading: one commit", len(commits) == 1 and b"\r" not in data)
 
-    # Unreleased bullets merged into an entry with blank lines around its link.
+    # Unreleased bullets merged into an entry that already has its link.
     merged = f"# C\n\n## Unreleased\n- new\n\n## 1.4.0\n\n{link('v1-4-0')}\n\n- hand\n\n{old}"
     data, _, _ = release(REAL, merged, "1.3.0")
-    check("merged bullets stay below the link", f"## 1.4.0\n{link('v1-4-0')}\n\n- new\n- hand\n".encode() in data)
+    check("merged bullets stay below the link", f"## 1.4.0\n\n{link('v1-4-0')}\n\n- new\n- hand\n".encode() in data)
 
     text = f"# C\n\n## 1.4.0\n- new\n\n{old}"
     data, commits, _ = release(DRY, text, "1.4.0")
     check("a dry run writes and commits nothing", data == text.encode() and not commits)
 
-    with sandbox(f"## 1.4.0\n{link('v1-4-0')}\n\n## 1.3.0\n- old\n", "1.4.0"):
+    with sandbox(f"## 1.4.0\n\n{link('v1-4-0')}\n\n## 1.3.0\n- old\n", "1.4.0"):
         notes = publish.extract_notes("1.4.0")
     check("an entry with only the link still gets a release title", notes == f"Release 1.4.0\n\n{link('v1-4-0')}")
 

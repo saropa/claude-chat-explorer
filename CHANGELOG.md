@@ -5,8 +5,9 @@ Release notes for Saropa Chats, newest first. Dates are the git dates of each re
 Full release history: <https://saropa.com/developers/saropa-chats/changelog/>
 
 <!--
-Maintenance: every released version heading carries a link to its saropa.com anchor on the line
-directly below it, followed by a blank line (some Markdown renderers need it before a list):
+Maintenance: every release heading is followed by one blank line. Under a released version the
+link to its saropa.com anchor comes next, then another blank line (some Markdown renderers need it
+before a list):
   [saropa.com](https://saropa.com/developers/saropa-chats/changelog/#vX-Y-Z)
 vX-Y-Z is the version with dots replaced by hyphens (1.3.0 becomes v1-3-0). The Unreleased section
 gets no link. scripts/publish.py adds the line when it releases a version. 0.x releases link to the
@@ -40,6 +41,7 @@ the page forwards them to that major's archive.
 ---
 
 ## 1.3.0
+
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/#v1-3-0)
 
 - Fixed: Generate Title (row right-click) and Generate session titles now skip every session with a running Claude process, read fresh from ~/.claude/sessions at the moment of the run, so a chat open in another VS Code window or a terminal is never written to, even when it was resumed seconds ago or has been idle for more than 5 minutes; the bulk run used to skip only this window's chat and recently changed files. In a narrow sidebar the Account & Usage, Session Manager and Activity header labels now end in an ellipsis instead of running under the gear and three-dot buttons (the Account summary's room for its gear was also being reset to 0). Calling the popover helper again for the same button replaces its registry entry instead of adding a stale one. package.json is stored with LF line endings again, and a new .gitattributes (`* text=auto eol=lf`) keeps every text file LF.
@@ -64,6 +66,7 @@ the page forwards them to that major's archive.
 ---
 
 ## 1.2.0
+
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/#v1-2-0)
 
 - Fixed: when a window started on an older build and the extension host later restarted on a newer one (no window reload), toggling a new setting such as Show All Chats failed silently with VS Code's "not a registered configuration" toast. The extension now checks at startup whether the window knows every setting the installed version declares, and shows one warning with a Reload Window button when it does not. A failed write from the Activity menu or the Options screen shows the same prompt. The text lives in `src/staleConfigUi.ts`, the detection in `src/staleConfig.ts`, covered by `scripts/checks/check_staleconfig.js`.
@@ -79,6 +82,7 @@ the page forwards them to that major's archive.
 ---
 
 ## 1.1.0
+
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/#v1-1-0)
 
 - Added: when stored digests show that the session file layout changed, the panel's status area shows one line, for example "Session file layout changed: 2 digests could not read dialog answers, 1 digest had no end-of-turn field", with a Show Output action that opens the Saropa Chats output. The counts come from flags stored in the digests (new `noStopField` flag), so the line survives reloads. Each Build, Rebuild and automatic pass recomputes it. It is hidden when both counts are 0. Digests built before this change have no `noStopField` flag, so they count as 0 for it until rebuilt.
@@ -97,6 +101,7 @@ the page forwards them to that major's archive.
 ---
 
 ## 1.0.0
+
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/#v1-0-0)
 
 - Fixed: a digest whose decisions had no recorded time (a dialog answer row without a timestamp, or a message at time 0) was listed as out of date after every build, so the automatic rebuild re-ran the AI on it every pass. Each decision now gets a time when the digest is built: its own, else the nearest earlier message time, else the session last activity.
@@ -144,6 +149,7 @@ the page forwards them to that major's archive.
 ---
 
 ## 0.49.0
+
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-49-0)
 
 - Added: drag the splitter above Activity to resize it vertically (arrow keys work too, double-click resets); height is remembered per workspace
@@ -151,6 +157,7 @@ the page forwards them to that major's archive.
 ---
 
 ## 0.48.0
+
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-48-0)
 
 - Changed: feat: remember open/collapsed state of Account, Session Manager and Activity sections
@@ -177,6 +184,7 @@ the page forwards them to that major's archive.
 ---
 
 ## 0.47.0
+
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-47-0)
 
 - Added: the Activity panel's ... menu has Refresh Speed and Fade Speed (Slow, Medium, Fast); the new setting `saropaChatExplorer.activity.fadeMs` sets how long a flash fades (4 s by default), applied live.
@@ -190,6 +198,7 @@ the page forwards them to that major's archive.
 ---
 
 ## 0.46.0
+
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-46-0)
 
 - Added: the Activity panel shows when Claude is waiting for you (one soft ripple from the center, then a quiet outline until the next message; the same on Chat for a question).
@@ -204,6 +213,7 @@ the page forwards them to that major's archive.
 ---
 
 ## 0.45.0
+
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-45-0)
 
 - Changed: the Activity panel looks more polished. Symmetric layout with lines running edge to edge, faint node backgrounds, crisp 16 px icons, larger labels, and a smooth glow when a group flashes (its icon and label brighten with the line). Theme colors only, stronger outlines in high contrast.
@@ -214,6 +224,7 @@ the page forwards them to that major's archive.
 ---
 
 ## 0.44.0
+
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-44-0)
 
 - Fixed: the "Account & Usage" and "Session Manager" headers are back at their original left position, keeping the larger arrows.
@@ -221,6 +232,7 @@ the page forwards them to that major's archive.
 ---
 
 ## 0.43.0
+
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-43-0)
 
 - Fixed: the "Account & Usage" arrow now lines up with the "Session Manager" arrow below it.
@@ -228,6 +240,7 @@ the page forwards them to that major's archive.
 ---
 
 ## 0.42.0
+
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-42-0)
 
 - Fixed: the arrows beside "Account & Usage" and "Session Manager" in the sidebar are now the same size and shape as the other section arrows.
@@ -235,6 +248,7 @@ the page forwards them to that major's archive.
 ---
 
 ## 0.41.0
+
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-41-0)
 
 - Changed: the sidebar search, filters and session list now sit in a collapsible "Session Manager" panel. The search box has a clear (x) button, the search toggles match VS Code's Find widget look, and the filters count pill uses the same font size as the Archived count pill
@@ -242,6 +256,7 @@ the page forwards them to that major's archive.
 ---
 
 ## 0.40.0
+
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-40-0)
 
 - Fixed: the "Auto-title sessions" toggle can no longer fail. If VS Code refuses to write the setting, the choice is kept in the extension and applied at once, and a plain message offers Reload Window. The output channel logs the extension version and install path at start.
@@ -251,6 +266,7 @@ the page forwards them to that major's archive.
 ---
 
 ## 0.39.0
+
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-39-0)
 
 - Added: a read-only Claude Config screen (command "Claude Config", "..." menu of the view). It lists your global (`~/.claude`) and project Claude Code configuration (CLAUDE.md, settings, permissions, hooks, MCP servers, rules, skills, agents, commands) with findings by category: bloat, duplication, redundancy, gaps, opportunities and risks. Shows the chat retention setting `cleanupPeriodDays` (3650 = 10 years) and flags large values. A "Copy for AI" button copies the facts, findings and an optimisation prompt as one Markdown block.
@@ -258,6 +274,7 @@ the page forwards them to that major's archive.
 ---
 
 ## 0.38.0
+
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-38-0)
 
 - Added: automatic session titles (setting `saropaChatExplorer.autoTitle.enabled`, default off). A live session is named once after its first prompt (topic emoji plus the first sentence, up to 50 characters) and renamed once after its third prompt, by appending a title line to the session file. Only the head and tail of the file are read, nothing runs on the prompt path, and sessions you named yourself are skipped. The emoji comes from keyword rules: 26 built-in areas, extendable with `saropaChatExplorer.emojiRules` (`emojiRulesReplaceDefaults` drops the built-in ones). `autoTitle.useHaiku` (default off) asks Haiku in the background instead. Replaces the local session-title hook.
@@ -269,6 +286,7 @@ the page forwards them to that major's archive.
 ---
 
 ## 0.37.0
+
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-37-0)
 
 - Added: a public API for other Saropa extensions. `activate` now returns `chatsForFile(path)`, the sessions that read or edited a file (id, title, edited, last used, branch), cached 30 seconds per file. The Saropa Workspace Release Board uses it to show which sessions touched a document.
@@ -276,6 +294,7 @@ the page forwards them to that major's archive.
 ---
 
 ## 0.36.0
+
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-36-0)
 
 - Changed: on the Project Status page, branches and worktrees created by the same session fold into one row titled with that session, with a collapsed "N branches" list. A branch with its own pull request, uncommitted or unpushed work, or its own need stays a separate row. Section counts and the headline count the folded row once.
@@ -284,6 +303,7 @@ the page forwards them to that major's archive.
 ---
 
 ## 0.35.0
+
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-35-0)
 
 - Added: an Options screen ("..." menu of the view, command "Options") that edits every Saropa Chat Explorer setting. The form is built from the extension's settings list, so new settings appear automatically. Each setting has Reset to default, changes made elsewhere show live, and Web sessions still asks for its one-time consent.
@@ -309,6 +329,7 @@ the page forwards them to that major's archive.
 ---
 
 ## 0.34.0
+
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-34-0)
 
 - Added: Pin Chat and Unpin Chat commands in the chat row context menu, and a pin button next to Archive on the Project Status page. Pinned chats list first there, as they already do in the sidebar and results. Pins are stored as before.
@@ -316,6 +337,7 @@ the page forwards them to that major's archive.
 ---
 
 ## 0.33.0
+
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-33-0)
 
 - Added: "Work week (Mon-Sun)" in chats active during keeps the old this-week behavior (since Monday 00:00); "this week" stays the rolling last 7 days.
@@ -333,6 +355,7 @@ the page forwards them to that major's archive.
 ---
 
 ## 0.32.0
+
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-32-0)
 
 - Added: the Command Palette command "Saropa: Usage Summary" shows cost per day, week, project and model and the 10 priciest chats (click resumes one).
@@ -353,6 +376,7 @@ the page forwards them to that major's archive.
 ---
 
 ## 0.31.0
+
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-31-0)
 
 - Fixed: `file:<path>` finds chats that only mention the path in text or commands (untracked files, prose), not just chats whose tool file fields held it.
@@ -361,6 +385,7 @@ the page forwards them to that major's archive.
 ---
 
 ## 0.30.0
+
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-30-0)
 
 - Changed: the sidebar chat card matches a chat to its branches, worktrees and pull requests with the same matcher as Project status. The folder the card reads is the worktree the chat (or one of its subagents) created, else the worktree it ran in, else the one for the branch its rows record, else its last folder as before. Counts, the Git, Worktrees sections and the hand-over note use that folder; the pull request is looked up for that branch in that repository.
@@ -382,6 +407,7 @@ the page forwards them to that major's archive.
 ---
 
 ## 0.29.0
+
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-29-0)
 
 - Added: every worktree and branch in Project status now shows the Claude chats that relate to it, and the Chats cell is never blank. Certain links come first: the chat ran in the worktree folder (cwd), its rows record the branch (git-branch-field), a tool call created the worktree or branch (git worktree add, git checkout -b, git switch -c, git branch, EnterWorktree), or one of its subagents did any of these or owns an agent-<id> worktree (subagent). Only when nothing is certain, probable links are used: the branch or worktree name in the chat text, files touched under the worktree, or a chat active when the branch was made. A row nothing links to shows "created <date> by <author>, no matching chat found" and the nearest chat by time, labelled "nearest by time (probable)". Each chat sub-row carries a small reason badge and a tooltip with the reason and confidence; probable ones are muted. The branch creation time is read from the branch reflog file (no new git command), and the chat index records each chat's folders, branches and created worktrees, so the first start after the update re-reads the chat files once.
@@ -392,6 +418,7 @@ the page forwards them to that major's archive.
 ---
 
 ## 0.28.0
+
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-28-0)
 
 - Changed: the Open Work page is now Project status for the one repository of the first workspace folder. The body is three tables (worktrees, branches, pull requests) with a colored health badge on each row: dirty, unpushed, behind, remote gone, failing checks, needs review, and a clear "safe to remove" for merged clean branches and worktrees. Chats sit inside the worktree or branch row they belong to (count and expander, with title, age, context %, state and the usual icon actions); chats outside git or with no matching branch are under "Chats without a branch". The attention chips (need you, to finish, waiting, to tidy) count branches, worktrees, pull requests and chats together and filter the rows. With no git repository in the workspace folder the page says "Open a git repository folder". The command is now titled "Saropa Chat Explorer: Project Status" (command id unchanged).
@@ -404,6 +431,7 @@ the page forwards them to that major's archive.
 ---
 
 ## 0.27.0
+
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-27-0)
 
 - Changed: Info (search tips), Sort and Status filter icons moved from the search row to the view title bar, next to Open Work. Each opens a quick pick (the current sort and the number of hidden statuses show in its placeholder). The search box now uses the full row width.
@@ -414,6 +442,7 @@ the page forwards them to that major's archive.
 ---
 
 ## 0.26.0
+
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-26-0)
 
 - Added: a GitHub status indicator in the Open Work top bar: lookup off, gh missing, not signed in, rate limited, failed, or OK with repo count and lookup age. The tooltip gives the next step. `gh auth status` joins the read-only allow-list (cached 60 seconds). SECURITY.
@@ -426,6 +455,7 @@ the page forwards them to that major's archive.
 ---
 
 ## 0.25.1
+
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-25-1)
 
 - Fixed: pull request review state was never recognized on the Open Work page. GitHub's words (APPROVED, CHANGES_REQUESTED, REVIEW_REQUIRED) reached the page unconverted, so approved and changes-requested pull requests never landed in "To finish" and the summary showed raw codes. They now show as "approved", "changes requested" and "review requested". The 0.24.0 note below that said approved pull requests moved to "To finish" was not true until this release.

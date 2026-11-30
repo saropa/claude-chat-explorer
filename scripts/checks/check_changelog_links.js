@@ -1,5 +1,6 @@
 // Guards the saropa.com backlinks. Fails the build when:
-//  - a released CHANGELOG heading lacks its link line plus blank line, or the link is wrong;
+//  - a CHANGELOG "## " heading is not followed by exactly one blank line;
+//  - a released heading lacks its link line (below that blank line) plus a blank line, or the link is wrong;
 //  - the header history link is gone, or an Unreleased section carries a release link;
 //  - the link functions of scripts/publish.py fail check_publish_links.py (needs Python 3.10+).
 const fs = require('fs');
@@ -27,6 +28,12 @@ const tagged = (v) => {
   try { return execFileSync('git', ['tag', '--list', 'v' + v], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() !== ''; } catch (e) { return false; }
 };
 
+// Every "## " heading (Unreleased and "Before x.y.z" included) is set off from what follows by
+// exactly one blank line, so this runs over all headings, not only the linked releases.
+lines.forEach((line, i) => {
+  if (line.startsWith('## ') && (lines[i + 1] !== '' || lines[i + 2] === '')) { bad(line + ': exactly one blank line must follow the heading'); }
+});
+
 const releases = [];
 lines.forEach((line, i) => {
   const m = /^##\s+\[?(\d+\.\d+\.\d+[^\]\s]*)\]?/.exec(line);
@@ -44,8 +51,9 @@ releases.forEach(({ version, at }, n) => {
   const allowed = major === 0 ? [PAGE + '0.x/' + anchor] : [PAGE + anchor];
   // An older major may also point straight at its archive page.
   if (major > 0 && major < newestMajor) { allowed.push(PAGE + major + '.x/' + anchor); }
-  if (!allowed.some((url) => lines[at + 1] === '[saropa.com](' + url + ')')) { bad('## ' + version + ': the next line must be [saropa.com](' + allowed[0] + ')'); }
-  else if (lines[at + 2] !== '') { bad('## ' + version + ': a blank line must follow the saropa.com link'); }
+  // The link sits two lines down: the heading's blank line (checked above) separates them.
+  if (!allowed.some((url) => lines[at + 2] === '[saropa.com](' + url + ')')) { bad('## ' + version + ': [saropa.com](' + allowed[0] + ') must follow the blank line below the heading'); }
+  else if (lines[at + 3] !== '') { bad('## ' + version + ': a blank line must follow the saropa.com link'); }
 });
 
 const open = lines.findIndex((l) => /^##\s+\[?unreleased/i.test(l));

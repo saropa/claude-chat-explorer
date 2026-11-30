@@ -392,7 +392,8 @@ def changelog_version() -> str:
 
 
 def release_link(version: str) -> str:
-    """The "[saropa.com](...#vX-Y-Z)" line that sits under a release heading.
+    """The "[saropa.com](...#vX-Y-Z)" line that sits under a release heading,
+    after the heading's blank line.
 
     0.x releases live on the 0.x/ archive page. Later majors use the bare page: it holds the
     current major and forwards an anchor to the <N>.x archive once a newer major replaces it."""
@@ -402,11 +403,12 @@ def release_link(version: str) -> str:
 
 
 def ensure_release_link(lines: list, version: str) -> bool:
-    """Make the lines under the version heading exactly: link, blank. True if lines changed.
+    """Make the lines under the version heading exactly: blank, link, blank. True if lines changed.
 
-    Idempotent, so a retried step cannot add it twice. Blank lines before the link and a link
+    Idempotent, so a retried step cannot add it twice. Extra or missing blank lines and a link
     copied from another entry are replaced: fold_unreleased inserts bullets at a fixed offset,
-    and a wrong anchor would otherwise ship. The blank line is required because saropa.com's
+    and a wrong anchor would otherwise ship. The first blank line is the CHANGELOG layout (every
+    heading has one); the one after the link is required because saropa.com's
     Markdown renderer does not let a list interrupt a paragraph."""
     head = next((i for i, ln in enumerate(lines) if re.match(rf"^##\s+\[?{re.escape(version)}(?![\d.])", ln)), None)
     if head is None:
@@ -415,7 +417,7 @@ def ensure_release_link(lines: list, version: str) -> bool:
     # Consume everything that belongs to the link block: blank lines and link-only lines.
     while end < len(lines) and (not lines[end].strip() or LINK_LINE.match(lines[end])):
         end += 1
-    block = [release_link(version), ""]
+    block = ["", release_link(version), ""]
     if lines[head + 1:end] == block:
         return False
     lines[head + 1:end] = block
@@ -497,10 +499,10 @@ def fold_unreleased(args, version: str) -> str:
             rest[head:head] = [f"## {target}", ""]
         # Link first, so merged bullets land below it instead of between heading and link.
         ensure_release_link(rest, target)
-        # +3 skips the heading, the link line and the blank line after it.
-        rest[head + 3:head + 3] = bullets
+        # +4 skips the heading, its blank line, the link line and the blank line after it.
+        rest[head + 4:head + 4] = bullets
         # A brand-new entry still needs a blank line before the next heading.
-        end_new = head + 3 + len(bullets)
+        end_new = head + 4 + len(bullets)
         if end_new < len(rest) and rest[end_new].startswith("## "):
             rest.insert(end_new, "")
     if not args.publish:
