@@ -36,12 +36,13 @@ input.bad{border-color:var(--vscode-inputValidation-errorBorder)}
 @keyframes slide{0%{left:-30%}100%{left:100%}}
 #status{margin:2px 0;padding:0 10px;color:var(--vscode-descriptionForeground);}
 #status:empty{display:none}
-#status.vh{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+/* #nmlive is the screen-reader-only live region of the no-match notice: hidden by clipping, not display:none, which would silence it */
+#status.vh,#nmlive{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 #ah{margin:2px 0 0;color:var(--vscode-descriptionForeground)}
 #ah[hidden]{display:none}
 .osep{height:0;margin:3px 10px;border-top:1px solid var(--vscode-widget-border,var(--vscode-descriptionForeground));opacity:.35}
-/* no-match notice: one bold line closed by a rule, with equal padding, so it cannot be read as part of the rows under it; .nmh captions those rows. The border falls back because many themes leave widget-border unset. */
-.nm{padding:6px 10px;font-weight:600;border-bottom:1px solid var(--vscode-widget-border,var(--vscode-descriptionForeground))}
+/* no-match notice: one bold line closed by a rule, with equal padding, so it cannot be read as part of the rows under it; .nmh captions those rows. contrastBorder comes first because only high-contrast themes set it, and the rule must stay visible there; the other tokens follow because many themes leave widget-border unset. */
+.nm{padding:6px 10px;font-weight:600;border-bottom:1px solid var(--vscode-contrastBorder,var(--vscode-widget-border,var(--vscode-descriptionForeground)))}
 .nmh{padding:4px 10px 2px;color:var(--vscode-descriptionForeground);font-size:calc(var(--vscode-font-size) - 1px)}
 .sm{flex:1;min-width:0;text-align:right;text-transform:none;letter-spacing:0;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #res.stale{opacity:.4;pointer-events:none}

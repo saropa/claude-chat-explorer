@@ -154,6 +154,28 @@ function drive() {
   check('rows under the no-match notice are captioned', list.innerHTML.indexOf('class="nm"') < list.innerHTML.indexOf('class="nmh"') && list.innerHTML.indexOf('class="nmh"') < list.innerHTML.indexOf('data-id="' + id(1) + '"'));
   step('no-match without rows', () => run("sess={rows:[],total:0,arch:[],archTotal:0};render([],'No matches');", 'no-match bare'));
   check('no caption when no rows follow the notice', list.innerHTML.includes('class="nm"') && !list.innerHTML.includes('class="nmh"'));
+  // Screen reader announcement: a live region that is part of the static page (one built by the list repaint is not announced reliably), written only when the no-match state starts or ends.
+  const live = els.get('nmlive') || mkEl('nmlive'), said = [];
+  check('a persistent, visually hidden live region for the no-match notice is in the page', /<div id="nmlive" role="status" aria-live="polite" aria-atomic="true"><\/div>/.test(page) && /#status\.vh,#nmlive\{position:absolute;width:1px;height:1px;/.test(page));
+  // go() below advances the request number; it is put back afterwards because later steps post replies for the earlier one.
+  const sn0 = run('sn', 'sn');
+  step('leave the no-match state', () => run("lastQ='';render([],'');", 'leave no-match'));
+  // Record every write: a repeated write of the same text would be spoken again, so the final text alone proves nothing.
+  let liveText = '';
+  Object.defineProperty(live, 'textContent', { configurable: true, get: () => liveText, set: (v) => { liveText = String(v); said.push(liveText); } });
+  const search = (term, results) => { els.get('q').value = term; run('go();', 'go ' + term); deliver({ type: 'done', sn: run('sn', 'sn'), results, searched: results.length ? '' : 'No matches' }); };
+  step('search without matches', () => search('zzq', []));
+  check('no match is announced once', said.join('|') === 'No matches');
+  step('repaints in the no-match state', () => { run('rerender();rerender();', 'repaint'); deliver({ type: 'sessions', sn: run('sn', 'sn'), rows: [row(1)], total: 1, arch: [], archTotal: 0, max: 500 }); deliver({ type: 'dots', map: {} }); });
+  step('typing on, still no matches', () => { els.get('q').value = 'zzqq'; fire('q', 'input'); run('rerender();', 'stale repaint'); run('go();', 'go again'); run('rerender();', 'busy repaint'); deliver({ type: 'done', sn: run('sn', 'sn'), results: [], searched: 'No matches' }); });
+  check('repaints and further typing without matches do not announce again', said.join('|') === 'No matches');
+  step('search with matches', () => search('match', [hit(1)]));
+  check('the live region is emptied when matches arrive', said.join('|') === 'No matches|');
+  step('no matches again', () => search('zzq', []));
+  check('a new no-match state is announced again', said.join('|') === 'No matches||No matches');
+  step('clear the no-match query', () => { els.get('q').value = ''; run('go();', 'go empty'); });
+  check('clearing the search empties the live region', said.join('|') === 'No matches||No matches|');
+  step('restore the request number', () => run('sn=' + sn0 + ';', 'restore sn'));
   step('search error', () => deliver({ type: 'error', message: 'Search timed out' }));
   step('short query', () => deliver({ type: 'short', message: 'Type at least 2 characters' }));
   step('results', () => deliver({ type: 'results', sn: 0, results: [hit(1)], searched: 'match' }));
@@ -381,6 +403,9 @@ function handoverChecks(check) {
   need('archived rows dim the title and grey the emoji', /\.r\.arc \.hd \.t\{color:color-mix/.test(ARCH_CSS) && /\.em\{filter:grayscale\(1\)\}/.test(ARCH_CSS));
   need('Archived header: "Archived sessions", same style as other section headers, smaller pill (font-size minus 2px, 16px tall)', /<span class="sn">'\+esc\(L_SIDEBAR\.archivedSessions\)\+'</.test(ARCH_JS) && require(path.join(OUT, 'stringsSidebar.js')).SIDEBAR_STRINGS.archivedSessions === 'Archived sessions' && /\.sl \.pill\{[^}]*font-size:calc\(var\(--vscode-font-size\) - 2px\);line-height:16px/.test(ARCH_CSS));
   const css = require(path.join(OUT, 'webviewCss.js')).CSS, js = src('webviewJs.ts'), rd = src('webviewRender.ts');
+  // The rule is what separates the no-match notice from the rows under it; the markup checks cannot see a lost border.
+  // contrastBorder leads the chain: only high-contrast themes define it, and there it is the color made to be seen.
+  need('no-match notice is closed by a rule, using the contrast border in high-contrast themes', /\.nm\{[^}]*border-bottom:1px solid var\(--vscode-contrastBorder,var\(--vscode-widget-border,var\(--vscode-descriptionForeground\)\)\)/.test(css));
   need('current row uses list selection variables (active and inactive) and bold title', /\.r\.cur>\.rh\{background:var\(--vscode-list-inactiveSelectionBackground\)/.test(css) && /html:not\(\.nf\) \.r\.cur>\.rh\{background:var\(--vscode-list-activeSelectionBackground\)/.test(css) && /\.r\.cur \.hd \.t\{font-weight:600\}/.test(css));
   need('row gets cur class from the dots message; focus toggles nf', /\(r\.id===curId\?' cur':''\)/.test(rd) && /curId=d\.cur\|\|''/.test(js) && /classList\.toggle\('nf'/.test(js));
   const ext = src('extension.ts');

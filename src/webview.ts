@@ -42,7 +42,7 @@ export function html(fadeMs = 4000, tr: Tr = fillPlain): string {
 ${acctHtml(tr)}
 ${webHtml(tr)}
 </div></div>
-<div id="sb"><div id="ixb" hidden><div id="ixt"></div><div class="ixp"><i></i></div></div><div id="bar"><i></i></div><div id="cap"></div><div id="dgw" role="status" hidden></div><div id="status" role="status" aria-live="polite"></div></div>
+<div id="sb"><div id="ixb" hidden><div id="ixt"></div><div class="ixp"><i></i></div></div><div id="bar"><i></i></div><div id="cap"></div><div id="dgw" role="status" hidden></div><div id="status" role="status" aria-live="polite"></div><div id="nmlive" role="status" aria-live="polite" aria-atomic="true"></div></div>
 <div id="sm"><div id="smhr"><button type="button" id="smh" aria-expanded="true" aria-controls="smb" title="${t.sessionManagerToggle}"><svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>${t.sessionManager}</button>${smMenuHtml(tr)}</div><div id="smb">
 <div class="top prow"><button type="button" id="ns" class="pbtn" title="${t.newSessionTip}" aria-label="${t.newSession}"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 3v10M3 8h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>${t.newSession}</button><button type="button" id="cu" class="pbtn" title="${t.cleanUpTip}" aria-label="${t.cleanUpAria}"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 4h12M6 4V2.5h4V4M4 4l.7 9h6.6L12 4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>${t.cleanUp}</button></div>
 <div class="top">

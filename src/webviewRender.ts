@@ -109,6 +109,11 @@ if(o){old.delete(k);if(o.outerHTML===n.outerHTML)node=o;else el.replaceChild(n,o
 const ref=prev?prev.nextSibling:el.firstChild;if(node!==ref)el.insertBefore(node,ref);prev=node;}
 old.forEach(o=>o.remove());
 if(ak&&!act.isConnected){const s3={},f=Array.from(el.children).find(c=>nkey(c,s3)===ak);if(f)refocus(f,fd);}}
+/* Screen readers: #list is rebuilt by patch() and is not a live region, so the notice is spoken through #nmlive, which stays in the page. #status is not reused: every render rewrites it, and it also carries the status filter note.
+Written only when the no-match state starts or ends, because writing the same text again would repeat it. A search that is still typed (stale) or running (busy) has no outcome yet, so the previous state is held and further typing without matches stays silent. */
+let nmSaid=false;
+function nmAnnounce(){if(busy||stale)return;const on=!hasResults&&sessOn&&lastMsg==='No matches';
+if(on===nmSaid)return;nmSaid=on;$('nmlive').textContent=on?L_SIDEBAR.noMatches:'';}
 function render(rs,msg){lastRs=rs;lastMsg=msg;hasResults=rs.length>0;
 /* every render recomputes the dormant signature so the next tick re-renders only on a real change, not because a normal render left ccSig stale */
 ccSig=ccMs>0?ccSigNow():'';
@@ -119,5 +124,6 @@ fbSync(base);
 patch(list,hasResults?resultsHtml(keep):sessHtml(keep));
 const used=noteIn==='';st.classList.toggle('vh',used);st.textContent=t+(hid?(t?' · ':'')+msgFill(L_SIDEBAR.hiddenByFilter,hid):'');
 if(!used){st.innerHTML=noteIn;noteIn='';}
+nmAnnounce();
 $('cap').innerHTML=capHtml();renderPinned();renderArch();sumSync();tipSync();ctxSync();} /* ctxSync: the context popover follows its re-rendered slot (or closes when the row is gone) */
 `;
