@@ -14,9 +14,16 @@ archive page (https://saropa.com/developers/saropa-chats/changelog/0.x/#vX-Y-Z).
 the page forwards them to that major's archive.
 -->
 
+---
+
 ## Unreleased
+
+- Fixed: automatic session titles never ran, because the context warnings used up the list of live sessions first. They now run when turned on, and only for sessions of the current project (the open workspace folders).
+- Changed: context-full notifications, the activity bar badge, the "sessions near full" status bar item and the extension API's live `state` now cover only the current project's sessions (the open workspace folders); with no folder open they show nothing. Clicking the status bar item now also clears the search, the All projects option and the date filter, and the item no longer counts archived sessions, so the list matches its count. Account & Usage totals still cover all projects.
 - Changed: a search with no matches now shows one line, "No matches", closed by a rule, without repeating the search term. The session list that stays under it is captioned "Sessions below are not search results". Covered by `scripts/checks/check_webview.js`.
 - Changed: the Activity diagram in the sidebar now scales with its section. It fills the sidebar width (the 300px cap is gone) and, after the section is resized with the splitter, the height left above the pills and caption, and it follows later resizes. Circles, icons and labels scale evenly without stretching. At natural height the diagram is at most half the window height. The browser view is unchanged.
+- Fixed: the Activity panel and its browser view showed activity of other projects' sessions, drawn in colors with no row in the session list and able to push this project's sessions out of the 8 followed. They now follow, draw, count and name only sessions of the current project (the open workspace folders, the same rule as the session list). All chats means all live sessions of this project. With no folder open, nothing is followed.
+- Fixed: the Activity diagram's busy ring, waiting outline and ripple used the link color (or another session's) instead of the owning session's color, and a held center could fade in another session's color.
 - Changed: the Decisions timeline document is English in every display language, from its heading to its Dialog and Message tags. Its project pick, tab title and messages stay translatable.
 - Fixed: Activity never showed the background-task pills (running shell commands and agents): drawing the first pill threw an error. Covered by `scripts/checks/check_activity_page.js`.
 - Added: a rating prompt. After the 2nd successful resume (the same session twice counts), one notification asks for a rating or review, with the buttons Rate on Marketplace and Rate on Open VSX, each opening that review page. It is shown once ever. The code is in `src/ratePrompt.ts`.
@@ -29,6 +36,8 @@ the page forwards them to that major's archive.
 - Fixed: the packaging check (`scripts/checks/check_webview.js`) now allows the product-name wording of the Session Manager "Keep Claude sessions warm" menu item (label and tooltip: "Claude sessions", "Claude settings"), so `npm run package` no longer fails the neutral-wording check.
 - Added: the changelog links to its saropa.com pages (the full release history in the header and a link under each released version), and the extension homepage is now https://saropa.com/developers/. `scripts/publish.py` adds the link to each new release. `scripts/checks/check_changelog_links.js` runs before packaging and fails on a missing or wrong link.
 - Changed: release commits made by `scripts/publish.py` no longer carry a `Co-Authored-By` trailer.
+
+---
 
 ## 1.3.0
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/#v1-3-0)
@@ -52,6 +61,8 @@ the page forwards them to that major's archive.
 - Changed: the Activity settings moved from the whole panel's "..." menu to a gear button at the right end of the Activity section header, so they read as settings of that section. Its popover holds Refresh speed and Fade speed (Slow / Medium / Fast radios, with the value in effect shown in ms, so a custom value from settings.json is visible), an "All chats" checkbox (was the "Show All Chats" menu item) and an "Open in browser" button. Escape closes it and returns focus to the gear. Choices are written through the same guarded settings write as before; the popover follows changes made in Settings or settings.json, and a write that fails or does not take effect snaps the control back and shows an error. The Slow / Medium / Fast values now live only in `src/activityFeed.ts` (`SPEED_CHOICES`). The `saropaChats.activityAllChats` command is now titled "All Chats". Covered by `scripts/checks/check_activity.js` and `scripts/checks/check_activity_page.js`.
 - Fixed: a chat's saved Activity color is now permanent. Before, when a returning chat's color was also held by another live chat, it took a new color and the saved entry was overwritten, so it never got its own color back. Now the first color a chat is given is saved once and never changed; on a clash the loser shows a temporary color until the holder is gone. When the 500-entry limit is reached, the oldest chats that are not live are forgotten first; live chats are never dropped. Clashes are settled by saved-entry age, not the caller's chat order, so the pane and the browser view show the same colors; a temporary color never takes another live chat's saved color, and a new chat avoids colors owned by dormant saved chats where a free one exists. Live chats count as recently seen for the limit (written at most every 10 minutes when nothing else changed). Covered by `scripts/checks/check_activity.js`.
 
+---
+
 ## 1.2.0
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/#v1-2-0)
 
@@ -64,6 +75,8 @@ the page forwards them to that major's archive.
 - Changed: "Show All Chats" (`saropaChats.activity.allChats`) is now on by default, so the diagram follows every live chat instead of only the focused one. Turn it off in the Activity ... menu or in Settings. A `false` already set in user, workspace or folder settings is kept: the new default applies only where no value is set.
 - Changed: README sidebar screenshot retaken after the rename. It now shows "Saropa Chats", the separate Session Manager pane with New session and Clean up, and the Activity pane below.
 - Changed: `scripts/publish.py` retries a failed step by itself when its Retry / Abort prompt gets no answer for 20 s (any keystroke cancels the timer). After 3 automatic retries in a row the prompt waits indefinitely.
+
+---
 
 ## 1.1.0
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/#v1-1-0)
@@ -80,6 +93,8 @@ the page forwards them to that major's archive.
 - Fixed: with `saropaChats.digest.maxAiCallsPerRun` at 0, every digest was saved as failed and Build listed all of them again on every run. A cap of 0 now saves the AI parts as turned off, so a second Build reports everything up to date. The "turned off" note names both settings and promises no retry.
 - Fixed: the Build list repaired old digests inside a request with the default 6 s timeout, and the startup drift line used the same timeout while the worker waited for the index, so both could time out on a large history. Both now use the long timeout, the repair is limited to 100 digests per listing, and the drift line is recomputed when indexing finishes.
 - Fixed: Rebuild skipped the drift line refresh when the claude program was missing.
+
+---
 
 ## 1.0.0
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/#v1-0-0)
@@ -126,10 +141,14 @@ the page forwards them to that major's archive.
 - Fixed: the Activity diagram showed nothing while Claude waited on a background shell or agent. A glowing pill (terminal icon for shells, agent icon for agents, with a count when several) now shows under the diagram until the task finishes.
 - Fixed: PowerShell tool calls lit Control instead of Terminal; they now light Terminal and show the same caption as Bash.
 
+---
+
 ## 0.49.0
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-49-0)
 
 - Added: drag the splitter above Activity to resize it vertically (arrow keys work too, double-click resets); height is remembered per workspace
+
+---
 
 ## 0.48.0
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-48-0)
@@ -155,6 +174,8 @@ the page forwards them to that major's archive.
 - Changed: the yellow pinned-session star is larger (14px) so it matches the size of the status circle beside it.
 - Changed: "Account & Usage" is much simpler and follows the native Claude Code layout. An ACCOUNT heading (email, plan) and a USAGE heading with three rows (Last 5 hours, Today, Last 7 days, input + output). "View details" adds name, organization, Yesterday, 3-day and 5-day rows, the input, output and cache split per window, and the per-model split.
 
+---
+
 ## 0.47.0
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-47-0)
 
@@ -165,6 +186,8 @@ the page forwards them to that major's archive.
 - Changed: the Activity node labels rest a little dimmer (the lit state and the Claude label are unchanged).
 - Fixed: Activity flashes now read clearly in dark and light themes (the top-left sheen no longer washes out the lit circle and is far more delicate, the lit fill is stronger, the fade holds longer, and the Claude label has no dark outline).
 - Changed: the Session Manager search box has a little space above it, and its hint text now reads "Search".
+
+---
 
 ## 0.46.0
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-46-0)
@@ -178,6 +201,8 @@ the page forwards them to that major's archive.
 - Changed: after thinking, the center stays lit until the next group flashes or 10 seconds pass, if nothing else is lit.
 - Changed: node and Claude circles have a soft top-left sheen (theme colors only, flat outline in high contrast).
 
+---
+
 ## 0.45.0
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-45-0)
 
@@ -186,25 +211,35 @@ the page forwards them to that major's archive.
 - Added: an "Activity" view under the session list. A diagram of Claude with eight groups (Chat, Memory, Files, Terminal, Web, Agents, Connect, Control); the line of a group flashes and fades when the current chat gets a message of that kind, and the center flashes on thinking.
 - Changed: the README was updated to cover all current features.
 
+---
+
 ## 0.44.0
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-44-0)
 
 - Fixed: the "Account & Usage" and "Session Manager" headers are back at their original left position, keeping the larger arrows.
+
+---
 
 ## 0.43.0
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-43-0)
 
 - Fixed: the "Account & Usage" arrow now lines up with the "Session Manager" arrow below it.
 
+---
+
 ## 0.42.0
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-42-0)
 
 - Fixed: the arrows beside "Account & Usage" and "Session Manager" in the sidebar are now the same size and shape as the other section arrows.
 
+---
+
 ## 0.41.0
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-41-0)
 
 - Changed: the sidebar search, filters and session list now sit in a collapsible "Session Manager" panel. The search box has a clear (x) button, the search toggles match VS Code's Find widget look, and the filters count pill uses the same font size as the Archived count pill
+
+---
 
 ## 0.40.0
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-40-0)
@@ -213,10 +248,14 @@ the page forwards them to that major's archive.
 - Fixed: the "Auto-title sessions" toggle in the "..." menu now says when it fails (for example when the window must be reloaded to pick up the setting, with a Reload Window button) and confirms the new state. Each session it titles is logged in the output channel.
 - Changed: the Account & Usage section is easier to read in the narrow sidebar. Tokens are plain rows (input, output, cache write, cache read, total) instead of a bracketed cache figure, for six windows (last 5 hours, today, yesterday, last 3, 5 and 7 days) shown as collapsible blocks with the total in the heading, the 7 days also show tokens per model (top 4), labels no longer wrap, long values wrap instead of being cut off, spacing is wider, a shimmer placeholder shows while loading, and every element has a tooltip.
 
+---
+
 ## 0.39.0
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-39-0)
 
 - Added: a read-only Claude Config screen (command "Claude Config", "..." menu of the view). It lists your global (`~/.claude`) and project Claude Code configuration (CLAUDE.md, settings, permissions, hooks, MCP servers, rules, skills, agents, commands) with findings by category: bloat, duplication, redundancy, gaps, opportunities and risks. Shows the chat retention setting `cleanupPeriodDays` (3650 = 10 years) and flags large values. A "Copy for AI" button copies the facts, findings and an optimisation prompt as one Markdown block.
+
+---
 
 ## 0.38.0
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-38-0)
@@ -227,16 +266,22 @@ the page forwards them to that major's archive.
 - Added: an "Account & Usage" section at the top of the sidebar (closed until opened). It shows your Claude Code email, name, organization and plan from `~/.claude.json`, or "Not signed in", and the tokens used in the last 5 hours and last 7 days (input plus output, with cache tokens beside them), summed from your local transcripts. Offline and read-only: no keychain, no network. Limits are set by Anthropic, so no percent of limit is shown.
 - Changed: dev dependency @types/node bumped from 26.6.4 to 26.6.5 (#3).
 
+---
+
 ## 0.37.0
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-37-0)
 
 - Added: a public API for other Saropa extensions. `activate` now returns `chatsForFile(path)`, the sessions that read or edited a file (id, title, edited, last used, branch), cached 30 seconds per file. The Saropa Workspace Release Board uses it to show which sessions touched a document.
+
+---
 
 ## 0.36.0
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-36-0)
 
 - Changed: on the Project Status page, branches and worktrees created by the same session fold into one row titled with that session, with a collapsed "N branches" list. A branch with its own pull request, uncommitted or unpushed work, or its own need stays a separate row. Section counts and the headline count the folded row once.
 - Fixed: on the Project Status page, one session that created many worktrees no longer repeats its "Answer the question" or "Working..." state on every one of those rows. The state shows on one row only.
+
+---
 
 ## 0.35.0
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-35-0)
@@ -261,10 +306,14 @@ the page forwards them to that major's archive.
 - Fixed: the orange unread dot no longer stays on the chat you are looking at. It clears when you switch to that Claude tab or refocus the window, and is not set while that tab is active in a focused window.
 - Changed: the Pinned, All sessions and Archived headers share one style (normal weight, same size, no uppercase). "Archived chats" is now "Archived sessions".
 
+---
+
 ## 0.34.0
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-34-0)
 
 - Added: Pin Chat and Unpin Chat commands in the chat row context menu, and a pin button next to Archive on the Project Status page. Pinned chats list first there, as they already do in the sidebar and results. Pins are stored as before.
+
+---
 
 ## 0.33.0
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-33-0)
@@ -280,6 +329,8 @@ the page forwards them to that major's archive.
 - Changed: the row size chip (Tiny, Empty, Abandoned) is replaced by a small ring that fills as the chat's context tokens grow, with a warning color at 80% and an error color at 100% or more; hover shows "136.8k of 300k tokens". New setting `saropaChatExplorer.contextRingTokens` (default 300000, minimum 10000) sets the limit and applies at once. The Tiny, Huge, Empty and Nearly full statuses and filters are unchanged.
 - Changed: the dot animation is a minor throb (scale 1.15); dots with several states cycle through their colors while throbbing; grey (idle) dots never animate.
 - Fixed: a chat with two or three states at once (for example running plus background agents) showed no dot at all in the sidebar and Project status. The colors were set with inline styles, which the webview security policy blocks; they now come from CSS classes.
+
+---
 
 ## 0.32.0
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-32-0)
@@ -299,11 +350,15 @@ the page forwards them to that major's archive.
 - Changed: each Project status row has one labeled action (Open chat, Open PR, Ask to finish, Ask to clean up, Copy remove command, or "Working…"); the icon buttons moved into a Details block with the creator line, which replaces the Created column. A PR or vs default column that is "—" in every row is left out.
 - Changed: Project status reasons are short (a word plus at most 6 words, the full sentence in a tooltip), the default branch gets a small "default" badge, and row tooltips open above the row.
 
+---
+
 ## 0.31.0
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-31-0)
 
 - Fixed: `file:<path>` finds chats that only mention the path in text or commands (untracked files, prose), not just chats whose tool file fields held it.
 - Changed: search ranking decays the whole score with age (smoothly, never below 30%), so recent and live chats come first among comparable matches.
+
+---
 
 ## 0.30.0
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-30-0)
@@ -324,6 +379,8 @@ the page forwards them to that major's archive.
 - Fixed: the worktree folder of `git worktree add` was taken from the start point when the folder was a variable (`git worktree add --detach "$W" origin/feat/x`), giving folders like contacts/origin/main; the first word after the options is the folder, the second is a start point and is never a folder, `NAME=value` set earlier in the same command is resolved, and arguments in the wrong order (start point first) make no folder. Entries for worktrees and branches that were removed later are kept.
 - Added: unmerged branches that exist only on origin are rows with the state Remote only; folders named <repo>-wt-* next to the checkout (or one level up) that git does not list are rows with the state Not a registered worktree, with a hint and the chats that name them.
 
+---
+
 ## 0.29.0
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-29-0)
 
@@ -331,6 +388,8 @@ the page forwards them to that major's archive.
 - Fixed: Project status now shows the chats that belong to each worktree, branch and pull request as indented sub-rows, open by default. A chat attaches to its worktree by folder, or by its branch when the folder is spelled differently; to its branch row by branch; to the pull request row of that branch; chats on main sit under the main worktree and the main branch. Anything else is listed under "Chats without a branch", which is open whenever it has chats. Each row shows its chat count as a link that opens or closes the list (remembered per workspace) and "N hidden" for chats the Show idle toggle or a state chip hides.
 - Fixed: worktrees, branches and pull requests are no longer dropped silently when idle is hidden. Only a state chip that is off removes rows; the header counts then read "3 of 5 branches", a note says how many are hidden, and Show all brings them back.
 - Fixed: the chat sub-row no longer widens the table columns, so the header and the cells line up in the worktrees table.
+
+---
 
 ## 0.28.0
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-28-0)
@@ -342,6 +401,8 @@ the page forwards them to that major's archive.
 - Changed: tighter layout. Action icons sit beside the title on wide windows; narrow windows use a grid.
 - Fixed: idle worktrees disappeared when the idle filter was on.
 
+---
+
 ## 0.27.0
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-27-0)
 
@@ -349,6 +410,8 @@ the page forwards them to that major's archive.
 - Removed: the in-panel tips, sort and filter popovers, and the "changed" dots on the sort and filter buttons.
 - Changed: dev dependency @types/node bumped from 20.19.43 to 26.6.4 (#1).
 - Changed: dev dependency typescript bumped from 5.9.3 to 7.0.2 (#2).
+
+---
 
 ## 0.26.0
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-26-0)
@@ -359,6 +422,8 @@ the page forwards them to that major's archive.
 - Changed: all action buttons are icon buttons with tooltips. State badges, PR status and context percent are colored. Context shows only the percent.
 - Changed: the PR cell says "unknown" plus the reason when a repository's lookup failed. "no PR" now means the lookup worked and found none.
 - Fixed: Open Work header columns overlapped and cells truncated to one or two characters. The wide layout now starts at 1080px (1360px with PR lookups on) and the action column is 260px.
+
+---
 
 ## 0.25.1
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-25-1)
@@ -376,6 +441,8 @@ the page forwards them to that major's archive.
 - Fixed: the copied summary now removes bidirectional text control characters, AWS-style keys and long base64-like strings.
 - Changed: the `gh pr list` allow-list requires the exact argument list (no `-R`, `--web`, `-q` or extra fields), and the git allow-list gains exactly one shape, `git remote get-url origin`. SECURITY.md lists every command shape, the 8 second limit and that copy commands are never run.
 - Changed: the shipped worker no longer has a test hook for slow loads; the build check injects the delay itself. The build now also runs an end-to-end check that sends real recorded gh output through the pull request layer into the page, plus checks for each fix above. A stray .DS_Store was removed from the repository.
+
+---
 
 ## Before 0.25.1
 
