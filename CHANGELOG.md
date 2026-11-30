@@ -44,6 +44,7 @@ at the end of this file.
 - Fixed: the Activity panel and its browser view showed activity of other projects' sessions, drawn in colors with no row in the session list and able to push this project's sessions out of the 8 followed. They now follow, draw, count and name only sessions of the current project (the open workspace folders, the same rule as the session list). All chats means all live sessions of this project. With no folder open, nothing is followed.
 - Fixed: the Activity diagram's busy ring, waiting outline and ripple used the link color (or another session's) instead of the owning session's color, and a held center could fade in another session's color.
 - Fixed: since 1.0.0, Activity showed no background-task pills (running shell commands and agents): drawing the first pill threw an error. Covered by `scripts/checks/check_activity_page.js`.
+- Fixed: a search that failed or timed out showed the ordinary session list with no failure message (a timeout left an empty list). The panel now shows "Search failed" or "Search timed out: simplify the pattern" in the same style as "No matches", captions the sessions under it "Sessions below are not search results", and announces it to screen readers, again after a retry with Enter.
 
 ### Updated
 

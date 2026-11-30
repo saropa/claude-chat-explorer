@@ -115,8 +115,10 @@ export const SIDEBAR_STRINGS = {
   pinned: 'Pinned',
   // The search term is not repeated: it is already visible in the search box, and a long one wraps over several lines.
   noMatches: 'No matches',
-  // Caption over the session list shown under that notice, so those rows are not read as matches.
+  // Caption over the session list shown under that notice or the failure notice below, so those rows are not read as matches.
   noMatchesList: 'Sessions below are not search results',
+  // Same notice style, for a search that ended in an error. A timeout has its own sentence in stringsErrors.ts.
+  searchFailed: 'Search failed',
   searchedOf: 'Searched {0} of {1} sessions',
   hiddenByFilter: '{0} hidden by status filter',
   filterByTag: 'Filter by tag',

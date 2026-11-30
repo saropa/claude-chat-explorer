@@ -175,6 +175,38 @@ function drive() {
   check('a new no-match state is announced again', said.join('|') === 'No matches||No matches');
   step('clear the no-match query', () => { els.get('q').value = ''; run('go();', 'go empty'); });
   check('clearing the search empties the live region', said.join('|') === 'No matches||No matches|');
+  // Failed search: same notice, caption and live region as no match. The host posts a status code in `searched`.
+  const answer = (searched) => deliver({ type: 'results', sn: run('sn', 'sn'), results: [], searched });
+  const fails = (term, code) => { els.get('q').value = term; run('go();', 'go ' + term); answer(code); };
+  const SLOW = 'Search timed out: simplify the pattern';
+  said.length = 0;
+  step('failed search', () => fails('zzf', 'Search failed'));
+  check('a failed search shows the failure notice before any session row arrives', list.innerHTML === '<div class="nm">Search failed</div>');
+  step('sessions under the failure', () => deliver({ type: 'sessions', sn: run('sn', 'sn'), rows: [row(1)], total: 1, arch: [], archTotal: 0, max: 500 }));
+  check('rows under the failure notice are captioned as not being search results', list.innerHTML.indexOf('<div class="nm">Search failed</div>') === 0 && list.innerHTML.indexOf('class="nmh"') > 0 && list.innerHTML.indexOf('class="nmh"') < list.innerHTML.indexOf('data-id="' + id(1) + '"'));
+  step('repaints and typing while failed', () => { run('rerender();', 'repaint'); els.get('q').value = 'zzfg'; fire('q', 'input'); run('go();', 'go typed'); answer('Search failed'); });
+  check('a failure is announced once across repaints and further typing', said.join('|') === 'Search failed');
+  step('retry fails again', () => { fire('q', 'keydown', { key: 'Enter' }); answer('Search failed'); });
+  check('a retry with Enter that fails again is announced again', said.join('|') === 'Search failed||Search failed');
+  // go() dropped the session rows; the page asks again after a failure, so the reply is delivered before the host-wide error.
+  step('fatal after the failure', () => { deliver({ type: 'sessions', sn: run('sn', 'sn'), rows: [row(1)], total: 1, arch: [], archTotal: 0, max: 500 }); deliver({ type: 'error', message: 'The search worker keeps stopping' }); });
+  check('a host-wide error after a failed search keeps the notice and the rows', list.innerHTML.includes('<div class="nm">Search failed</div>') && list.innerHTML.includes('data-id="' + id(1) + '"'));
+  said.length = 0;
+  step('timed-out search', () => fails('zzt', SLOW));
+  check('a timed-out search shows and announces its own sentence', list.innerHTML.includes('<div class="nm">' + SLOW + '</div>') && said.join('|') === SLOW);
+  said.length = 0;
+  step('no match after a failure', () => fails('zzn', 'No matches'));
+  check('a change from failure to no match is announced', said.join('|') === 'No matches');
+  said.length = 0;
+  step('Enter with no match again', () => { fire('q', 'keydown', { key: 'Enter' }); answer('No matches'); });
+  check('Enter does not repeat a no-match announcement', said.length === 0);
+  step('restore a failed search', () => deliver({ type: 'restore', max: 500, state: { query: 'zzr', results: [], searched: 'Search failed', subs: true, when: 'any', sort: 'time' }, history: [], archOpen: false, advOpen: false }));
+  check('a panel rebuilt from a saved failure shows and announces it', list.innerHTML.includes('<div class="nm">Search failed</div>') && said.join('|') === 'Search failed');
+  step('leave the failed state', () => { els.get('q').value = ''; run('go();', 'go empty'); });
+  check('clearing a failed search empties the live region', said.join('|') === 'Search failed|');
+  // Host side: both ways a search fails must post the shared code and save it, never a translated sentence the page cannot compare.
+  const host = require('fs').readFileSync(path.join(__dirname, '..', '..', 'src', 'extension.ts'), 'utf8');
+  check('the host reports worker errors and timeouts with the shared status codes', /searchFailed\(SEARCH_STATUS\.failed, base, sn\)/.test(host) && /searchFailed\(SEARCH_STATUS\.timedOut, base, sn\)/.test(host) && /private searchFailed\([\s\S]{0,200}results: \[\], searched \}\);[\s\S]{0,120}setState/.test(host) && !/l10n\.t\('Search failed'\)/.test(host));
   step('restore the request number', () => run('sn=' + sn0 + ';', 'restore sn'));
   step('search error', () => deliver({ type: 'error', message: 'Search timed out' }));
   step('short query', () => deliver({ type: 'short', message: 'Type at least 2 characters' }));

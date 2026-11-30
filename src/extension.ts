@@ -3,7 +3,9 @@ import { hostTr } from './l10nHost';
 import { readTabs, workspaceStorageOf } from './stateDb';
 import * as fs from 'fs';
 import * as path from 'path';
-import { ACCT_TIMEOUT_MS, TIMEOUT_MSG, WorkerClient } from './client';
+import { ACCT_TIMEOUT_MS, WorkerClient } from './client';
+// Codes the page compares to tell a failed search from one with no matches.
+import { SEARCH_STATUS } from './searchStatus';
 import { runExpand } from './expandRun';
 import { GIT_PARTS, GitLive, GitLiveService, GitPart, GitTargets, timedOutLive, withDeadline, TIMED_OUT, GIT_DEADLINE_MS } from './gitLive';
 import { CardCounts } from './cardCounts';
@@ -485,19 +487,29 @@ class Provider implements vscode.WebviewViewProvider {
     this.post({ type: 'start', sn });
     const folders = (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath);
     this.client.search({ query, o, folders, max: maxResults(), ...this.ctxMsg, archived: [...this.store.archived] }, (w) => this.onSearchMsg(w, base, sn),
-      (why) => { if (why === 'timeout') { this.post({ type: 'error', sn, message: TIMEOUT_MSG }); } });
+      // A timeout sends no worker message, so it is reported here, the same way as any other failed search.
+      (why) => { if (why === 'timeout') { this.searchFailed(SEARCH_STATUS.timedOut, base, sn); } });
   }
 
   /** Forward worker batches as they come (stamped with the search number); the final message saves state. */
   private onSearchMsg(w: any, base: Base, sn: number): void {
     if (w.t === 'batch') { this.post({ type: 'batch', sn, results: w.results, done: w.done, total: w.total, totals: pickTotals(w) }); }
-    // Display text only (unlike 'No matches', which the page compares and therefore stays English).
-    else if (w.t === 'error') { logErr('search', w.message); this.post({ type: 'results', sn, results: [], searched: vscode.l10n.t('Search failed') }); }
+    // Every worker failure arrives as this message (its own error, a crash, a worker that is gone): the client sends one before ending the job.
+    else if (w.t === 'error') { logErr('search', w.message); this.searchFailed(SEARCH_STATUS.failed, base, sn); }
     else if (w.t === 'done') { void this.finish(w.results, base, sn, pickTotals(w)); }
   }
 
+  /**
+   * Report a search that ended without an answer. The code is posted untranslated because the page compares it.
+   * It is saved too: otherwise a panel rebuilt from state shows the previous search's results under the failed query.
+   */
+  private searchFailed(searched: string, base: Base, sn: number): void {
+    this.post({ type: 'results', sn, results: [], searched });
+    try { this.store.setState({ ...base, results: [], searched }); } catch (e) { logErr('save search', e); }
+  }
+
   private async finish(results: Result[], base: Base, sn: number, totals: Totals): Promise<void> {
-    const searched = results.length ? '' : 'No matches';
+    const searched = results.length ? '' : SEARCH_STATUS.noMatches;
     this.post({ type: 'done', sn, results, searched, totals });
     try { this.store.setState({ ...base, results, searched, totals }); } catch (e) { logErr('save search', e); }
   }

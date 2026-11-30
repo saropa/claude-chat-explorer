@@ -1,9 +1,15 @@
 /** Webview script part: row, group and section rendering. Shares top-level scope with webviewJs. */
 import { BUSY_DOT_STATES } from './liveState';
+import { SEARCH_STATUS } from './searchStatus';
 
 export const RENDER = String.raw`
 const CHEV='<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const TAG_SVG='<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><path d="M2.500 2.500h5l6 6-5 5-6-6z"/><circle cx="5.500" cy="5.500" r="1"/></svg>';
+const SRCH=${JSON.stringify(SEARCH_STATUS)}; /* injected from the host (searchStatus.ts): the codes a search without results arrives with */
+/* a failure, as opposed to a search that ran and matched nothing */
+function isFail(m){return m===SRCH.failed||m===SRCH.timedOut;}
+/* the translated sentence of a status code, shown and announced alike; '' for anything that is not a code (progress text, empty) */
+function nmText(m){return m===SRCH.noMatches?L_SIDEBAR.noMatches:m===SRCH.failed?L_SIDEBAR.searchFailed:m===SRCH.timedOut?msgKnown(m):'';}
 function dotHtml(id){const d=dots[id]||{s:'idle'},t=dotText(d);
 return '<span '+dotAttrs(d)+' role="img" aria-label="'+esc(t)+'" data-tip="'+esc(dotTip(d))+'"></span>';}
 function decorated(r){const d=dots[r.id];return pins.has(r.id)||!!d;}
@@ -74,16 +80,16 @@ function resultsHtml(rs){const a=ordered(rs);if(!a.length)return '';
 if(sort.value==='time')return groupsHtml(a);
 if(!pinShown())return a.map(rowHtml).join('');
 return sec('sec:res',L_SIDEBAR.results,a.length,a.map(rowHtml).join(''),'sl',takeNote());}
-function openFirst(a){const t=[],r=[],on=!lastQ&&lastMsg!=='No matches'; /* open sessions first: All sessions list only, never while searching */
+function openFirst(a){const t=[],r=[],on=!lastQ&&!nmText(lastMsg); /* open sessions first: All sessions list only, never while searching */
 a.forEach(x=>{if(on&&dots[x.id])t.push(x);else r.push(x);});return{top:t,rest:r};}
 function sessBody(a){return sort.value==='time'?groupsHtml(a):a.map(rowHtml).join('');}
 function sessRows(a){const g=openFirst(a);if(!g.top.length||!g.rest.length)return sessBody(a);
 return g.top.map(rowHtml).join('')+'<div class="osep" role="separator"></div>'+sessBody(g.rest);}
-function sessHtml(keep){if(!sessOn||!sess)return '';
-/* 'No matches' is the host's code (compared here and in openFirst); only the sentence shown for it is translated */
-const nm=lastMsg==='No matches'?'<div class="nm">'+esc(L_SIDEBAR.noMatches)+'</div>':'';
-if(!keep.length)return nm;
-/* the session list stays under a no-match notice by design (a way to open a session without clearing the search); the caption says so, and is added only when rows follow */
+function sessHtml(keep){if(!sessOn)return '';
+/* no matches and failures share one notice; it does not wait for the session rows, which never arrive when the worker is gone */
+const said=nmText(lastMsg),nm=said?'<div class="nm">'+esc(said)+'</div>':'';
+if(!sess||!keep.length)return nm;
+/* the session list stays under the notice by design (a way to open a session without clearing the search); the caption says so, and is added only when rows follow */
 const cap=nm?'<div class="nmh">'+esc(L_SIDEBAR.noMatchesList)+'</div>':'';
 const a=ordered(keep,sort.value==='score'?'time':sort.value),body=sessRows(a);
 if(sort.value==='time'||!pinShown())return nm+cap+body;
@@ -109,11 +115,13 @@ if(o){old.delete(k);if(o.outerHTML===n.outerHTML)node=o;else el.replaceChild(n,o
 const ref=prev?prev.nextSibling:el.firstChild;if(node!==ref)el.insertBefore(node,ref);prev=node;}
 old.forEach(o=>o.remove());
 if(ak&&!act.isConnected){const s3={},f=Array.from(el.children).find(c=>nkey(c,s3)===ak);if(f)refocus(f,fd);}}
-/* Screen readers: #list is rebuilt by patch() and is not a live region, so the notice is spoken through #nmlive, which stays in the page. #status is not reused: every render rewrites it, and it also carries the status filter note.
-Written only when the no-match state starts or ends, because writing the same text again would repeat it. A search that is still typed (stale) or running (busy) has no outcome yet, so the previous state is held and further typing without matches stays silent. */
-let nmSaid=false;
-function nmAnnounce(){if(busy||stale)return;const on=!hasResults&&sessOn&&lastMsg==='No matches';
-if(on===nmSaid)return;nmSaid=on;$('nmlive').textContent=on?L_SIDEBAR.noMatches:'';}
+/* Screen readers: #list is rebuilt by patch() and is not a live region, so the notice (no matches or a failed search) is spoken through #nmlive, which stays in the page. #status is not reused: every render rewrites it, and it also carries the status filter note.
+Written only when the notice appears, changes or goes away, because writing the same text again would repeat it. A search that is still typed (stale) or running (busy) has no outcome yet, so the previous state is held and further typing with the same outcome stays silent. */
+let nmSaid=''; /* the status code last announced */
+function nmAnnounce(){if(busy||stale)return;const code=!hasResults&&sessOn&&nmText(lastMsg)?lastMsg:'';
+if(code===nmSaid)return;nmSaid=code;$('nmlive').textContent=nmText(code);}
+/* Enter asks for the same search again: a repeated failure is news to the person who retried, so the old one is forgotten (and the region emptied, or the same text would not be spoken). No matches stays silent: nothing went wrong. */
+function nmRetry(){if(!isFail(nmSaid))return;nmSaid='';$('nmlive').textContent='';}
 function render(rs,msg){lastRs=rs;lastMsg=msg;hasResults=rs.length>0;
 /* every render recomputes the dormant signature so the next tick re-renders only on a real change, not because a normal render left ccSig stale */
 ccSig=ccMs>0?ccSigNow():'';

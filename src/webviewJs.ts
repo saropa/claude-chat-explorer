@@ -52,7 +52,7 @@ stale=true;res.classList.add('stale');clearTimeout(timer);clearTimeout(histTimer
 q.addEventListener('input',typed);
 q.addEventListener('focus',ahSync);q.addEventListener('blur',ahSync);
 q.addEventListener('keydown',e=>{
-if(e.key==='Enter'){histIdx=-1;wantHist=true;go();return;}
+if(e.key==='Enter'){histIdx=-1;wantHist=true;nmRetry();go();return;} /* nmRetry: a retry that fails again is announced again */
 if(e.key==='Escape'&&histEsc()){e.preventDefault();return;}
 if((e.key==='ArrowUp'||e.key==='ArrowDown')&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey){
 if(histNav(e.key==='ArrowUp')){e.preventDefault();return;}
@@ -159,6 +159,8 @@ else if(d.type==='batch'){if(!busy)return;acc=acc.concat(d.results).sort((a,b)=>
 sessOn=false;render(acc,progTxt(d.done,d.total));}
 else if(d.type==='done'){busy=false;bar.classList.remove('on');acc=d.results;tot=d.totals||null;const n=d.results.length;sessOn=!n;
 render(d.results,d.searched||'');if(n)histAfter();else askSess();}
+/* a host-wide error (no search number: the worker gave up) follows the failed search it caused; keep that notice and the session list under the banner */
+else if(d.type==='error'&&d.sn===undefined&&isFail(lastMsg)){setBusy(false);showErr(d.message);rerender();}
 else if(d.type==='error'){setBusy(false);sessOn=false;sess=null;lastMsg='';hasResults=false;lastRs=[];showErr(d.message);rerender();}
 else if(d.type==='short'){setBusy(false);hint.textContent=d.message?msgKnown(d.message):L_SIDEBAR.typeTwo;hint.hidden=false;sessOn=true;hasResults=false;lastRs=[];lastMsg='';askSess();rerender();}
 else if(d.type==='results'){tot=null;busy=false;bar.classList.remove('on');sessOn=!d.results.length;render(d.results,d.searched);if(sessOn&&lastQ)askSess();}});
