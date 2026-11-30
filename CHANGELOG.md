@@ -34,9 +34,7 @@ at the end of this file.
 
 ## 1.4.0
 
-Interface text is now translatable, and Activity and context warnings cover only the current project.
-
-[saropa.com](https://saropa.com/developers/saropa-chats/changelog/#v1-4-0)
+Interface text is now translatable, and Activity and context warnings cover only the current project. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/#v1-4-0)
 
 ### Added
 
@@ -76,9 +74,7 @@ Interface text is now translatable, and Activity and context warnings cover only
 
 ## 1.3.0
 
-Adds screen-share mode, per-session title generation and more Session Manager actions, and fixes chat colors.
-
-[saropa.com](https://saropa.com/developers/saropa-chats/changelog/#v1-3-0)
+Adds screen-share mode, per-session title generation and more Session Manager actions, and fixes chat colors. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/#v1-3-0)
 
 ### Added
 
@@ -111,9 +107,7 @@ Adds screen-share mode, per-session title generation and more Session Manager ac
 
 ## 1.2.0
 
-The idle Activity caption names the followed chat; all chats show by default.
-
-[saropa.com](https://saropa.com/developers/saropa-chats/changelog/#v1-2-0)
+The idle Activity caption names the followed chat; all chats show by default. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/#v1-2-0)
 
 ### Added
 
@@ -140,9 +134,7 @@ The idle Activity caption names the followed chat; all chats show by default.
 
 ## 1.1.0
 
-Adds a digest AI call limit, a session file layout warning, and fixes.
-
-[saropa.com](https://saropa.com/developers/saropa-chats/changelog/#v1-1-0)
+Adds a digest AI call limit, a session file layout warning, and fixes. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/#v1-1-0)
 
 ### Added
 
@@ -172,9 +164,7 @@ Adds a digest AI call limit, a session file layout warning, and fixes.
 
 ## 1.0.0
 
-Adds session digests, a Decisions Timeline, all-chats and browser Activity views, and optional keep-warm.
-
-[saropa.com](https://saropa.com/developers/saropa-chats/changelog/#v1-0-0)
+Adds session digests, a Decisions Timeline, all-chats and browser Activity views, and optional keep-warm. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/#v1-0-0)
 
 ### Added
 
@@ -233,9 +223,7 @@ Adds session digests, a Decisions Timeline, all-chats and browser Activity views
 
 ## 0.49.0
 
-The Activity section can be resized vertically, and its height is remembered per workspace.
-
-[saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-49-0)
+The Activity section can be resized vertically, and its height is remembered per workspace. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-49-0)
 
 ### Added
 
@@ -245,9 +233,7 @@ The Activity section can be resized vertically, and its height is remembered per
 
 ## 0.48.0
 
-Saropa Chat Explorer becomes Saropa Chats, with New session and Clean up buttons.
-
-[saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-48-0)
+Saropa Chat Explorer becomes Saropa Chats, with New session and Clean up buttons. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-48-0)
 
 ### Added
 
@@ -282,9 +268,7 @@ Saropa Chat Explorer becomes Saropa Chats, with New session and Clean up buttons
 
 ## 0.47.0
 
-The Activity diagram shows sub-agent tool calls, adds speed settings, and flashes more clearly.
-
-[saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-47-0)
+The Activity diagram shows sub-agent tool calls, adds speed settings, and flashes more clearly. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-47-0)
 
 ### Added
 
@@ -306,9 +290,7 @@ The Activity diagram shows sub-agent tool calls, adds speed settings, and flashe
 
 ## 0.46.0
 
-Activity now shows waiting, errors, running tools and a latest-action caption.
-
-[saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-46-0)
+Activity now shows waiting, errors, running tools and a latest-action caption. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-46-0)
 
 ### Added
 
@@ -328,9 +310,7 @@ Activity now shows waiting, errors, running tools and a latest-action caption.
 
 ## 0.45.0
 
-A new Activity view diagrams what the current chat is doing, group by group.
-
-[saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-45-0)
+A new Activity view diagrams what the current chat is doing, group by group. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-45-0)
 
 ### Added
 
@@ -346,9 +326,7 @@ A new Activity view diagrams what the current chat is doing, group by group.
 
 ## 0.44.0
 
-The Account & Usage and Session Manager headers return to their original left position.
-
-[saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-44-0)
+The Account & Usage and Session Manager headers return to their original left position. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-44-0)
 
 ### Fixed
 
@@ -358,9 +336,7 @@ The Account & Usage and Session Manager headers return to their original left po
 
 ## 0.43.0
 
-The Account & Usage arrow now lines up with the Session Manager arrow.
-
-[saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-43-0)
+The Account & Usage arrow now lines up with the Session Manager arrow. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-43-0)
 
 ### Fixed
 
@@ -370,9 +346,7 @@ The Account & Usage arrow now lines up with the Session Manager arrow.
 
 ## 0.42.0
 
-Sidebar header arrows for Account & Usage and Session Manager now match the others.
-
-[saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-42-0)
+Sidebar header arrows for Account & Usage and Session Manager now match the others. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-42-0)
 
 ### Fixed
 
@@ -382,9 +356,7 @@ Sidebar header arrows for Account & Usage and Session Manager now match the othe
 
 ## 0.41.0
 
-The sidebar's search, filters and session list now sit in a collapsible Session Manager panel.
-
-[saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-41-0)
+The sidebar's search, filters and session list now sit in a collapsible Session Manager panel. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-41-0)
 
 ### Updated
 
@@ -394,9 +366,7 @@ The sidebar's search, filters and session list now sit in a collapsible Session 
 
 ## 0.40.0
 
-Account & Usage is easier to read, and the Auto-title sessions toggle no longer fails.
-
-[saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-40-0)
+Account & Usage is easier to read, and the Auto-title sessions toggle no longer fails. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-40-0)
 
 ### Fixed
 
@@ -411,9 +381,7 @@ Account & Usage is easier to read, and the Auto-title sessions toggle no longer 
 
 ## 0.39.0
 
-A new read-only Claude Config screen lists global and project configuration with findings by category.
-
-[saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-39-0)
+A new read-only Claude Config screen lists global and project configuration with findings by category. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-39-0)
 
 ### Added
 
@@ -423,9 +391,7 @@ A new read-only Claude Config screen lists global and project configuration with
 
 ## 0.38.0
 
-Adds optional automatic titles, token totals, Account & Usage and more API methods.
-
-[saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-38-0)
+Adds optional automatic titles, token totals, Account & Usage and more API methods. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-38-0)
 
 ### Added
 
@@ -442,9 +408,7 @@ Adds optional automatic titles, token totals, Account & Usage and more API metho
 
 ## 0.37.0
 
-A public API tells other Saropa extensions which sessions read or edited a file.
-
-[saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-37-0)
+A public API tells other Saropa extensions which sessions read or edited a file. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-37-0)
 
 ### Added
 
@@ -454,9 +418,7 @@ A public API tells other Saropa extensions which sessions read or edited a file.
 
 ## 0.36.0
 
-Project Status folds one session's branches into a single row and stops repeating its state.
-
-[saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-36-0)
+Project Status folds one session's branches into a single row and stops repeating its state. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-36-0)
 
 ### Fixed
 
@@ -470,9 +432,7 @@ Project Status folds one session's branches into a single row and stops repeatin
 
 ## 0.35.0
 
-Adds opt-in Web sessions, an Options screen and session title regeneration, and redesigns Open Work.
-
-[saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-35-0)
+Adds opt-in Web sessions, an Options screen and session title regeneration, and redesigns Open Work. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-35-0)
 
 ### Added
 
@@ -506,9 +466,7 @@ Adds opt-in Web sessions, an Options screen and session title regeneration, and 
 
 ## 0.34.0
 
-Chats can be pinned or unpinned from row menus and Project Status.
-
-[saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-34-0)
+Chats can be pinned or unpinned from row menus and Project Status. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-34-0)
 
 ### Added
 
@@ -518,9 +476,7 @@ Chats can be pinned or unpinned from row menus and Project Status.
 
 ## 0.33.0
 
-Adds archive search, open-chat highlighting and a context ring replacing size chips.
-
-[saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-33-0)
+Adds archive search, open-chat highlighting and a context ring replacing size chips. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-33-0)
 
 ### Added
 
@@ -541,34 +497,6 @@ Adds archive search, open-chat highlighting and a context ring replacing size ch
 - Changed: the Archived header reads "Archived chats" in sentence case with a smaller count pill, matching the official sidebar.
 - Changed: the row size chip (Tiny, Empty, Abandoned) is replaced by a small ring that fills as the chat's context tokens grow, with a warning color at 80% and an error color at 100% or more; hover shows "136.8k of 300k tokens". New setting `saropaChatExplorer.contextRingTokens` (default 300000, minimum 10000) sets the limit and applies at once. The Tiny, Huge, Empty and Nearly full statuses and filters are unchanged.
 - Changed: the dot animation is a minor throb (scale 1.15); dots with several states cycle through their colors while throbbing; grey (idle) dots never animate.
-
----
-
-## 0.32.0
-
-Adds usage summary, chat export and a background-work dot; simplifies Project Status.
-
-[saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-32-0)
-
-### Added
-
-- Added: the Command Palette command "Saropa: Usage Summary" shows cost per day, week, project and model and the 10 priciest chats (click resumes one).
-- Added: a status bar item, shown only when a chat is at 80% context or more, reading "N chats near full"; click opens the sidebar on the Nearly full status. Setting `saropaChatExplorer.showUsageStatusBar` hides it.
-- Added: the 90% context warning also offers "Copy hand-over note" (still once per chat per crossing; `saropaChatExplorer.contextWarnings` turns it off).
-- Added: export a chat as Markdown from the row context menu, with a save dialog.
-- Added: "Copy resume command" on the row context menu (`cd <folder> && claude --resume <id>`).
-- Added: the Command Palette command "Saropa: Archive Empty and Tiny Chats" with a modal count confirmation.
-- Added: a commit id in the Unpushed commits list searches for the chat that made it (`sha:`).
-- Added: a purple dot for a chat waiting on background agents or shells (found from the chat transcript: a launch with no finish notice yet). A chat with several states at once (for example background and unread) alternates between their colors, and the tooltip lists all of them. New color `saropaChatExplorer.dotBackground`.
-- Added: setting `saropaChatExplorer.animateDots` (default on) animates the dots; off, or with reduced motion on, they stay still and show the most important state.
-
-### Updated
-
-- Changed: the file menu command is titled "Saropa: Find Related Chats" (was "Saropa: Related Chats").
-- Changed: the Project status page is simpler. One header row (filter box, Filters, Sort, Refresh, "⋯" for Summary, Shortcuts, GitHub status and Show done) and one summary line ("proj — 2 need you · 4 waiting · 3 to clean up"). The group chips, the totals and the "Updated" line are gone (the update time is in the Refresh tooltip); the four state filters moved into a Filters popover with a count badge. The number next to a group always equals the rows listed in it.
-- Changed: the "Safe to remove" group is now "Cleanup" and also holds leftover folders git does not list; Cleanup and Idle start closed.
-- Changed: each Project status row has one labeled action (Open chat, Open PR, Ask to finish, Ask to clean up, Copy remove command, or "Working…"); the icon buttons moved into a Details block with the creator line, which replaces the Created column. A PR or vs default column that is "—" in every row is left out.
-- Changed: Project status reasons are short (a word plus at most 6 words, the full sentence in a tooltip), the default branch gets a small "default" badge, and row tooltips open above the row.
 
 ---
 
