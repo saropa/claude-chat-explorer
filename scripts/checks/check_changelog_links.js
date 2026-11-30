@@ -1,6 +1,7 @@
 // Guards the saropa.com backlinks. Fails the build when:
 //  - a "## " heading in CHANGELOG.md or CHANGELOG_HISTORY.md is not followed by exactly one blank line;
-//  - a released heading lacks its link line (below that blank line) plus a blank line, or the link is wrong;
+//  - a released heading is not laid out as: blank, intro paragraph, blank, link line, blank; that is,
+//    the intro is missing, or the link is missing, wrong or not below the intro;
 //  - a file's header history link is gone, or an Unreleased section carries a release link;
 //  - the two files stop linking to each other, share a release, the history file has an Unreleased
 //    section, or .vscodeignore no longer leaves the history file out of the package;
@@ -17,6 +18,12 @@ const bad = (m) => errors.push(m);
 const found = /^CHANGELOG_URL = "([^"]+)"/m.exec(fs.readFileSync(path.join(ROOT, 'scripts', 'publish.py'), 'utf8'));
 if (!found) { console.error('check_changelog_links FAILED: CHANGELOG_URL not found in scripts/publish.py'); process.exit(1); }
 const PAGE = found[1];
+// What cannot be intro text is also defined once, in publish.py, which writes the layout.
+const notProse = /^NOT_PROSE = re\.compile\(r"(.+)"\)\r?$/m.exec(fs.readFileSync(path.join(ROOT, 'scripts', 'publish.py'), 'utf8'));
+if (!notProse) { console.error('check_changelog_links FAILED: NOT_PROSE not found in scripts/publish.py'); process.exit(1); }
+const NOT_PROSE = new RegExp(notProse[1]);
+/** True for a line that can belong to a release intro. */
+const isProse = (line) => typeof line === 'string' && line !== '' && !NOT_PROSE.test(line);
 
 /** True when the version already has a git tag, which means it is released. */
 const tagged = (v) => {
@@ -55,6 +62,12 @@ for (const { name, other, lines, releases } of [current, history]) {
   if (!releases.length) { fail('no release heading found'); }
 
   releases.forEach(({ version, at }, n) => {
+    // The intro starts two lines down: the heading's blank line (checked above) separates them.
+    // It is written by hand, so it is required even of an entry that is not tagged yet.
+    let end = at + 2;
+    while (isProse(lines[end])) { end++; }
+    if (end === at + 2) { fail('## ' + version + ': a short intro sentence must follow the blank line below the heading, above the saropa.com link'); }
+    else if (lines[end] !== '' && lines[end] !== undefined) { fail('## ' + version + ': a blank line must follow the intro'); return; }
     // The newest entry without a tag is not released yet: publish.py writes its link during the
     // release, and a dry run (which writes nothing) still has to package. Never true of history.
     if (name === current.name && n === 0 && !tagged(version)) { return; }
@@ -63,9 +76,11 @@ for (const { name, other, lines, releases } of [current, history]) {
     const allowed = major === 0 ? [PAGE + '0.x/' + anchor] : [PAGE + anchor];
     // An older major may also point straight at its archive page.
     if (major > 0 && major < newestMajor) { allowed.push(PAGE + major + '.x/' + anchor); }
-    // The link sits two lines down: the heading's blank line (checked above) separates them.
-    if (!allowed.some((url) => lines[at + 2] === '[saropa.com](' + url + ')')) { fail('## ' + version + ': [saropa.com](' + allowed[0] + ') must follow the blank line below the heading'); }
-    else if (lines[at + 3] !== '') { fail('## ' + version + ': a blank line must follow the saropa.com link'); }
+    // Below the intro and its blank line; without an intro, where the intro should have been,
+    // so a missing intro is not also reported as a missing link.
+    const link = end === at + 2 ? end : end + 1;
+    if (!allowed.some((url) => lines[link] === '[saropa.com](' + url + ')')) { fail('## ' + version + ': [saropa.com](' + allowed[0] + ') must follow the blank line below the intro'); }
+    else if (lines[link + 1] !== '') { fail('## ' + version + ': a blank line must follow the saropa.com link'); }
   });
 }
 

@@ -49,6 +49,8 @@ The publisher, the Open VSX namespace and probably both tokens already exist.
 ## 6. Real publish
 - `python3 scripts/publish.py --publish`
 - Needs: clean working tree, on `main`, in sync with origin, package.json version equal to the top CHANGELOG entry.
+- Needs a release intro: one very short sentence saying what is in the release, written as a plain paragraph under `## Unreleased`, above the `###` groups. Without it `publish.py` stops before changing anything.
+- After a version is tagged, the next release needs a new `## Unreleased` section. If it holds only the intro, the entries come from the commit subjects since the tag.
 - It publishes to the Marketplace and Open VSX, then tags and creates the release.
 
 ## 7. After publishing

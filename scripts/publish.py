@@ -7,6 +7,13 @@ Running with no flags PUBLISHES: stores, tag push and GitHub release.
 GitHub is treated as safe: a dirty tree is committed and pushed, and local
 commits ahead of origin/main are pushed, without prompting.
 
+Release intro: every release section reads heading, blank, intro, blank, saropa.com link,
+blank, "### " groups. The intro is one very short plain paragraph saying what is in the
+release, written by hand under "## Unreleased" above the groups. A real run refuses to
+release without it, before anything is committed, pushed or written; a dry run warns.
+A version whose tag already exists is released only through a new "## Unreleased" section;
+if that holds just the intro, the entries come from the commit subjects since the tag.
+
 Usage:
   python3 scripts/publish.py              # real publish (needs tokens)
   python3 scripts/publish.py --dry-run    # preflight + build + package only
@@ -34,7 +41,7 @@ Exit codes:
   2 TREE_DIRTY         8 CONTENT_FAILED       13 RELEASE_FAILED
   3 REMOTE_SYNC        9 TOKEN_MISSING
   4 VERSION_MISMATCH  10 TAG_EXISTS
-  5 BUILD_FAILED
+  5 BUILD_FAILED      14 INTRO_MISSING
 """
 
 import argparse
@@ -59,6 +66,10 @@ CHANGELOG_URL = "https://saropa.com/developers/saropa-chats/changelog/"
 LINK_PREFIX = "[saropa.com]("
 # A line that is nothing but that link. A line with more text after the link is entry text.
 LINK_LINE = re.compile(re.escape(LINK_PREFIX) + r"[^)]*\)\s*$")
+# A line that cannot be part of a release intro: indented text, a heading, list, rule, table,
+# quote, code fence, HTML, or the link line itself. check_changelog_links.js reads this pattern
+# from here, so it must stay valid as both a Python and a JavaScript regular expression.
+NOT_PROSE = re.compile(r"^(\s|#|[-*+](\s|$)|\d+[.)]\s|---|___|\*\*\*|\||>|```|<|\[saropa\.com\]\([^)]*\)\s*$)")
 # The "### " groups of a release section, in the order they appear. Empty groups are left out.
 # "Internal" holds work with no effect on what an extension user sees or does.
 GROUPS = ("Added", "Fixed", "Updated", "Internal")
@@ -93,7 +104,7 @@ AUTO_RETRY_MAX = 3
 EXIT = dict(
     PREREQUISITE=1, TREE_DIRTY=2, REMOTE_SYNC=3, VERSION_MISMATCH=4, BUILD_FAILED=5,
     STORE_CHECK_FAILED=6, PACKAGE_FAILED=7, CONTENT_FAILED=8, TOKEN_MISSING=9,  # unused: a missing token now means manual upload,
-    TAG_EXISTS=10, GIT_FAILED=11, PUBLISH_FAILED=12, RELEASE_FAILED=13,
+    TAG_EXISTS=10, GIT_FAILED=11, PUBLISH_FAILED=12, RELEASE_FAILED=13, INTRO_MISSING=14,
 )
 
 _color = sys.stdout.isatty()
@@ -337,7 +348,7 @@ def step_tokens(args) -> dict:
 
 def step_dirty(args) -> None:
     """Working-tree check, its own guarded step so Ignore skips only this check."""
-    heading("Step 3: Working tree, branch, remote sync")
+    heading("Step 4: Working tree, branch, remote sync")
     dirty = run(["git", "status", "--porcelain"]).stdout.strip()
     if dirty and args.publish:
         n = len(dirty.splitlines())
@@ -411,22 +422,67 @@ def release_link(version: str) -> str:
     return f"{LINK_PREFIX}{page}#{anchor})"
 
 
+def heading_index(lines: list, version: str):
+    """Index of the "## " heading of a version, or None. 1.4.0 must not match 1.4.0.1."""
+    return next((i for i, ln in enumerate(lines) if re.match(rf"^##\s+\[?{re.escape(version)}(?![\d.])", ln)), None)
+
+
+def section_end(lines: list, head: int) -> int:
+    """Index of the "## " heading after the one at head, or the end of the file."""
+    return next((i for i in range(head + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
+
+
+def split_intro(body: list) -> tuple:
+    """Split section lines (heading excluded) into (intro, rest).
+
+    The intro is only the plain paragraph that opens the section: prose further down belongs
+    to the entries and must not count as the intro. Leading blanks, rules and link lines are
+    skipped so an entry written in the older "link first" layout is still read."""
+    start = 0
+    while start < len(body) and (not body[start].strip() or body[start].rstrip() == "---" or LINK_LINE.match(body[start])):
+        start += 1
+    end = start
+    while end < len(body) and body[end].strip() and not NOT_PROSE.match(body[end]):
+        end += 1
+    return body[start:end], body[end:]
+
+
+def entry_parts(lines: list, version: str):
+    """(intro, rest) of a version's entry without its link line, or None without a heading."""
+    head = heading_index(lines, version)
+    if head is None:
+        return None
+    intro, rest = split_intro(lines[head + 1:section_end(lines, head)])
+    return intro, [ln for ln in rest if not LINK_LINE.match(ln)]
+
+
 def ensure_release_link(lines: list, version: str) -> bool:
-    """Make the lines under the version heading exactly: blank, link, blank. True if lines changed.
+    """Make the top of the version's entry exactly: blank, intro, blank, link, blank.
+    True if lines changed. Without an intro it is blank, link, blank; release_problem()
+    stops a release in that state, so this never has to invent one.
 
     Idempotent, so a retried step cannot add it twice. Extra or missing blank lines and a link
-    copied from another entry are replaced: fold_unreleased inserts bullets at a fixed offset,
-    and a wrong anchor would otherwise ship. The first blank line is the CHANGELOG layout (every
-    heading has one); the one after the link is required because saropa.com's
+    copied from another entry are replaced: a wrong anchor would otherwise ship. A link found
+    above the intro moves below it. The blank after the link is required because saropa.com's
     Markdown renderer does not let a list interrupt a paragraph."""
-    head = next((i for i, ln in enumerate(lines) if re.match(rf"^##\s+\[?{re.escape(version)}(?![\d.])", ln)), None)
+    head = heading_index(lines, version)
     if head is None:
         return False
-    end = head + 1
-    # Consume everything that belongs to the link block: blank lines and link-only lines.
-    while end < len(lines) and (not lines[end].strip() or LINK_LINE.match(lines[end])):
-        end += 1
-    block = ["", release_link(version), ""]
+
+    def skip(i: int) -> int:
+        """Step over blank lines and link-only lines, which are rebuilt below."""
+        while i < len(lines) and (not lines[i].strip() or LINK_LINE.match(lines[i])):
+            i += 1
+        return i
+
+    first = skip(head + 1)
+    last = first
+    # The intro paragraph, kept word for word.
+    while last < len(lines) and lines[last].strip() and not NOT_PROSE.match(lines[last]):
+        last += 1
+    end = skip(last)
+    intro = lines[first:last] + [""] if last > first else []
+    block = [""] + intro + [release_link(version), ""]
     if lines[head + 1:end] == block:
         return False
     lines[head + 1:end] = block
@@ -574,36 +630,141 @@ def sync_to_changelog(args, version: str) -> str:
     return top
 
 
+def release_target(version: str) -> str:
+    """The version an Unreleased section is published as: the next minor with no tag yet.
+
+    Skipping used tags here, before anything is written, avoids committing an entry under a
+    version that has already been released."""
+    target = next_version(version)
+    while tag_exists(f"v{target}"):
+        target = next_version(target)
+    return target
+
+
+def commit_bullets(version: str) -> list:
+    """Bullets made from the commit subjects since the version's tag (release-bookkeeping
+    commits excluded), labeled by commit type so parse_section() can group them."""
+    old_tag = f"v{version}"
+    # Only a local tag gives a reliable commit range; an origin-only tag cannot be diffed.
+    if not run(["git", "tag", "-l", old_tag]).stdout.strip():
+        die("TAG_EXISTS", f"git tag {old_tag} exists on origin but not locally; run: git fetch --tags")
+    bullets = []
+    for subject in run(["git", "log", f"{old_tag}..HEAD", "--pretty=%s"]).stdout.splitlines():
+        note = subject.strip()
+        if not note or note.startswith("chore: release"):
+            continue
+        # "feat(scope)!: x" is Added, "fix: x" is Fixed, "ci: x" is Internal (see
+        # COMMIT_GROUPS); the label matches the group.
+        group = next((g for kind, g in COMMIT_GROUPS if re.match(rf"{kind}(\([^)]*\))?!?:", note)), "Updated")
+        bullets.append(f"- {'Changed' if group == 'Updated' else group}: {note}")
+    return bullets
+
+
+def needs_commit_notes(lines: list, version: str, target: str, groups: dict) -> bool:
+    """True when the release has an intro but no entries anywhere and the current version is
+    already tagged, so the entries have to come from git log."""
+    if any(groups.values()):
+        return False
+    parts = entry_parts(lines, target)
+    if parts is not None and any(parse_section(parts[1])[1].values()):
+        return False
+    return tag_exists(f"v{version}")
+
+
+def release_problem(version: str):
+    """Why the CHANGELOG cannot be released as it stands: (exit code name, reason) or None.
+
+    Read-only: it runs before the first step that commits, pushes or writes, so a refusal
+    leaves the repo exactly as it was."""
+    lines = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8").splitlines()
+    start = next((i for i, ln in enumerate(lines) if re.match(r"^##\s+\[?unreleased", ln, re.I)), None)
+    if start is not None:
+        intro, rest = split_intro(lines[start + 1:section_end(lines, start)])
+        stray, groups = parse_section(rest)
+        if intro or stray or any(groups.values()):
+            # A second paragraph would land between the link and the groups.
+            if stray:
+                return ("INTRO_MISSING", "CHANGELOG.md '## Unreleased' has text that is neither the intro nor a bullet: "
+                        "keep one intro paragraph above the ### groups and make every other line a bullet")
+            target = release_target(version)
+            existing = entry_parts(lines, target)
+            have = bool(existing and existing[0])
+            # Two intros cannot be merged into one sentence by a script.
+            if intro and have:
+                return ("INTRO_MISSING", f"CHANGELOG.md has an intro under both '## Unreleased' and '## {target}': keep one")
+            if not intro and not have:
+                return ("INTRO_MISSING", "CHANGELOG.md has no release intro: write one very short sentence under "
+                        "'## Unreleased', above the ### groups")
+            if needs_commit_notes(lines, version, target, groups):
+                commit_bullets(version)  # fails now, not mid-release, if the local tag is missing
+            return None
+    # No Unreleased content: the release is the entry already headed in the CHANGELOG.
+    top = changelog_version()
+    entry = top if top and version and _vtuple(top) > _vtuple(version) else version
+    if tag_exists(f"v{entry}"):
+        return ("TAG_EXISTS", f"git tag v{entry} already exists: to release again, add '## Unreleased' to CHANGELOG.md "
+                "with a one-sentence intro above the ### groups")
+    parts = entry_parts(lines, entry)
+    # A missing heading is a version mismatch, which step_version reports itself.
+    if parts is not None and not parts[0]:
+        return ("INTRO_MISSING", f"CHANGELOG.md '## {entry}' has no release intro: write one very short sentence "
+                "directly below the heading, above the saropa.com link and the ### groups")
+    return None
+
+
+def step_intro(args) -> None:
+    """Refuse a release without an intro before step_dirty, the first step that commits.
+
+    A dry run releases nothing, so it only warns."""
+    heading("Step 3: Release intro")
+    problem = release_problem(read_pkg().get("version", ""))
+    if problem is None:
+        ok("the release has its intro")
+    elif args.publish:
+        die(*problem)
+    else:
+        warn(f"a real run would stop here: {problem[1]}")
+
+
 def fold_unreleased(args, version: str) -> str:
     """Turn '## Unreleased' into the newest entry; return the version to publish.
 
-    The package.json version is bumped to the next minor (n.m+1.0) via npm
-    version, and the bullets become the new entry, grouped under "### Added",
-    "### Fixed", "### Updated" and "### Internal". If the target entry already exists, the two are
-    merged group by group. A real run commits (step_push pushes).
+    The package.json version is bumped to the next free minor (n.m+1.0) via npm
+    version. The intro paragraph goes above the saropa.com link and the bullets below it,
+    grouped under "### Added", "### Fixed", "### Updated" and "### Internal". If the target
+    entry already exists, the two are merged group by group. A real run commits (step_push
+    pushes).
     """
     path = ROOT / "CHANGELOG.md"
     lines = path.read_text(encoding="utf-8").splitlines()
     start = next((i for i, ln in enumerate(lines) if re.match(r"^##\s+\[?unreleased", ln, re.I)), None)
     if start is None:
         return sync_to_changelog(args, version)
-    end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
+    end = section_end(lines, start)
+    # The intro is taken off first so it is never parsed into the bullet groups.
+    intro, body_lines = split_intro(lines[start + 1:end])
     # Parsing drops blank lines, "---" rules and empty "### " headings, so a section holding
     # only those has nothing to release.
-    pending = parse_section(lines[start + 1:end])
-    has_content = bool(pending[0] or any(pending[1].values()))
+    pending = parse_section(body_lines)
+    has_content = bool(intro or pending[0] or any(pending[1].values()))
     rest = lines[:start] + lines[end:]
-    target = next_version(version) if has_content else version
+    target = release_target(version) if has_content else version
     if has_content:
-        head = next((i for i, ln in enumerate(rest) if re.match(rf"^##\s+\[?{re.escape(target)}(?![\d.])", ln)), None)
+        # Read before the entry is created or changed, so it sees the file as written.
+        if needs_commit_notes(rest, version, target, pending[1]):
+            pending = (pending[0], parse_section(commit_bullets(version))[1])
+        head = heading_index(rest, target)
         if head is None:
             head = start
             rest[head:head] = [f"## {target}", ""]
-        # Link first, so the entries land below it instead of between heading and link.
+        # release_problem() guarantees the entry has no intro of its own in this case.
+        if intro:
+            rest[head + 1:head + 1] = ["", *intro, ""]
+        # Intro and link first, so the entries land below them.
         ensure_release_link(rest, target)
-        # +4 skips the heading, its blank line, the link line and the blank line after it.
-        body = head + 4
-        after = next((i for i in range(body, len(rest)) if rest[i].startswith("## ")), len(rest))
+        # The body starts after the link line and the blank line below it.
+        body = rest.index(release_link(target), head) + 2
+        after = section_end(rest, head)
         merged = render_section(pending, parse_section(rest[body:after]))
         # The last section of the file must not end in a blank line.
         if after == len(rest):
@@ -636,7 +797,7 @@ def fold_unreleased(args, version: str) -> str:
 
 
 def step_version(args) -> str:
-    heading("Step 4: Version, CHANGELOG, tag")
+    heading("Step 5: Version, CHANGELOG, tag")
     version = read_pkg().get("version", "")
     version = fold_unreleased(args, version)
     top = changelog_version() if args.publish else version  # dry run only announces the fold
@@ -644,14 +805,18 @@ def step_version(args) -> str:
         die("VERSION_MISMATCH", f"package.json version '{version}' != top CHANGELOG heading '{top}'")
     ok(f"package.json and CHANGELOG agree on {version}")
     tag = f"v{version}"
-    if tag_exists(tag):
-        # Version already released: roll forward instead of failing, so a
-        # re-run after new commits needs no manual bump.
-        version = bump_past_released_tag(args, version)
-        tag = f"v{version}"
-    # After the version is final, so a rolled-forward version gets its own anchor.
+    released = tag_exists(tag)
+    # Rolling forward from git log alone would publish an entry with no intro, so an already
+    # released version stops here (step_intro catches it first in a normal run).
+    if released:
+        message = f"git tag {tag} already exists: add '## Unreleased' with an intro to release again"
+        if args.publish:
+            die("TAG_EXISTS", message)
+        warn(message)
+    # After the version is final, so it gets its own anchor.
     link_release(args, version)
-    ok(f"tag {tag} does not exist")
+    if not released:
+        ok(f"tag {tag} does not exist")
     return version
 
 
@@ -661,65 +826,6 @@ def tag_exists(tag: str) -> bool:
         return True
     remote = run(["git", "ls-remote", "--tags", "origin", tag])
     return remote.returncode == 0 and bool(remote.stdout.strip())
-
-
-def bump_past_released_tag(args, version: str) -> str:
-    """The current version's tag already exists: bump to the next free minor.
-
-    Release notes for the new heading are the commit subjects since the old tag
-    (release-bookkeeping commits excluded), grouped by commit type, because the hand-written entry for
-    the old version belongs to the release that tag already published. Without
-    new commits there is nothing to release, so that case still fails.
-    """
-    old_tag = f"v{version}"
-    # Only a local tag gives a reliable commit range; an origin-only tag cannot be diffed.
-    if not run(["git", "tag", "-l", old_tag]).stdout.strip():
-        die("TAG_EXISTS", f"git tag {old_tag} exists on origin but not locally; run: git fetch --tags")
-    subjects = run(["git", "log", f"{old_tag}..HEAD", "--pretty=%s"]).stdout.splitlines()
-    notes = [s.strip() for s in subjects if s.strip() and not s.startswith("chore: release")]
-    if not notes:
-        die("TAG_EXISTS", f"git tag {old_tag} exists and there are no commits since; nothing new to release")
-    # Skip forward past any other already-used tags.
-    target = next_version(version)
-    while tag_exists(f"v{target}"):
-        target = next_version(target)
-    if not args.publish:
-        warn(f"tag {old_tag} already exists; a real run bumps to {target} with {len(notes)} commit subject(s) as notes")
-        return target
-    path = ROOT / "CHANGELOG.md"
-    lines = path.read_text(encoding="utf-8").splitlines()
-    # New entry goes above the newest existing "## " heading, below the intro.
-    head = next((i for i, ln in enumerate(lines) if ln.startswith("## ")), len(lines))
-    bullets = []
-    for note in notes:
-        # "feat(scope)!: x" is Added, "fix: x" is Fixed, "ci: x" is Internal (see
-        # COMMIT_GROUPS); the label matches the group.
-        group = next((g for kind, g in COMMIT_GROUPS if re.match(rf"{kind}(\([^)]*\))?!?:", note)), "Updated")
-        bullets.append(f"- {'Changed' if group == 'Updated' else group}: {note}")
-    older = head < len(lines)
-    lines[head:head] = [f"## {target}", ""] + render_section(parse_section(bullets))
-    # With no older entry below, the section's closing blank line would end the file.
-    if not older:
-        lines.pop()
-    # Linked before the commit below, so the release is one commit.
-    ensure_release_link(lines, target)
-    # The insert landed below the old top rule, leaving none between the new and old entry.
-    if head < len(lines):
-        rule_around(lines, head)
-    # newline="\n" keeps the file LF on Windows (see link_release).
-    path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
-    cmds = [
-        ["npm", "version", target, "--no-git-tag-version"],
-        ["git", "add", "-A"],
-        ["git", "commit", "-m", f"chore: release {target}"],
-    ]
-    for cmd in cmds:
-        res = run(cmd)
-        if res.returncode != 0:
-            print(tail(res))
-            die("GIT_FAILED", f"'{' '.join(cmd[:3])}' failed")
-    ok(f"tag {old_tag} already existed; bumped {version} -> {target} with {len(notes)} note(s) from git log; committed")
-    return target
 
 
 def step_push(args, version: str) -> None:
@@ -769,7 +875,7 @@ def url_errors() -> list:
 
 
 def step_store_checks() -> None:
-    heading("Step 5: Store metadata checks")
+    heading("Step 6: Store metadata checks")
     pkg = read_pkg()
     errors = []
     pub = pkg.get("publisher", "")
@@ -805,7 +911,7 @@ def step_store_checks() -> None:
 
 
 def step_build() -> None:
-    heading("Step 6: Manifest check and compile")
+    heading("Step 7: Manifest check and compile")
     for label, cmd in (
         ("manifest check", ["node", "scripts/checks/check_manifest.js"]),
         ("npm run compile", ["npm", "run", "compile"]),
@@ -818,7 +924,7 @@ def step_build() -> None:
 
 
 def step_package(version: str) -> Path:
-    heading("Step 7: Package .vsix")
+    heading("Step 8: Package .vsix")
     res = run(["npm", "run", "package"])
     vsix = ROOT / f"claude-chat-explorer-{version}.vsix"
     if res.returncode != 0 or not vsix.is_file():
@@ -876,7 +982,7 @@ def manual_urls(plan: dict, args, vsix: Path) -> None:
 
 def step_publish(args, plan: dict, version: str, vsix: Path) -> None:
     tag = f"v{version}"
-    heading("Step 8: Publish" if args.publish else "Step 8: Publish (dry run, nothing sent)")
+    heading("Step 9: Publish" if args.publish else "Step 9: Publish (dry run, nothing sent)")
     cmds = []
     manual_urls(plan, args, vsix)
     if plan["marketplace"] or not args.publish:
@@ -943,6 +1049,8 @@ def main() -> None:
     try:
         guarded("Prerequisites", step_prereqs, args)
         plan = step_tokens(args)
+        # Must stay ahead of "Working tree": that step commits, and the next one pushes.
+        guarded("Release intro", step_intro, args)
         guarded("Working tree", step_dirty, args)
         guarded("Branch and remote sync", step_tree, args)
         version = guarded("Version and CHANGELOG", step_version, args)

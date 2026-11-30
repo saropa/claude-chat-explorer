@@ -6,13 +6,16 @@ Newer releases are in [CHANGELOG.md](CHANGELOG.md).
 Full release history: <https://saropa.com/developers/saropa-chats/changelog/>
 
 <!--
-Maintenance: same layout and groups as CHANGELOG.md (see the comment at its top). This file is not
+Maintenance: same layout and groups as CHANGELOG.md (see the comment at its top): every release is
+heading, blank, short intro sentence, blank, saropa.com link, blank, groups. This file is not
 part of the packaged extension (.vscodeignore). scripts/checks/check_changelog_links.js validates it.
 -->
 
 ---
 
 ## 0.31.0
+
+File searches now find text mentions, and search ranking favors recent and live chats.
 
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-31-0)
 
@@ -27,6 +30,8 @@ part of the packaged extension (.vscodeignore). scripts/checks/check_changelog_l
 ---
 
 ## 0.30.0
+
+Project status becomes one Work table showing which chat created each branch and worktree.
 
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-30-0)
 
@@ -58,6 +63,8 @@ part of the packaged extension (.vscodeignore). scripts/checks/check_changelog_l
 
 ## 0.29.0
 
+Project status now shows the related chats for every worktree, branch and pull request.
+
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-29-0)
 
 ### Added
@@ -73,6 +80,8 @@ part of the packaged extension (.vscodeignore). scripts/checks/check_changelog_l
 ---
 
 ## 0.28.0
+
+Open Work becomes Project status, listing one repository's worktrees, branches and pull requests.
 
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-28-0)
 
@@ -95,6 +104,8 @@ part of the packaged extension (.vscodeignore). scripts/checks/check_changelog_l
 
 ## 0.27.0
 
+Search tips, sort and status filter moved to the view title bar.
+
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-27-0)
 
 ### Updated
@@ -110,6 +121,8 @@ part of the packaged extension (.vscodeignore). scripts/checks/check_changelog_l
 ---
 
 ## 0.26.0
+
+Open Work adds GitHub status, pull-request-only rows and icon buttons.
 
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-26-0)
 
@@ -131,6 +144,8 @@ part of the packaged extension (.vscodeignore). scripts/checks/check_changelog_l
 ---
 
 ## 0.25.1
+
+Fixes Open Work review states, false all-clear messages and unsafe Windows copy commands.
 
 [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-25-1)
 
