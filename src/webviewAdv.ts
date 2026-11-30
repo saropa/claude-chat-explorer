@@ -1,11 +1,17 @@
+import { fillPlain, localizeHtml, Tr } from './l10nTable';
+import { SIDEBAR_STRINGS } from './stringsSidebar';
+
 /** Search details: an ellipsis toggle under the search box that shows the When, Messages and scope rows (label left, control right). Sort and status live in the header icons. */
-export const ADV_HTML = `<div class="advr"><button type="button" class="opt" id="advb" title="Toggle search details" aria-label="Toggle search details" aria-expanded="false" aria-controls="adv"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="3.500" cy="8" r="1.200" fill="currentColor"/><circle cx="8" cy="8" r="1.200" fill="currentColor"/><circle cx="12.500" cy="8" r="1.200" fill="currentColor"/></svg><span class="advn" id="advn" hidden></span></button></div>
+export function advHtml(tr: Tr = fillPlain): string { // tr: the page translator
+  const t = localizeHtml(SIDEBAR_STRINGS, tr);
+  return `<div class="advr"><button type="button" class="opt" id="advb" title="${t.toggleDetails}" aria-label="${t.toggleDetails}" aria-expanded="false" aria-controls="adv"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="3.500" cy="8" r="1.200" fill="currentColor"/><circle cx="8" cy="8" r="1.200" fill="currentColor"/><circle cx="12.500" cy="8" r="1.200" fill="currentColor"/></svg><span class="advn" id="advn" hidden></span></button></div>
 <div id="adv" hidden>
-<label class="ar2" for="when" title="Only search sessions that had activity in this time range"><span class="lb2">sessions active during</span><select id="when" aria-label="sessions active during" title="Only search sessions that had activity in this time range"><option value="any">any time</option><option value="1h">last hour</option><option value="2h">last 2 hours</option><option value="4h">last 4 hours</option><option value="8h">last 8 hours</option><option value="today">today</option><option value="week" title="The last 7 days, counted back from now">this week</option><option value="workweek" title="Since Monday 00:00 of the current week">Work week (Mon-Sun)</option><option value="month">this month</option></select></label>
-<label class="ar2" for="msgs" title="Limit the search to the most recent messages of each session"><span class="lb2">messages to search</span><select id="msgs" aria-label="messages to search" title="Limit the search to the most recent messages of each session"><option value="0">all messages</option><option value="10">last 10</option><option value="25">last 25</option><option value="50">last 50</option><option value="100">last 100</option></select></label>
-<label class="ar2" for="frm" title="Match only your messages, only the agent's, or both"><span class="lb2">messages from</span><select id="frm" aria-label="messages from" title="Match only your messages, only the agent's, or both"><option value="both">both</option><option value="you">you</option><option value="agent">agent</option></select></label>
-<div class="ar2" role="group" aria-labelledby="lbsc" title="Which sessions the search covers"><span class="lb2" id="lbsc">search scope</span><div class="scr"><label class="al" title="Subs: include subagent sessions in search results"><input type="checkbox" id="subs" checked> Subs</label><label class="al" title="Archive: also search archived sessions (off: archived sessions are not matched)"><input type="checkbox" id="arc"> Archive</label><label class="al" title="External: search every project, not only this workspace"><input type="checkbox" id="all"> External</label></div></div>
+<label class="ar2" for="when" title="${t.whenTip}"><span class="lb2">${t.whenLabel}</span><select id="when" aria-label="${t.whenLabel}" title="${t.whenTip}"><option value="any">${t.whenAny}</option><option value="1h">${t.when1h}</option><option value="2h">${t.when2h}</option><option value="4h">${t.when4h}</option><option value="8h">${t.when8h}</option><option value="today">${t.whenToday}</option><option value="week" title="${t.whenWeekTip}">${t.whenWeek}</option><option value="workweek" title="${t.whenWorkWeekTip}">${t.whenWorkWeek}</option><option value="month">${t.whenMonth}</option></select></label>
+<label class="ar2" for="msgs" title="${t.msgsTip}"><span class="lb2">${t.msgsLabel}</span><select id="msgs" aria-label="${t.msgsLabel}" title="${t.msgsTip}"><option value="0">${t.msgsAll}</option><option value="10">${t.msgs10}</option><option value="25">${t.msgs25}</option><option value="50">${t.msgs50}</option><option value="100">${t.msgs100}</option></select></label>
+<label class="ar2" for="frm" title="${t.fromTip}"><span class="lb2">${t.fromLabel}</span><select id="frm" aria-label="${t.fromLabel}" title="${t.fromTip}"><option value="both">${t.fromBoth}</option><option value="you">${t.fromYou}</option><option value="agent">${t.fromAgent}</option></select></label>
+<div class="ar2" role="group" aria-labelledby="lbsc" title="${t.scopeTip}"><span class="lb2" id="lbsc">${t.scopeLabel}</span><div class="scr"><label class="al" title="${t.subsTip}"><input type="checkbox" id="subs" checked> ${t.subs}</label><label class="al" title="${t.archiveScopeTip}"><input type="checkbox" id="arc"> ${t.archiveScope}</label><label class="al" title="${t.externalTip}"><input type="checkbox" id="all"> ${t.external}</label></div></div>
 </div>`;
+}
 
 export const ADV_CSS = String.raw`
 .advr{display:flex;justify-content:flex-end;height:20px;margin-top:4px}
@@ -30,12 +36,12 @@ export const ADV_CSS = String.raw`
 export const ADV_JS = String.raw`
 const advb=$('advb'),adv=$('adv'),advn=$('advn');
 function selTxt(el){return el.options[el.selectedIndex].text.toLowerCase();}
-function advList(){const l=[];if(when.value!=='any')l.push('sessions active '+selTxt(when));if(msgSel.value!=='0')l.push('messages '+selTxt(msgSel));if(frm.value!=='both')l.push('messages from '+selTxt(frm));
-if(!subs.checked)l.push('subs off');if(arc.checked)l.push('archive on');if(all.checked)l.push('external');return l;}
-function advSync(){const l=advList(),n=l.length,o=!adv.hidden,t='Hidden settings changed: '+l.join(', ');
+function advList(){const l=[];if(when.value!=='any')l.push(msgFill(L_SIDEBAR.chipWhen,selTxt(when)));if(msgSel.value!=='0')l.push(msgFill(L_SIDEBAR.chipMsgs,selTxt(msgSel)));if(frm.value!=='both')l.push(msgFill(L_SIDEBAR.chipFrom,selTxt(frm)));
+if(!subs.checked)l.push(L_SIDEBAR.chipSubsOff);if(arc.checked)l.push(L_SIDEBAR.chipArchiveOn);if(all.checked)l.push(L_SIDEBAR.chipExternal);return l;}
+function advSync(){const l=advList(),n=l.length,o=!adv.hidden,t=msgFill(L_SIDEBAR.hiddenSettings,l.join(', '));
 advb.setAttribute('aria-expanded',o?'true':'false');advb.classList.toggle('on',o);
 advn.hidden=o||!n;advn.textContent=n;
-advb.title=!o&&n?'Toggle search details. '+t:'Toggle search details';advn.title=t;}
+advb.title=!o&&n?msgFill(L_SIDEBAR.toggleDetailsChanged,t):L_SIDEBAR.toggleDetails;advn.title=t;}
 function setOpts(w,l,f){when.value=w||'any';if(when.value!==(w||'any'))when.value='any';msgSel.value=String(l||0);if(msgSel.value!==String(l||0))msgSel.value='0';f=f==='claude'?'agent':f;frm.value=f||'both';if(frm.value!==(f||'both'))frm.value='both';advSync();}
 function advSet(o,save){adv.hidden=!o;advSync();if(save)vs.postMessage({type:'advOpen',open:o});}
 advb.addEventListener('click',()=>advSet(adv.hidden,true));

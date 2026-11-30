@@ -1,7 +1,8 @@
 import { randomBytes } from 'crypto';
 import { buildFormHtml, escHtml, OptEntry } from './optionsForm';
-
-export const OPT_TITLE = 'Saropa Chats: Options';
+import { fillPlain, localizeHtml, Tr } from './l10nTable';
+import { pageStrings } from './pageStrings';
+import { OPTIONS_STRINGS } from './stringsPanels';
 
 const CSS = `body{font-family:var(--vscode-font-family);font-size:var(--vscode-font-size);color:var(--vscode-foreground);background:var(--vscode-editor-background);margin:0;padding:16px 24px;max-width:820px}
 h1{font-size:1.4em;font-weight:600;margin:0 0 12px}h2{font-size:1.1em;font-weight:600;margin:20px 0 8px;padding-bottom:4px;border-bottom:1px solid var(--vscode-panel-border)}
@@ -13,17 +14,18 @@ button{background:var(--vscode-button-secondaryBackground);color:var(--vscode-bu
 button:hover{background:var(--vscode-button-secondaryHoverBackground)}button.rs[hidden]{display:none}
 footer{margin-top:24px;padding-top:12px;border-top:1px solid var(--vscode-panel-border)}`;
 
+// L_OPT and msgFill come from pageStrings, placed before this script. Errors go to textContent, so they need no escaping.
 const SCRIPT = `const vs=acquireVsCodeApi();
 const q=(s,r)=>(r||document).querySelector(s);
 const rowOf=(k)=>document.querySelector('[data-row="'+CSS.escape(k)+'"]');
 function showErr(k,m){const r=rowOf(k);if(!r)return;const e=q('.err',r);e.textContent=m||'';e.hidden=!m;}
 function read(c){const t=c.dataset.t;if(t==='boolean')return{ok:true,v:c.checked};
 if(t==='enum'||t==='string')return{ok:true,v:c.value};
-if(c.value.trim()==='')return{ok:false,m:'Enter a number.'};
-const n=Number(c.value);if(!isFinite(n))return{ok:false,m:'Must be a number.'};
-if(t==='integer'&&!Number.isInteger(n))return{ok:false,m:'Must be a whole number.'};
-if(c.min!==''&&n<Number(c.min))return{ok:false,m:'Must be at least '+c.min+'.'};
-if(c.max!==''&&n>Number(c.max))return{ok:false,m:'Must be at most '+c.max+'.'};
+if(c.value.trim()==='')return{ok:false,m:L_OPT.enterNumber};
+const n=Number(c.value);if(!isFinite(n))return{ok:false,m:L_OPT.mustBeNumber};
+if(t==='integer'&&!Number.isInteger(n))return{ok:false,m:L_OPT.mustBeWhole};
+if(c.min!==''&&n<Number(c.min))return{ok:false,m:msgFill(L_OPT.atLeast,c.min)};
+if(c.max!==''&&n>Number(c.max))return{ok:false,m:msgFill(L_OPT.atMost,c.max)};
 return{ok:true,v:n};}
 document.addEventListener('change',(ev)=>{const c=ev.target.closest('[data-k]');if(!c)return;const r=read(c);
 if(!r.ok){showErr(c.dataset.k,r.m);return;}showErr(c.dataset.k,'');vs.postMessage({type:'set',key:c.dataset.k,value:r.v});});
@@ -36,13 +38,14 @@ if(c.dataset.t==='boolean')c.checked=s.value===true;else if(document.activeEleme
 const b=q('[data-reset="'+CSS.escape(k)+'"]',rowOf(k));if(b)b.hidden=s.isDefault;showErr(k,s.error||'');}});
 vs.postMessage({type:'ready'});`;
 
-/** The Options page. Settings come from the manifest schema, never a hand list. */
-export function optionsHtml(entries: OptEntry[], values: Record<string, unknown>): string {
+/** The Options page. Settings come from the manifest schema, never a hand list. `tr`: hostTr on the host; default English. */
+export function optionsHtml(entries: OptEntry[], values: Record<string, unknown>, tr: Tr = fillPlain): string {
   const nonce = randomBytes(18).toString('base64url');
-  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${escHtml(OPT_TITLE)}</title>
+  const t = localizeHtml(OPTIONS_STRINGS, tr); // title, heading and footer button
+  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${t.title}</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';">
 <meta name="viewport" content="width=device-width, initial-scale=1"><style nonce="${nonce}">${CSS}</style></head><body>
-<h1>Options</h1><main>${buildFormHtml(entries, values)}</main>
-<footer><button type="button" id="open">Open in VS Code Settings</button></footer>
-<script nonce="${nonce}">${SCRIPT}</script></body></html>`;
+<h1>${t.heading}</h1><main>${buildFormHtml(entries, values, tr)}</main>
+<footer><button type="button" id="open">${t.openSettings}</button></footer>
+<script nonce="${nonce}">${pageStrings('options', tr)}${SCRIPT}</script></body></html>`;
 }

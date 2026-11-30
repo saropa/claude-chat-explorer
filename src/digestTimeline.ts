@@ -4,8 +4,9 @@
  * host command (digestRun.ts) fetches the digests from the worker and opens the text through the results-editor view.
  */
 import { Decision, Digest } from './digest';
-import { BUILD_TITLE, dayOf } from './digestMd';
+import { dayOf } from './digestMd';
 import { encodeDir, normPath } from './fileSessions';
+import { COMMAND_STRINGS } from './stringsCommands';
 
 /** One stored digest with the session file it came from, as the worker hands it to the timeline. */
 export interface TimelineSrc {
@@ -35,6 +36,9 @@ export interface TimelineText {
   empty: (project?: string) => string; // the empty state, with the command that builds digests
   counts: (decisions: number, sessions: number) => string; // the line under the heading
   sessionFile: string; // label before the session-file link
+  // Source tags of an entry line. Optional: a text set without them gets the English tags.
+  dialog?: string;
+  message?: (i?: number) => string; // i is the message number, when the digest stored one
 }
 
 /** Heading label of the unfiltered timeline, English; the host passes its translated label in TimelineText.all. */
@@ -45,10 +49,12 @@ export const DEFAULT_TIMELINE_TEXT: TimelineText = {
   all: ALL_PROJECTS,
   heading: (label) => `# Decisions timeline: ${label}`,
   empty: (project) => (project
-    ? `No digests of ${project} have decisions yet. Run "${BUILD_TITLE}" to build digests.`
-    : `No digests have decisions yet. Run "${BUILD_TITLE}" to build digests.`),
+    ? `No digests of ${project} have decisions yet. Run "${COMMAND_STRINGS.buildTitle}" to build digests.`
+    : `No digests have decisions yet. Run "${COMMAND_STRINGS.buildTitle}" to build digests.`),
   counts: (n, sessions) => `${n} decision${n === 1 ? '' : 's'} in ${sessions} session${sessions === 1 ? '' : 's'}, newest first.`,
   sessionFile: 'Session file:',
+  dialog: 'Dialog',
+  message: (i) => (i !== undefined ? `Message ${i}` : 'Message'),
 };
 
 /** The folder a digest belongs to: the folder the session started in, else its working folder (the same rule as the export). */
@@ -116,7 +122,8 @@ export function timelineDoc(srcs: TimelineSrc[], project?: string, projectLabel?
     const d = dayOf(it.at);
     // A new day starts a new group: the items are sorted, so each day's heading appears exactly once.
     if (d !== day) { day = d; lines.push('', `## ${d}`); }
-    const src = it.x.src === 'dialog' ? 'Dialog' : `Message${it.x.i !== undefined ? ' ' + it.x.i : ''}`;
+    // The source tag comes from the text set so it matches the language of the rest of the document.
+    const src = it.x.src === 'dialog' ? text.dialog ?? DEFAULT_TIMELINE_TEXT.dialog : (text.message ?? DEFAULT_TIMELINE_TEXT.message!)(it.x.i);
     lines.push('', `${clockOf(it.at)}  ${baseName(folderOf(it.s.d))} | ${oneLine(it.s.d.title)} | ${src}`);
     // The quote is exact: a Dialog shows its question and the chosen answer; every line of a multi-line quote is indented, never joined.
     const quote = it.x.src === 'dialog' ? `${oneLine(it.x.q ?? '')} → ${it.x.a}` : it.x.a;

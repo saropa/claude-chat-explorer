@@ -1,5 +1,7 @@
 /** Archive, mark-as-read and import actions, shared by the panel messages, the row context menu and the commands. */
 import * as vscode from 'vscode';
+import { hostTr } from './l10nHost';
+import { knownMessage } from './pageStrings';
 import { isSessionId } from './sessionId';
 import { readHidden, stateDbOf } from './stateDb';
 import { Store } from './store';
@@ -39,9 +41,10 @@ export class ArchiveActions {
   /** Read Claude Code's archived list once and merge it into ours; says exactly what it did or why it did nothing. */
   async importArchived(): Promise<void> {
     const r = await readHidden(stateDbOf(this.globalStorage));
-    if (!r.ok) { void vscode.window.showInformationMessage('Saropa Chats: nothing imported. ' + r.reason); return; }
+    // The reason is English text from stateDb (worker-safe); it is translated here, where it is shown.
+    if (!r.ok) { void vscode.window.showInformationMessage(vscode.l10n.t('Saropa Chats: nothing imported. {0}', knownMessage(r.reason, hostTr))); return; }
     const { added, already } = await this.store.addArchived(r.ids);
-    void vscode.window.showInformationMessage(`Imported ${added} archived sessions (${already} already archived)`);
+    void vscode.window.showInformationMessage(vscode.l10n.t('Imported {0} archived sessions ({1} already archived)', added, already));
     this.hooks.changed();
   }
 }

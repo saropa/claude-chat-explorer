@@ -33,9 +33,11 @@ export class FileSessionsBar implements vscode.Disposable {
       const reply = await this.svc.get(doc.uri.fsPath);
       if (vscode.window.activeTextEditor?.document !== doc) { return; } // the editor changed while waiting
       if (reply.indexing || reply.total < 1) { this.item.hide(); return; }
-      const s = reply.total === 1 ? 'session' : 'sessions';
       this.item.text = `$(comment-discussion) ${reply.total}`;
-      this.item.tooltip = `${reply.total} ${s} touched this file (${reply.edited} edited it). Click to search for them in the panel.`;
+      // Whole singular and plural sentences, so the translation can inflect every word around the count.
+      this.item.tooltip = reply.total === 1
+        ? vscode.l10n.t('{0} session touched this file ({1} edited it). Click to search for them in the panel.', reply.total, reply.edited)
+        : vscode.l10n.t('{0} sessions touched this file ({1} edited it). Click to search for them in the panel.', reply.total, reply.edited);
       this.item.show();
     } catch (e) { this.item.hide(); this.onError('file sessions status bar', e); }
   }

@@ -68,7 +68,8 @@ async function main() {
     check('page has the pill timer slot and the outcome line', page.body.includes('<i class="tm"></i>') && page.body.includes('id="note"') && page.body.includes('function tick()'));
     check('page reveals a chat by POST /focus from delegated listeners (no inline handlers)', script[1].includes("fetch('focus', { method: 'POST'") && script[1].includes("document.addEventListener('click'") && script[1].includes('dataset.ch') && !/\son(click|load)=/.test(page.body));
     const efn = /function elapsed\(ms\) \{[\s\S]*?\n\}/.exec(script[1]);
-    const elapsed = efn ? vm.runInNewContext('(' + efn[0].replace('function elapsed', 'function') + ')') : null;
+    // The function reads L_ACT and msgFill, so it runs after the page's own string declarations (English here).
+    const elapsed = efn ? vm.runInNewContext(require(path.join(OUT, 'pageStrings.js')).pageStrings('activity') + '\n(' + efn[0].replace('function elapsed', 'function') + ')') : null;
     check('elapsed time reads 45s, 4m 12s, 1h 5m and never goes negative', elapsed && elapsed(45000) === '45s' && elapsed(252000) === '4m 12s' && elapsed(3900000) === '1h 5m' && elapsed(-5000) === '0s');
     // POST /focus: the one request that changes anything. Every refusal is a plain 404; a handler failure is a 500 the page can show.
     const focusUrl = url + 'focus', origin = 'http://127.0.0.1:' + new URL(url).port, json = { 'Content-Type': 'application/json' };

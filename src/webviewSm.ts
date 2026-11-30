@@ -1,4 +1,6 @@
 /** The Session Manager header menu: a button beside the collapse header that opens a small popover (same popover engine as the Activity gear). */
+import { fillPlain, localizeHtml, Tr } from './l10nTable';
+import { SIDEBAR_STRINGS } from './stringsSidebar';
 
 /** Header row and menu-button styling. The button is a sibling of #smh, so clicking it never collapses the section. */
 export const SM_CSS = `
@@ -26,23 +28,29 @@ export const SM_CMD_MSG = 'smCmd';
  * whitelist: the page sends only a key, and the host looks the command id up here, so the page can never name an arbitrary command.
  * Every command listed shows its own outcome (picker, modal, message), so the menu adds no feedback of its own.
  */
-export const SM_CMD_ITEMS: Array<{ key: string; label: string; title: string; cmd: string } | null> = [
-  { key: 'build', label: 'Build session digests', title: 'Summarize each session into a digest, with a cost estimate and confirmation first', cmd: 'saropaChats.buildDigests' },
-  { key: 'export', label: 'Export session digests to project', title: 'Write the digests as Markdown files into the project folder', cmd: 'saropaChats.exportDigests' },
-  { key: 'timeline', label: 'Show decisions timeline', title: 'Open the decisions found in the digests as a timeline', cmd: 'saropaChats.showDecisionsTimeline' },
+// label and title name entries of SIDEBAR_STRINGS, so the markup can be built in any language from this one list.
+export const SM_CMD_ITEMS: Array<{ key: string; label: keyof typeof SIDEBAR_STRINGS; title: keyof typeof SIDEBAR_STRINGS; cmd: string } | null> = [
+  { key: 'build', label: 'buildDigests', title: 'buildDigestsTip', cmd: 'saropaChats.buildDigests' },
+  { key: 'export', label: 'exportDigests', title: 'exportDigestsTip', cmd: 'saropaChats.exportDigests' },
+  { key: 'timeline', label: 'timeline', title: 'timelineTip', cmd: 'saropaChats.showDecisionsTimeline' },
   null,
-  { key: 'tiny', label: 'Archive empty and tiny sessions', title: 'Archive sessions with no or very few messages, after a confirmation (nothing is deleted)', cmd: 'saropaChats.archiveTiny' },
+  { key: 'tiny', label: 'archiveTiny', title: 'archiveTinyTip', cmd: 'saropaChats.archiveTiny' },
   null,
-  { key: 'usage', label: 'Usage summary', title: 'Session cost per day, week, project and model', cmd: 'saropaChats.usageSummary' },
-  { key: 'editor', label: 'Open results in editor', title: 'Open the current search results as a document', cmd: 'saropaChats.openResultsInEditor' },
+  { key: 'usage', label: 'usageSummary', title: 'usageSummaryTip', cmd: 'saropaChats.usageSummary' },
+  { key: 'editor', label: 'openResults', title: 'openResultsTip', cmd: 'saropaChats.openResultsInEditor' },
 ];
 
 /** Markup of the command items: buttons with a data-key (the page script reads it) and role=separator dividers between groups. */
-const CMD_ITEMS_HTML = SM_CMD_ITEMS.map((i) => (i ? `<button type="button" class="acto smc" id="smc-${i.key}" data-key="${i.key}" title="${i.title}">${i.label}</button>` : '<div class="smsep" role="separator"></div>')).join('');
+const cmdItemsHtml = (t: Record<keyof typeof SIDEBAR_STRINGS, string>): string => SM_CMD_ITEMS.map((i) => (i ? `<button type="button" class="acto smc" id="smc-${i.key}" data-key="${i.key}" title="${t[i.title]}">${t[i.label]}</button>` : '<div class="smsep" role="separator"></div>')).join('');
 
 /** The menu button (three dots) and its popover. Groups, top to bottom: titles and digests, cleanup, views, then the Keep warm toggle. Wording: "Generate", not "Regenerate". */
-export const SM_MENU_HTML = `<div class="pw"><button type="button" id="smm" title="Session Manager menu" aria-label="Session Manager menu" aria-haspopup="true" aria-expanded="false" aria-controls="smmm"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="3" cy="8" r="1.3" fill="currentColor"/><circle cx="8" cy="8" r="1.3" fill="currentColor"/><circle cx="13" cy="8" r="1.3" fill="currentColor"/></svg></button>
-<div id="smmm" class="pop" role="group" aria-label="Session Manager menu" hidden><button type="button" class="acto" id="smgen" title="Write new titles for your sessions, with a preview and a backup first">Generate session titles</button>${CMD_ITEMS_HTML}<div class="smsep" role="separator"></div><button type="button" class="acto" id="smkw" role="menuitemcheckbox" aria-checked="false" title="Ping idle Claude sessions before the prompt cache expires (installs a Stop hook in Claude settings)"><span class="smck" aria-hidden="true">&#10003;</span>Keep Claude sessions warm</button></div></div>`;
+export function smMenuHtml(tr: Tr = fillPlain): string { // tr: the page translator
+  const t = localizeHtml(SIDEBAR_STRINGS, tr);
+  return `<div class="pw"><button type="button" id="smm" title="${t.menu}" aria-label="${t.menu}" aria-haspopup="true" aria-expanded="false" aria-controls="smmm"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="3" cy="8" r="1.3" fill="currentColor"/><circle cx="8" cy="8" r="1.3" fill="currentColor"/><circle cx="13" cy="8" r="1.3" fill="currentColor"/></svg></button>
+<div id="smmm" class="pop" role="group" aria-label="${t.menu}" hidden><button type="button" class="acto" id="smgen" title="${t.generateTitlesTip}">${t.generateTitles}</button>${cmdItemsHtml(t)}<div class="smsep" role="separator"></div><button type="button" class="acto" id="smkw" role="menuitemcheckbox" aria-checked="false" title="${t.keepWarmTip}"><span class="smck" aria-hidden="true">&#10003;</span>${t.keepWarm}</button></div></div>`;
+}
+/** The English markup, for the checks and any caller without a translator. */
+export const SM_MENU_HTML = smMenuHtml();
 
 /**
  * Wires the menu. Needs makePop (POP_JS) and `vs` from the list page's script; without them it does nothing.

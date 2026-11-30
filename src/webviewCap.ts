@@ -12,16 +12,15 @@ export const CAP_CSS = String.raw`
 
 export const CAP_JS = String.raw`
 const WARN_SVG='<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"><path d="M8 2l6.500 11.500h-13zM8 6.500v3.200M8 11.600v.4"/></svg>';
-const WARN_TXT='The result set only contains a subset of all matches. Be more specific in your search to narrow down the results.';
 let tot=null,capN=500;
 function nf(n){return Number(n).toLocaleString();}
-function capBox(line,cls){return '<div class="cn'+(cls||'')+'">'+(line?'<div class="cl">'+esc(line)+'</div>':'')+'<div class="cw">'+WARN_SVG+'<span>'+WARN_TXT+'</span></div></div>';}
+function capBox(line,cls){return '<div class="cn'+(cls||'')+'">'+(line?'<div class="cl">'+esc(line)+'</div>':'')+'<div class="cw">'+WARN_SVG+'<span>'+esc(L_SIDEBAR.subsetWarning)+'</span></div></div>';}
 function capSearch(){const m=tot.hitsCapped?nf(1000000)+'+':nf(tot.totalHits);
-return 'Showing the top '+nf(tot.max)+' of '+nf(tot.totalChats)+' sessions ('+m+(tot.totalHits===1&&!tot.hitsCapped?' match':' matches')+')';}
+return msgFill(tot.totalHits===1&&!tot.hitsCapped?L_SIDEBAR.topSessionsMatch:L_SIDEBAR.topSessionsMatches,nf(tot.max),nf(tot.totalChats),m);}
 function capSess(){return sessOn&&!!sess&&!hasResults&&sess.total>sess.rows.length;}
 function capShown(){return hasResults?!!(tot&&tot.capped):capSess();}
 function capHtml(){if(hasResults)return tot&&tot.capped?capBox(capSearch()):'';
-return capSess()?capBox('Showing the first '+nf(sess.rows.length)+' of '+nf(sess.total)+' sessions'):'';}
+return capSess()?capBox(msgFill(L_SIDEBAR.firstSessions,nf(sess.rows.length),nf(sess.total))):'';}
 function capArch(){if(hasResults)return tot&&tot.capped?capBox('','in'):'';
-const d=sess;return sessOn&&d&&!lastQ&&d.archTotal>(d.arch||[]).length?capBox('Showing the first '+nf(d.arch.length)+' of '+nf(d.archTotal)+' archived sessions','in'):'';}
+const d=sess;return sessOn&&d&&!lastQ&&d.archTotal>(d.arch||[]).length?capBox(msgFill(L_SIDEBAR.firstArchived,nf(d.arch.length),nf(d.archTotal)),'in'):'';}
 `;

@@ -4,6 +4,8 @@ import * as vscode from 'vscode';
 import { fileQuery } from './fileQuery';
 import { FileSessionsBar, SHOW_CMD } from './fileSessionsBar';
 import { FileSessionsService } from './fileSessionsService';
+import { hostTr } from './l10nHost';
+import { knownMessage } from './pageStrings';
 
 export interface FileSessionsHost {
   client: { request(m: { [k: string]: unknown }, background?: boolean): Promise<any> };
@@ -25,10 +27,13 @@ function targetUri(arg: unknown): vscode.Uri | undefined {
 async function show(host: FileSessionsHost, arg: unknown): Promise<void> {
   try {
     const uri = targetUri(arg);
-    if (!uri) { void vscode.window.showInformationMessage('Open a file first.'); return; }
-    if (uri.scheme !== 'file' || !fs.existsSync(uri.fsPath)) { void vscode.window.showInformationMessage('No session has touched this file yet.'); return; }
+    // No argument and no active editor: there is no file to search for.
+    if (!uri) { void vscode.window.showInformationMessage(vscode.l10n.t('Open a file first.')); return; }
+    // Untitled or deleted files have no sessions to find.
+    if (uri.scheme !== 'file' || !fs.existsSync(uri.fsPath)) { void vscode.window.showInformationMessage(vscode.l10n.t('No session has touched this file yet.')); return; }
     await host.showQuery(fileQuery(uri.fsPath, roots()));
-  } catch (e) { host.log('file sessions', e); void vscode.window.showErrorMessage('Could not search sessions for this file: ' + (e as Error).message); }
+  // Known worker errors are translated; other error text passes through unchanged.
+  } catch (e) { host.log('file sessions', e); void vscode.window.showErrorMessage(vscode.l10n.t('Could not search sessions for this file: {0}', knownMessage((e as Error).message, hostTr))); }
 }
 
 /** Register the command and the status bar item. */

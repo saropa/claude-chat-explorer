@@ -5,10 +5,13 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..', '..');
 const OUT = process.env.CCS_OUT || path.join(ROOT, 'out');
 const { CTX_JS, CTX_CSS } = require(path.join(OUT, 'webviewCtx.js'));
+// The fragments read the page's string tables and fill helpers, so each is evaluated after the page's own table source.
+const PAGE_STRINGS = require(path.join(OUT, 'pageStrings.js')).pageStrings('sidebar');
+const { SIDEBAR_STRINGS } = require(path.join(OUT, 'stringsSidebar.js'));
 const failures = [];
 const check = (what, cond) => { if (!cond) { failures.push(what); } };
 
-const make = new Function('esc', 'tokTotalText', 'return (function(){' + CTX_JS + '\nreturn {ringHtml, setMax(n){ringMax=n;}};})()');
+const make = new Function('esc', 'tokTotalText', PAGE_STRINGS + 'return (function(){' + CTX_JS + '\nreturn {ringHtml, setMax(n){ringMax=n;}};})()');
 const ring = make((x) => String(x), (t) => 'in ' + t.input);
 const html = (tokens, max) => { if (max) { ring.setMax(max); } return ring.ringHtml(tokens === undefined ? {} : { ctx: { tokens } }); };
 
@@ -29,7 +32,7 @@ check('ring CSS uses theme variables and has warning and error colors', /\.rg\.r
 const { dotAttrs } = require(path.join(OUT, 'group.js'));
 const { dotText } = require(path.join(OUT, 'group.js'));
 const makeSlot = new Function('esc', 'tokTotalText', 'dots', 'decorated', 'dotAttrs', 'dotHtml', 'dotText',
-  'return (function(){' + CTX_JS + '\nreturn {slotHtml, setMax(n){ringMax=n;}};})()');
+  PAGE_STRINGS + 'return (function(){' + CTX_JS + '\nreturn {slotHtml, setMax(n){ringMax=n;}};})()');
 const dots = { live: { s: 'running' }, multi: { s: 'waiting', also: ['running'] } };
 // dotHtml stub mirrors the real one (role=img with the status words) so the slot's aria-hidden rewrite is exercised on the real attribute shape.
 const slot = makeSlot((x) => String(x), () => '', dots, (r) => !!dots[r.id], dotAttrs, (id) => '<span ' + dotAttrs(dots[id]) + ' role="img" aria-label="' + dotText(dots[id]) + '" data-tip="t"></span>', dotText);
@@ -49,7 +52,7 @@ check('an undecorated row with a ring is named by context alone (no status to an
 check('a slot without a ring is not a button and keeps the dot role=img name', !/role="button"|data-a=/.test(slot.slotHtml({ id: 'live' })) && /class="dot running" role="img" aria-label="Running"/.test(slot.slotHtml({ id: 'live' })));
 // Popover body: tipCtx (stubbed kv/tokText from the shared scope) with the token bar under its heading, colored by the ring's steps.
 const makePopBody = new Function('esc', 'tokTotalText', 'kv', 'tokText', 'XI',
-  'return (function(){' + CTX_JS + '\nreturn {ctxPopHtml, tipCtx, setMax(n){ringMax=n;}};})()');
+  PAGE_STRINGS + 'return (function(){' + CTX_JS + '\nreturn {ctxPopHtml, tipCtx, setMax(n){ringMax=n;}};})()');
 const pb = makePopBody((x) => String(x), () => '', (rows) => '<dl>' + rows.filter((x) => x[1] !== '').map((x) => '<dt>' + x[0] + '</dt><dd>' + x[1] + '</dd>').join('') + '</dl>', (n) => String(n), { play: '' });
 pb.setMax(300000);
 const pr = { ctx: { tokens: 240000, pct: 24, window: 1000000, model: 'opus', comp: 2, pend: true, approx: false } };
@@ -81,7 +84,7 @@ function ctxRig() {
   // ResizeObserver stub: records each callback so the check can fire a results-area resize.
   function RObs(cb) { RO.push(cb); this.observe = () => {}; }
   const f = new Function('document', 'window', '$', 'resOf', 'openId', 'tipHide', 'res', 'XI', 'esc', 'tokTotalText', 'kv', 'tokText', 'ResizeObserver',
-    POP_JS + '\n' + CTX_JS + '\n' + CTX_POP_JS + '\nringMax=300000;return {ctxOpen, ctxSync, ctxClose, makePop, ctxId:()=>ctxId, ctxRefocus:()=>ctxRefocus};');
+    PAGE_STRINGS + POP_JS + '\n' + CTX_JS + '\n' + CTX_POP_JS + '\nringMax=300000;return {ctxOpen, ctxSync, ctxClose, makePop, ctxId:()=>ctxId, ctxRefocus:()=>ctxRefocus};');
   const api = f(doc, win, () => popEl, (id) => rows[id], () => {}, () => {}, { getBoundingClientRect: () => ({ top: 0, bottom: 800 }) }, { play: '' }, (x) => String(x), () => '',
     (r) => '<dl>' + r.filter((x) => x[1] !== '').map((x) => '<dt>' + x[0] + '</dt><dd>' + x[1] + '</dd>').join('') + '</dl>', (n) => String(n), RObs);
   return Object.assign(rig, { api, L, WL, RO, rows, rect, popEl, slot, doc, mkSlot });
@@ -161,7 +164,7 @@ check('keyboard open of an empty popover focuses the dialog itself', cx.popEl.fo
 cx.api.ctxClose(false);
 // Static source assertions for items the fake DOM cannot render: dialog naming, open-row fallback, high-contrast and forced-colors rules.
 const webSrc = fs.readFileSync(path.join(ROOT, 'src', 'webview.ts'), 'utf8');
-check('the popover is a dialog labelled by its heading id, and both the details and the empty message carry that id', /id="ctxp" class="pop tipc" role="dialog" aria-labelledby="ctxh" tabindex="-1"/.test(webSrc) && /id="ctxh">No context data/.test(CTX_JS) && CTX_JS.includes(`replace('<b>','<b id="ctxh">')`));
+check('the popover is a dialog labelled by its heading id, and both the details and the empty message carry that id', /id="ctxp" class="pop tipc" role="dialog" aria-labelledby="ctxh" tabindex="-1"/.test(webSrc) && CTX_JS.includes(`id="ctxh">'+esc(L_SIDEBAR.ctxNone)`) && SIDEBAR_STRINGS.ctxNone.startsWith('No context data') && CTX_JS.includes(`replace('<b>','<b id="ctxh">')`));
 const xCss = require(path.join(OUT, 'webviewExpandCss.js')).EXPAND_CSS;
 check('open rows have a fallback for engines without the lh unit, using an explicit title line height', xCss.includes('@supports not (height:1lh){.r.open .hd{--tlh:1.25}.r.open .hd .t{line-height:var(--tlh)}.r.open .hd .rc{margin-top:calc((var(--tlh) * 1em + 2 * var(--tpy) - var(--rs)) / 2)}}') && xCss.includes('.r.open .hd{align-items:flex-start'));
 const hc = (sel) => CTX_CSS.includes('body.vscode-high-contrast ' + sel) && CTX_CSS.includes('body.vscode-high-contrast-light ' + sel);

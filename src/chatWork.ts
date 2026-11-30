@@ -6,6 +6,9 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { ChatFacts, ChatHit, ChatHits, MadeOut } from './chatFacts';
 import { HintWt, PrLive, WorkHint } from './gitLive';
+import { fillPlain, Tr } from './l10nTable';
+import { knownMessage } from './pageStrings';
+import { STATUS_STRINGS } from './stringsStatus';
 import { defaultBranchOf, Ctx, git, probe, repoOf } from './wipGit';
 import { Exec, realExec } from './wipExec';
 import { PrCache } from './wipPrs';
@@ -15,7 +18,8 @@ const GIT_MS = 5000, GH_MS = 8000, TTL_MS = 20000;
 const MAX_CREATED_SHOWN = 40, MAX_MENTIONS_SHOWN = 30, MAX_HINT = 80;
 
 export interface Request { (m: { [k: string]: unknown }): Promise<any>; }
-export interface WorkDeps { request: Request; exec: Exec; ghExec: Exec; cache: PrCache; folders: () => string[]; prsOn: () => boolean; now?: () => number; }
+export interface WorkDeps { request: Request; exec: Exec; ghExec: Exec; cache: PrCache; folders: () => string[]; prsOn: () => boolean; now?: () => number;
+  tr?: Tr; } // translator of the card's text (badge, tooltips, mention notes); the host passes hostTr, default English
 
 /** One thing the chat made or ran in. state: 'exists', or 'removed' (created, now gone). how: 'created', 'cwd', 'branch' (the rows record it) or 'subagent'. */
 export interface WorkItem {
@@ -39,17 +43,19 @@ const baseOf = (p: string): string => p.replace(/\\/g, '/').replace(/\/+$/, '').
 const norm = (p: string): string => p.replace(/\\/g, '/').replace(/\/+$/, '');
 const pad = (n: number): string => String(n).padStart(2, '0');
 /** Local date and time of a receipt, for the badge ("2026-10-11 00:40"). */
-export const localTime = (ms: number): string => {
-  if (!(ms > 0)) { return 'an unknown time'; }
+export const localTime = (ms: number, tr: Tr = fillPlain): string => {
+  if (!(ms > 0)) { return tr(STATUS_STRINGS.unknownMoment); }
   const d = new Date(ms);
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 
-/** The tooltip of a creator hit: command, tool_use id, transcript and line. */
-export function receiptTip(h: ChatHit): string {
+/** The tooltip of a creator hit: command, tool_use id, transcript and line. The matcher's note is English until here. */
+export function receiptTip(h: ChatHit, tr: Tr = fillPlain): string {
   const r = h.rc[0];
-  if (!r) { return h.note ?? ''; }
-  return ['Created by a tool call at ' + localTime(r.t), 'Command: ' + r.c.replace(/\s+/g, ' ').slice(0, 300), 'tool_use: ' + r.u, 'Transcript: ' + r.f + ' line ' + r.l + (r.a ? ' (subagent ' + r.a.slice(0, 8) + ')' : '')].join('\n');
+  if (!r) { return knownMessage(h.note ?? '', tr); }
+  const where = r.a ? tr(STATUS_STRINGS.receiptTranscriptAgent, r.f, r.l, r.a.slice(0, 8)) : tr(STATUS_STRINGS.receiptTranscript, r.f, r.l);
+  // "tool_use" is the transcript's own field name and is not translated.
+  return [tr(STATUS_STRINGS.receiptAt, localTime(r.t, tr)), tr(STATUS_STRINGS.receiptCommand, r.c.replace(/\s+/g, ' ').slice(0, 300)), 'tool_use: ' + r.u, where].join('\n');
 }
 
 interface Repo { top: string; common: string; main: string; wts: RelWt[]; missing: Set<string>; locals: Set<string>; remotes: Set<string>; def: string; }
@@ -146,27 +152,29 @@ export class ChatWork {
   private facts(f: ChatFacts, repo: Repo, wts: RelWt[], pair: Map<string, string>, hits: ChatHits, prs?: Map<string, { number: number; title: string; draft: boolean; review: string; url?: string }>): ChatWorkFacts {
     const prOf = (b: string): WorkItem['pr'] => { const p = b && prs ? prs.get(b) : undefined; return p ? { number: p.number, title: p.title, draft: p.draft, review: p.review, url: p.url } : undefined; };
     const mainBranch = repo.wts.find((x) => x.main)?.branch ?? '';
+    // Everything built here is shown on the sidebar card, so it is translated now; matcher notes arrive in English.
+    const tr = this.d.tr ?? fillPlain, note = (h: ChatHit): string => knownMessage(h.note ?? '', tr);
     const items: WorkItem[] = [], mentions: MentionItem[] = [], branchOfWt = new Set<string>();
     for (const w of wts) {
       const h = hits.w[w.k];
       if (!h) { continue; }
       const branch = w.branch || pair.get(w.k) || '';
-      if (h.conf !== 'certain') { mentions.push({ name: w.name, note: h.note ?? h.why }); continue; }
+      if (h.conf !== 'certain') { mentions.push({ name: w.name, note: note(h) || h.why }); continue; }
       const exists = repo.wts.includes(w) && !repo.missing.has(norm(w.path));
       if (w.main && !h.cr) { continue; } // working in the main checkout is the baseline, not news
       const at = h.rc[0]?.t ?? 0;
-      items.push({ kind: 'wt', name: w.name, branch, path: w.path, state: exists ? 'exists' : 'removed', how: h.cr ? 'created' : h.why === 'subagent' ? 'subagent' : h.why === 'cwd' ? 'cwd' : 'branch', at, main: w.main, pr: prOf(branch), tip: h.cr ? receiptTip(h) : (h.note ?? '') });
+      items.push({ kind: 'wt', name: w.name, branch, path: w.path, state: exists ? 'exists' : 'removed', how: h.cr ? 'created' : h.why === 'subagent' ? 'subagent' : h.why === 'cwd' ? 'cwd' : 'branch', at, main: w.main, pr: prOf(branch), tip: h.cr ? receiptTip(h, tr) : note(h) });
       if (branch) { branchOfWt.add(branch); }
     }
     for (const [n, h] of Object.entries(hits.b)) {
       if (branchOfWt.has(n)) {
         const it = items.find((x) => x.branch === n);
-        if (it && h.cr && it.how !== 'created') { it.how = 'created'; it.at = h.rc[0]?.t ?? it.at; it.tip = receiptTip(h); }
+        if (it && h.cr && it.how !== 'created') { it.how = 'created'; it.at = h.rc[0]?.t ?? it.at; it.tip = receiptTip(h, tr); }
         continue;
       }
-      if (h.conf !== 'certain') { mentions.push({ name: n, note: h.note ?? h.why }); continue; }
+      if (h.conf !== 'certain') { mentions.push({ name: n, note: note(h) || h.why }); continue; }
       if ((n === repo.def || n === mainBranch) && !h.cr) { continue; } // the branch of the main checkout is the baseline
-      items.push({ kind: 'br', name: n, branch: n, path: '', state: repo.locals.has(n) || repo.remotes.has(n) ? 'exists' : 'removed', how: h.cr ? 'created' : h.why === 'subagent' ? 'subagent' : 'branch', at: h.rc[0]?.t ?? 0, main: false, pr: prOf(n), tip: h.cr ? receiptTip(h) : (h.note ?? '') });
+      items.push({ kind: 'br', name: n, branch: n, path: '', state: repo.locals.has(n) || repo.remotes.has(n) ? 'exists' : 'removed', how: h.cr ? 'created' : h.why === 'subagent' ? 'subagent' : 'branch', at: h.rc[0]?.t ?? 0, main: false, pr: prOf(n), tip: h.cr ? receiptTip(h, tr) : note(h) });
     }
     const created = items.filter((x) => x.how === 'created').sort((a, b) => Number(b.state === 'exists') - Number(a.state === 'exists') || b.at - a.at);
     const worked = items.filter((x) => x.how !== 'created');
@@ -179,10 +187,16 @@ export class ChatWork {
     const how = createdPick ? 'created' : cwdPick ? 'cwd' : branchPick ? 'branch' : '';
     const cwd = pick?.path || f.cwd;
     const badgeOf = created.find((x) => x === pick) ?? created[0];
-    const badge = badgeOf ? `created ${badgeOf.branch ? 'branch ' + badgeOf.branch : 'worktree ' + badgeOf.name} at ${localTime(badgeOf.at)}${badgeOf.state === 'removed' ? ' (now removed)' : ''}` : '';
+    // One whole sentence for each of branch or worktree, still there or removed.
+    const badgeText = (x: WorkItem): string => {
+      const gone = x.state === 'removed';
+      const text = x.branch ? (gone ? STATUS_STRINGS.badgeBranchGone : STATUS_STRINGS.badgeBranch) : (gone ? STATUS_STRINGS.badgeWorktreeGone : STATUS_STRINGS.badgeWorktree);
+      return tr(text, x.branch || x.name, localTime(x.at, tr));
+    };
+    const badge = badgeOf ? badgeText(badgeOf) : '';
     const view: WorkView = {
       badge, folder: pick?.path ?? '', branch: pick?.branch ?? '', how,
-      created: created.slice(0, MAX_CREATED_SHOWN).map((x) => ({ kind: x.kind, name: x.name, branch: x.branch, state: x.state, at: localTime(x.at), pr: x.pr && { number: x.pr.number, title: x.pr.title, draft: x.pr.draft, review: x.pr.review }, tip: x.tip })),
+      created: created.slice(0, MAX_CREATED_SHOWN).map((x) => ({ kind: x.kind, name: x.name, branch: x.branch, state: x.state, at: localTime(x.at, tr), pr: x.pr && { number: x.pr.number, title: x.pr.title, draft: x.pr.draft, review: x.pr.review }, tip: x.tip })),
       createdTotal: created.length, createdGone: created.filter((x) => x.state === 'removed').length,
       worked: worked.slice(0, 10).map((x) => ({ name: x.name, branch: x.branch, how: x.how, state: x.state, pr: x.pr && { number: x.pr.number, title: x.pr.title, draft: x.pr.draft, review: x.pr.review } })),
       mentions: mentions.slice(0, MAX_MENTIONS_SHOWN), mentionsTotal: mentions.length,

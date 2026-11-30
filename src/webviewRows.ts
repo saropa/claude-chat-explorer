@@ -55,25 +55,29 @@ export const ROWS_CSS = BASE + tier(T.compact, COMPACT) + tier('(max-width:520px
 export const ROWS_JS = String.raw`
 const SUBG='<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.400" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2.500v6.500a3 3 0 0 0 3 3h5"/><path d="M10 9.500l2.500 2.500-2.500 2.500"/></svg>';
 let mOpen=new Set();
-function saPill(t,k){const n=t||'subagent';
-return '<span class="sa" role="img" aria-label="Subagent: '+esc(n)+'"'+(k?' data-tip="'+k+'"':'')+'>'+SUBG+'<span>'+esc(n)+'</span></span>';}
+function saPill(t,k){const n=t||L_SIDEBAR.subagent;
+return '<span class="sa" role="img" aria-label="'+esc(msgFill(L_SIDEBAR.subagentNamed,n))+'"'+(k?' data-tip="'+k+'"':'')+'>'+SUBG+'<span>'+esc(n)+'</span></span>';}
 function mkey(s){return s.replace(/^…/,'').replace(/\s+/g,' ').slice(0,96);}
 function mgroups(r,e){const m=new Map(),out=[],lk=mkey(r.snippet||'');
 e.items.forEach((it,i)=>{if(i===0)return;const k=mkey(it.snippet),g=m.get(k);
 if(g){g.n.push(it);return;}const n={i:i,it:it,n:[it],same:k===lk};m.set(k,n);out.push(n);});return out;}
-function whoHtml(it){return it.sub!==undefined?saPill(it.sub):'<span class="who" data-tip="Who wrote this message">'+(it.role==='user'?'You':'Agent')+'</span>';}
+function whoHtml(it){return it.sub!==undefined?saPill(it.sub):'<span class="who" data-tip="'+esc(L_SIDEBAR.who)+'">'+esc(it.role==='user'?L_SIDEBAR.you:L_SIDEBAR.agent)+'</span>';}
+/* "N messages with this text": the badge of collapsed duplicates, also the heading of their tooltip */
+function sameN(n){return msgPlural(n,L_SIDEBAR.sameTextOne,L_SIDEBAR.sameTextMany);}
 function miHtml(g){const it=g.it,n=g.n.length,now=Date.now();
 return '<li class="mi" data-i="'+g.i+'" data-tip="k:item"><div class="mih">'+whoHtml(it)+'<span class="d">'+esc(it.desc||'')+'</span>'
-+(n>1?'<span class="xn" role="img" aria-label="'+n+' messages with this text" data-tip="'+n+' messages with this text">×'+n+'</span>':'')
-+'<span class="mp" role="img" aria-label="'+agoLong(it.ts,now)+'" data-tip="'+agoLong(it.ts,now)+'">'+agoShort(it.ts,now)+'</span></div>'
-+(g.same?'<div class="mib same">Same text as the latest match</div>':'<div class="mib">'+snip(it)+'</div>')+'</li>';}
-function mlHtml(r){const e=ex[r.id],a=' id="ml-'+esc(r.id)+'" aria-label="Other matches in '+esc(r.title)+'"';
-if(!e)return '<ul class="ml"'+a+'><li class="ld">Loading…</li></ul>';
++(n>1?'<span class="xn" role="img" aria-label="'+esc(sameN(n))+'" data-tip="'+esc(sameN(n))+'">×'+n+'</span>':'')
++'<span class="mp" role="img" aria-label="'+esc(agoLong(it.ts,now))+'" data-tip="'+esc(agoLong(it.ts,now))+'">'+esc(agoShort(it.ts,now))+'</span></div>'
++(g.same?'<div class="mib same">'+esc(L_SIDEBAR.sameAsLatest)+'</div>':'<div class="mib">'+snip(it)+'</div>')+'</li>';}
+function mlHtml(r){const e=ex[r.id],a=' id="ml-'+esc(r.id)+'" aria-label="'+esc(msgFill(L_SIDEBAR.otherMatchesIn,r.title))+'"';
+if(!e)return '<ul class="ml"'+a+'><li class="ld">'+esc(L_SIDEBAR.loadingEllipsis)+'</li></ul>';
 const gs=mgroups(r,e),left=e.total-e.items.length;
-return '<ul class="ml"'+a+'>'+(gs.length?gs.map(miHtml).join(''):'<li class="ld">No other matching messages</li>')
-+(left>0?'<li class="lm"><button class="lnk" data-a="more" data-tip="Show more matching messages">Show '+left+' more</button></li>':'')+'</ul>';}
-function mxBtn(r,n,op){const w=n+' more matching message'+(n===1?'':'s'),oc=r.hits>0?' ('+hitN(r)+(r.hits===1?' occurrence':' occurrences')+' total)':'';
-return '<button class="mx'+(op?' on':'')+'" data-a="mx" aria-expanded="'+op+'" aria-controls="ml-'+esc(r.id)+'" aria-label="'+(op?'Hide ':'Show ')+w+oc+'" data-tip="'+(op?'Hide ':'Show ')+w+oc+'">'+CHEV+'<span class="ls">+'+n+' more</span><span class="lt">Show less</span></button>';}
+return '<ul class="ml"'+a+'>'+(gs.length?gs.map(miHtml).join(''):'<li class="ld">'+esc(L_SIDEBAR.noOtherMatches)+'</li>')
++(left>0?'<li class="lm"><button class="lnk" data-a="more" data-tip="'+esc(L_SIDEBAR.showMoreTip)+'">'+esc(msgFill(L_SIDEBAR.showMore,left))+'</button></li>':'')+'</ul>';}
+function mxBtn(r,n,op){const s=L_SIDEBAR,w=op?msgPlural(n,s.hideMatchesOne,s.hideMatchesMany):msgPlural(n,s.showMatchesOne,s.showMatchesMany);
+/* the occurrence total wraps the sentence above; the raw count picks the form and the formatted one is shown */
+const l=esc(r.hits>0?msgFill(r.hits===1?s.occurrenceTotalOne:s.occurrenceTotalMany,w,hitN(r)):w);
+return '<button class="mx'+(op?' on':'')+'" data-a="mx" aria-expanded="'+op+'" aria-controls="ml-'+esc(r.id)+'" aria-label="'+l+'" data-tip="'+l+'">'+CHEV+'<span class="ls">'+esc(msgFill(s.plusMore,n))+'</span><span class="lt">'+esc(s.showLess)+'</span></button>';}
 function sxHtml(r){const op=mOpen.has(r.id),more=(r.mc||0)-1;
 /* a digest-only hit gets the labeled digest snippet (dgSnip), which opens the Digest section instead of resuming */
 return '<div class="sx">'+(r.snippet?(r.snipDig?dgSnip(r):'<div class="s" data-tip="k:snip">'+snip(r)+'</div>'):'')+(more>0?mxBtn(r,more,op):'')+(op&&more>0?mlHtml(r):'')+'</div>';}

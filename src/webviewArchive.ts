@@ -19,9 +19,9 @@ if(hasResults){const a=lastRs.filter(r=>arch.has(r.id));return{rows:a,n:a.length
 if(sessOn&&sess&&!lastQ)return{rows:sess.arch||[],n:sess.archTotal||0};
 return{rows:[],n:0};}
 function archHtml(){const d=archData();if(!d.n)return '';const o=archOpen;
-let h='<div class="sl arh'+(o?' open':'')+'" data-sec="sec:arch" role="button" tabindex="0" aria-expanded="'+o+'" data-tip="Archived sessions: click to '+(o?'collapse':'expand')+'">'+CHEV+'<span class="sn">Archived sessions</span>'
-+'<button type="button" class="lnk imp" data-a="import" data-tip="Import the archived sessions list from the agent (read-only, once)" aria-label="Import archived sessions from the agent">Import</button>'
-+'<span class="pill" role="img" aria-label="'+chatsN(d.n)+'" data-tip="'+d.n+(lastQ?' archived sessions match':' archived sessions')+'">'+d.n+'</span></div>';
+let h='<div class="sl arh'+(o?' open':'')+'" data-sec="sec:arch" role="button" tabindex="0" aria-expanded="'+o+'" data-tip="'+esc(o?L_SIDEBAR.archivedCollapse:L_SIDEBAR.archivedExpand)+'">'+CHEV+'<span class="sn">'+esc(L_SIDEBAR.archivedSessions)+'</span>'
++'<button type="button" class="lnk imp" data-a="import" data-tip="'+esc(L_SIDEBAR.importTip)+'" aria-label="'+esc(L_SIDEBAR.importAria)+'">'+esc(L_SIDEBAR.importAction)+'</button>'
++'<span class="pill" role="img" aria-label="'+esc(chatsN(d.n))+'" data-tip="'+esc(msgFill(lastQ?L_SIDEBAR.archivedMatchCount:L_SIDEBAR.archivedCount,d.n))+'">'+d.n+'</span></div>';
 if(o)h+=capArch();
 if(o)h+=ordered(stKeep(d.rows),lastQ?undefined:(sort.value==='score'?'time':sort.value)).map(rowHtml).join('');
 return h;}

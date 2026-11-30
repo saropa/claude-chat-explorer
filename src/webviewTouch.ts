@@ -5,6 +5,7 @@ export const TOUCH_CSS = String.raw`
 `;
 
 export const TOUCH_JS = String.raw`
-function touchPill(r){if(!r.touch)return '';const t=r.touch==='edited'?'Edited this file':'Only read this file';
-return '<span class="mp tc '+(r.touch==='edited'?'ed':'rd')+'" role="img" aria-label="'+t+'" data-tip="'+t+'">'+r.touch+'</span>';}
+/* r.touch stays the English code ('edited' or 'read'); only the pill text and tooltip are translated */
+function touchPill(r){if(!r.touch)return '';const ed=r.touch==='edited',t=esc(ed?L_SIDEBAR.touchEditedTip:L_SIDEBAR.touchReadTip);
+return '<span class="mp tc '+(ed?'ed':'rd')+'" role="img" aria-label="'+t+'" data-tip="'+t+'">'+esc(ed?L_SIDEBAR.touchEdited:L_SIDEBAR.touchRead)+'</span>';}
 `;

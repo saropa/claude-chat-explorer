@@ -1,6 +1,8 @@
 /** The Activity section of the session list page: a collapsible header and the diagram below it (drawn inside a shadow root, see activitySection). */
 import { activitySection, captionHtml, diagramSvg, pillsHtml } from './activityHtml';
-import { SPEED_CHOICES, SPEED_LABELS } from './activityFeed';
+import { SPEED_CHOICES, SPEED_KEYS } from './activityFeed';
+import { fillPlain, localizeHtml, msgFill, Tr } from './l10nTable';
+import { ACTIVITY_STRINGS } from './stringsPanels';
 
 /** Page CSS for the section frame only; the diagram's own CSS lives inside its shadow root. */
 export const ACT_CSS = `
@@ -34,8 +36,10 @@ body.dragging{cursor:ns-resize;user-select:none}
 html.webmode #act{display:none}`; // the cloud-sessions mode has no local chat to show activity for
 
 /** One Slow / Medium / Fast radio group of the settings popover; ids are `<prefix>0..2` so the script finds each input by id. Values from activityFeed.ts. */
-function speedGroup(key: 'refreshMs' | 'fadeMs', prefix: string, title: string, tip: string): string {
-  const opts = SPEED_LABELS.map((label, i) => `<label class="acto" title="${tip} ${SPEED_CHOICES[key][i]} ms"><input type="radio" name="${prefix}" id="${prefix}${i}" value="${SPEED_CHOICES[key][i]}"><span>${label}</span></label>`).join('');
+function speedGroup(key: 'refreshMs' | 'fadeMs', prefix: string, title: string, tip: string, tr: Tr): string { // title, tip: already translated and escaped; tip holds {0} for the ms value
+  const t = localizeHtml(ACTIVITY_STRINGS, tr);
+  // SPEED_KEYS is in the same order as SPEED_CHOICES: slow, medium, fast.
+  const opts = SPEED_KEYS.map((k) => t[k]).map((label, i) => `<label class="acto" title="${msgFill(tip, SPEED_CHOICES[key][i])}"><input type="radio" name="${prefix}" id="${prefix}${i}" value="${SPEED_CHOICES[key][i]}"><span>${label}</span></label>`).join('');
   // The title carries the value in effect (filled by the script), so a custom value set in settings.json, matching no radio, is still shown.
   return `<div class="actt" id="${prefix}l">${title}<span id="${prefix}v"></span></div><div role="radiogroup" aria-labelledby="${prefix}l">${opts}</div>`;
 }
@@ -44,13 +48,19 @@ function speedGroup(key: 'refreshMs' | 'fadeMs', prefix: string, title: string, 
  * The section's settings: a gear button at the right end of the header and its popover. Settings are real inputs (radios for the speeds,
  * a checkbox for the all-chats mode); Open in browser opens a screen, so it is a plain button and not a checkbox.
  */
-const ACT_SETTINGS = `<div class="pw"><button type="button" id="acts" title="Activity settings" aria-label="Activity settings" aria-haspopup="true" aria-expanded="false" aria-controls="actm"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 5.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5zM6.9 1.5h2.2l.4 1.8 1.2.7 1.7-.6 1.1 1.9-1.3 1.2v1.4l1.3 1.2-1.1 1.9-1.7-.6-1.2.7-.4 1.8H6.9l-.4-1.8-1.2-.7-1.7.6-1.1-1.9 1.3-1.2V7.3L2.5 6.1l1.1-1.9 1.7.6 1.2-.7z" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/></svg></button>
-<div id="actm" class="pop" role="group" aria-label="Activity settings" hidden>${speedGroup('refreshMs', 'actr', 'Refresh speed', 'Check the chat log every')}${speedGroup('fadeMs', 'actf', 'Fade speed', 'A flash fades out in')}<hr>
-<label class="acto" title="Follow every live chat, each in its own color, not only the chat in the focused tab"><input type="checkbox" id="actall"><span>All chats<span class="actd">Every live chat, each in its own color</span></span></label><hr>
-<button type="button" class="acto" id="actbr" title="Open the Activity diagram of all live chats in a browser tab">Open in browser</button></div></div>`;
+// `t` is the escaped table (element text and double-quoted attributes); `tr` is passed on to the speed groups.
+const actSettings = (t: Record<keyof typeof ACTIVITY_STRINGS, string>, tr: Tr): string => `<div class="pw"><button type="button" id="acts" title="${t.settings}" aria-label="${t.settings}" aria-haspopup="true" aria-expanded="false" aria-controls="actm"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 5.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5zM6.9 1.5h2.2l.4 1.8 1.2.7 1.7-.6 1.1 1.9-1.3 1.2v1.4l1.3 1.2-1.1 1.9-1.7-.6-1.2.7-.4 1.8H6.9l-.4-1.8-1.2-.7-1.7.6-1.1-1.9 1.3-1.2V7.3L2.5 6.1l1.1-1.9 1.7.6 1.2-.7z" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/></svg></button>
+<div id="actm" class="pop" role="group" aria-label="${t.settings}" hidden>${speedGroup('refreshMs', 'actr', t.refreshSpeed, t.refreshTip, tr)}${speedGroup('fadeMs', 'actf', t.fadeSpeed, t.fadeTip, tr)}<hr>
+<label class="acto" title="${t.allChatsTip}"><input type="checkbox" id="actall"><span>${t.allChats}<span class="actd">${t.allChatsNote}</span></span></label><hr>
+<button type="button" class="acto" id="actbr" title="${t.openBrowserTip}">${t.openBrowser}</button></div></div>`;
 
 /** Header row (same chevron look as the other collapsible sections, plus the settings button) and the empty host the diagram is attached to. */
-export const ACT_HTML = `<div id="act"><div id="spl" role="separator" aria-orientation="horizontal" tabindex="0" title="Drag to resize the Activity section (double-click to reset)" aria-label="Resize Activity section"></div><div id="acthr"><button type="button" id="acth" aria-expanded="true" aria-controls="actb" title="Collapse or expand the Activity diagram"><svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Activity</button>${ACT_SETTINGS}</div><div id="actb"><div id="actd"></div></div></div>`;
+export function actHtml(tr: Tr = fillPlain): string { // tr: translates the header, splitter and settings popover
+  const t = localizeHtml(ACTIVITY_STRINGS, tr);
+  return `<div id="act"><div id="spl" role="separator" aria-orientation="horizontal" tabindex="0" title="${t.splitterTip}" aria-label="${t.splitterLabel}"></div><div id="acthr"><button type="button" id="acth" aria-expanded="true" aria-controls="actb" title="${t.headerTip}"><svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>${t.header}</button>${actSettings(t, tr)}</div><div id="actb"><div id="actd"></div></div></div>`;
+}
+/** The English markup, for the checks and any caller without a translator. */
+export const ACT_HTML = actHtml();
 
 /**
  * Wires the settings popover (page DOM, outside the diagram's shadow root). Needs makePop (POP_JS) and `vs` from the list page's script;
@@ -85,7 +95,8 @@ if (br) { br.addEventListener('click', () => { pop.close(''); gear.focus(); vs.p
 const setGroup = (key, ms) => {
   const prefix = groups[key];
   for (let i = 0; i < 3; i++) { const r = el(prefix + i); if (r) { r.checked = CH[key][i] === ms; } }
-  const v = el(prefix + 'v'); if (v) { v.textContent = ' · ' + ms + ' ms'; }
+  // L_ACT and msgFill are declared by the list page's first script (pageStrings); textContent needs no escaping.
+  const v = el(prefix + 'v'); if (v) { v.textContent = ' · ' + msgFill(L_ACT.msValue, ms); }
 };
 addEventListener('message', (e) => {
   const d = e.data, m = d && d.type === 'act' ? d.m : null;
@@ -97,8 +108,8 @@ addEventListener('message', (e) => {
 })();`;
 
 /** Script that builds the diagram in the host's shadow root and wires the collapse toggle. `fadeMs`: initial flash fade time (setting `activity.fadeMs`). */
-export function actScript(fadeMs: number): string {
-  const s = activitySection(fadeMs);
+export function actScript(fadeMs: number, tr: Tr = fillPlain): string { // tr: text of the diagram drawn into the shadow root
+  const s = activitySection(fadeMs, tr);
   // The stylesheet is adopted (not a <style> element) because the page's CSP only allows nonce-tagged style elements.
   return `(function(){
 const host = document.getElementById('${s.hostId}');
@@ -106,7 +117,7 @@ const root = host.attachShadow({ mode: 'open' });
 const sheet = new CSSStyleSheet();
 sheet.replaceSync(${JSON.stringify(s.css)});
 root.adoptedStyleSheets = [sheet];
-root.innerHTML = ${JSON.stringify(diagramSvg() + pillsHtml() + captionHtml())}; // captionHtml: the same caption row markup as the standalone page
+root.innerHTML = ${JSON.stringify(diagramSvg(tr) + pillsHtml(tr) + captionHtml(tr))}; // captionHtml: the same caption row markup as the standalone page
 host.style.setProperty('--fade', '${fadeMs}ms');
 ${s.script}
 })();

@@ -36,7 +36,7 @@ check('no project when no root', none.project === undefined);
 check('global gaps + opportunity', has(none.global, 'gaps', /CLAUDE\.md/) && has(none.global, 'opportunities', /allow/));
 check('small retention ok', !has(c.analyse(rd({ [G + '/settings.json']: '{"cleanupPeriodDays":30}' }), G).global, 'risks', /cleanupPeriodDays/));
 check('retention text', c.retentionText(30) === '30 days' && c.retentionText(365) === '365 days (1 year)' && c.retentionText(730) === '730 days (2 years)');
-check('rules counts only .md', g.facts.some((f) => f.label === 'rules/' && f.value === '1 entries'));
+check('rules counts only .md', g.facts.some((f) => f.label === 'rules/' && f.value === '1 entry'));
 check('dup msg two files', has(c.analyse(rd({ [G + '/settings.json']: '{"permissions":{"allow":["Read"]}}', [G + '/settings.local.json']: '{"permissions":{"allow":["Read"]}}' }), G).global, 'duplication', /settings\.json and settings\.local\.json/));
 check('dup msg same file', has(g, 'duplication', /twice in settings\.json/));
 check('same folder skips project', c.analyse(rd({}), G, '/h').project === undefined);

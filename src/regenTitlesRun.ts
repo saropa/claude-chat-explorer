@@ -5,6 +5,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { execFile } from 'child_process';
 import { projectsRoot } from './files';
+import { hostTr } from './l10nHost';
+import { knownMessage } from './pageStrings';
 import { readLive, sessionsDir } from './liveState';
 import { Candidate, backupDir, buildPrompt, parseResult, pickFiles, projectDirName, promptData, readInfo, titleLines } from './regenTitles';
 
@@ -69,10 +71,24 @@ async function candidates(all: boolean): Promise<Candidate[]> {
   return out;
 }
 
+/**
+ * A reason the single-session command shows for writing no title. The code stays English (it is compared and logged); only
+ * the shown text is translated. Anything else (claude or file system output) goes through knownMessage unchanged.
+ */
+function shownReason(reason: string): string {
+  if (reason === 'cancelled') { return vscode.l10n.t('cancelled'); }
+  if (reason === 'the session has no usable prompts') { return vscode.l10n.t('the session has no usable prompts'); }
+  // The two parse errors of regenTitles.ts (a pure module): the reply of the claude command could not be used.
+  if (reason === 'no JSON in output') { return vscode.l10n.t('no JSON in output'); }
+  if (reason === 'invalid output') { return vscode.l10n.t('invalid output'); }
+  return knownMessage(reason, hostTr);
+}
+
+/** The bulk command: pick scope and mode, then preview or write new titles; the per-session lines go to the output channel in English. */
 export async function regenTitles(d: RegenDeps, out: vscode.OutputChannel): Promise<void> {
-  const scope = await vscode.window.showQuickPick([{ label: 'This project', all: false }, { label: 'All projects', all: true }], { title: 'Generate session titles: scope' });
+  const scope = await vscode.window.showQuickPick([{ label: vscode.l10n.t('This project'), all: false }, { label: vscode.l10n.t('All projects'), all: true }], { title: vscode.l10n.t('Generate session titles: scope') });
   if (!scope) { return; }
-  const mode = await vscode.window.showQuickPick([{ label: 'Preview only (dry run)', dry: true, description: 'Shows old and new titles; nothing is written' }, { label: 'Generate and write', dry: false, description: 'Backs up each transcript, then appends the new title' }], { title: 'Generate session titles: mode' });
+  const mode = await vscode.window.showQuickPick([{ label: vscode.l10n.t('Preview only (dry run)'), dry: true, description: vscode.l10n.t('Shows old and new titles; nothing is written') }, { label: vscode.l10n.t('Generate and write'), dry: false, description: vscode.l10n.t('Backs up each transcript, then appends the new title') }], { title: vscode.l10n.t('Generate session titles: mode') });
   if (!mode) { return; }
   const dry = mode.dry;
   out.clear(); out.show(true);
@@ -81,13 +97,13 @@ export async function regenTitles(d: RegenDeps, out: vscode.OutputChannel): Prom
   let changed = 0, skipped = live.length, failed = 0;
   for (const l of live) { out.appendLine(`SKIP ${l.id}: open in a chat tab or terminal, or modified in the last 5 minutes`); }
   const stamp = backupStamp();
-  await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: dry ? 'Previewing session titles' : 'Generating session titles', cancellable: true }, async (prog, token) => {
+  await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: dry ? vscode.l10n.t('Previewing session titles') : vscode.l10n.t('Generating session titles'), cancellable: true }, async (prog, token) => {
     const ac = new AbortController();
     token.onCancellationRequested(() => ac.abort());
     let n = 0;
     for (const f of run) {
       if (token.isCancellationRequested) { out.appendLine('Cancelled'); break; }
-      prog.report({ message: `${++n} of ${run.length}`, increment: 100 / Math.max(run.length, 1) });
+      prog.report({ message: vscode.l10n.t('{0} of {1}', ++n, run.length), increment: 100 / Math.max(run.length, 1) });
       try {
         const { prompts, title: old } = readInfo(await fs.promises.readFile(f.file, 'utf8'));
         if (!prompts.length) { out.appendLine(`SKIP ${f.id}: no usable prompts`); skipped++; continue; }
@@ -106,8 +122,12 @@ export async function regenTitles(d: RegenDeps, out: vscode.OutputChannel): Prom
   });
   const msg = `${dry ? 'Preview: ' : ''}${changed} ${dry ? 'would change' : 'changed'}, ${skipped} skipped, ${failed} failed`;
   out.appendLine(msg);
+  // Only a real write changes the list.
   if (!dry && changed) { d.refresh(); }
-  void vscode.window.showInformationMessage(msg);
+  // The output channel keeps the English line (support text); the notification says the same in the display language.
+  void vscode.window.showInformationMessage(dry
+    ? vscode.l10n.t('Preview: {0} would change, {1} skipped, {2} failed', changed, skipped, failed)
+    : vscode.l10n.t('{0} changed, {1} skipped, {2} failed', changed, skipped, failed));
 }
 
 /**
@@ -142,7 +162,7 @@ export async function generateTitleFor(id: string, d: RegenDeps, out: vscode.Out
   }
   let title = '';
   let error = '';
-  await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Generating session title', cancellable: true }, async (_prog, token) => {
+  await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: vscode.l10n.t('Generating session title'), cancellable: true }, async (_prog, token) => {
     const ac = new AbortController();
     token.onCancellationRequested(() => ac.abort());
     try {
@@ -158,5 +178,6 @@ export async function generateTitleFor(id: string, d: RegenDeps, out: vscode.Out
     }
   });
   if (title) { d.refresh(); void vscode.window.showInformationMessage(vscode.l10n.t('Generate Title: {0}', title)); }
-  else { void vscode.window.showWarningMessage(vscode.l10n.t('Generate Title: no title written ({0}).', error)); }
+  // The reason is translated only here, after the English comparisons above.
+  else { void vscode.window.showWarningMessage(vscode.l10n.t('Generate Title: no title written ({0}).', shownReason(error))); }
 }

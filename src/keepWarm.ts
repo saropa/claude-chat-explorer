@@ -4,6 +4,8 @@ import * as path from 'path';
 import { execFile } from 'child_process';
 import { addHook, applyEdit, hasOwnHook, KEEP_WARM_KEY, KEEP_WARM_SCRIPT_NAME, peekSettings, removeHook, settingsFilePath, stableScriptPath } from './keepWarmSettings';
 import { registerKeepWarmStatus } from './keepWarmStatus';
+import { hostTr } from './l10nHost';
+import { knownMessage } from './pageStrings';
 
 /** Bundled script location relative to the extension root (shipped: .vscodeignore does not exclude resources/). */
 const BUNDLED = ['resources', KEEP_WARM_SCRIPT_NAME];
@@ -21,8 +23,9 @@ const MSG = {
   off: () => vscode.l10n.t('Keep Claude sessions warm is off. The Stop hook was removed from Claude settings.'),
   offAlready: () => vscode.l10n.t('Keep Claude sessions warm is off. No hook was installed.'),
   noNode: () => vscode.l10n.t('Keep Claude sessions warm needs Node.js on the PATH, and `node` was not found. The hook was not installed. Install Node.js, then turn the setting off and on again.'),
-  badJson: (file: string, why: string) => vscode.l10n.t('Keep Claude sessions warm did not change {0}: it is not valid JSON ({1}). Fix the file, then toggle the setting again.', file, why),
-  failed: (why: string) => vscode.l10n.t('Keep Claude sessions warm failed: {0}', why),
+  // "why" arrives in English from keepWarmSettings.ts and is translated here; parser and OS error text passes through unchanged.
+  badJson: (file: string, why: string) => vscode.l10n.t('Keep Claude sessions warm did not change {0}: it is not valid JSON ({1}). Fix the file, then toggle the setting again.', file, knownMessage(why, hostTr)),
+  failed: (why: string) => vscode.l10n.t('Keep Claude sessions warm failed: {0}', knownMessage(why, hostTr)),
 };
 
 /** Run a command and resolve its trimmed stdout, or undefined on any failure or timeout. */

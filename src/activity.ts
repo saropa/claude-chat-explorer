@@ -7,6 +7,7 @@ import { AllChatsTracker } from './activityAll';
 import { BgTracker } from './bgAgents';
 import { CHAT_PALETTE, ColorBook } from './chatColors';
 import { projectsRoot } from './files';
+import { hostTr } from './l10nHost';
 import { guardedWrite } from './staleConfigUi';
 
 // Setting: show every live chat, each in its own colour. Its manifest default is true; the default only applies when no value is set,
@@ -20,8 +21,12 @@ async function pickSpeed(key: 'refreshMs' | 'fadeMs', title: string): Promise<vo
   const cfg = vscode.workspace.getConfiguration('saropaChats');
   const now = key === 'refreshMs' ? refreshMsOf(cfg.get('activity.refreshMs')) : fadeMsOf(cfg.get('activity.fadeMs'));
   // Labels and values come from activityFeed.ts, the same table the Activity section's settings popover is built from.
-  const items = SPEED_LABELS.map((label, i) => ({ label, description: `${SPEED_CHOICES[key][i]} ms${SPEED_CHOICES[key][i] === now ? '  (current)' : ''}`, ms: SPEED_CHOICES[key][i] }));
-  const pick = await vscode.window.showQuickPick(items, { title, placeHolder: `Current: ${now} ms (Medium is the default)` });
+  // The value in effect is marked with a whole string per case, so no suffix is glued on.
+  const items = SPEED_LABELS.map((label, i) => {
+    const ms = SPEED_CHOICES[key][i];
+    return { label: hostTr(label), description: ms === now ? vscode.l10n.t('{0} ms  (current)', ms) : vscode.l10n.t('{0} ms', ms), ms };
+  });
+  const pick = await vscode.window.showQuickPick(items, { title, placeHolder: vscode.l10n.t('Current: {0} ms (Medium is the default)', now) });
   if (!pick) { return; }
   // A rejected write (stale registry after an extension-host-only upgrade) shows the reload prompt instead of doing nothing.
   await guardedWrite(() => cfg.update('activity.' + key, pick.ms, targetOf('activity.' + key)));
@@ -47,10 +52,10 @@ export interface FocusDeps { dots(): { [id: string]: IdleDot }; titleOf(id: stri
 export function registerActivity(ctx: vscode.ExtensionContext, currentId: () => string, post: (m: unknown) => void, host: ActivityHost, liveIds: () => string[], log: (msg: string) => void = () => undefined, idleInfo: (id: string) => IdleInfo = () => ({ title: '', dot: undefined, others: 0 }), focus?: FocusDeps): { poke(): void; idle(): void; book: ColorBook; files: BgTracker } {
   // One locator for every consumer. A launch line whose task id cannot be read is logged once: the pills would otherwise silently stop working if the log format changed.
   const files = new BgTracker(projectsRoot(), () => log('activity: a background-task launch line has no readable task id; the log format may have changed, so background pills can be missing'));
-  const feed = new ActivityFeed(undefined, undefined, files);
+  const feed = new ActivityFeed(undefined, undefined, files, hostTr); // hostTr: live captions in the display language
   // All-chats mode: a tracker over one feed per tailed chat, sharing the transcript locator, plus the stable chat-to-colour book.
   const book = new ColorBook(ctx.globalState.get(COLORS_KEY), (m) => { void ctx.globalState.update(COLORS_KEY, m); }, Date.now, () => ctx.globalState.get(COLORS_KEY)); // load: re-read at write time so a second window's assignments are merged, not overwritten
-  const tracker = new AllChatsTracker(files, book); // the pane's own read positions; the browser view has its own tracker over the same files and book
+  const tracker = new AllChatsTracker(files, book, hostTr); // the pane's own read positions; the browser view has its own tracker over the same files and book
   // The resolved value (default, user, workspace or folder): an explicit `false` from any scope keeps the mode off despite the true default.
   const allOn = (): boolean => vscode.workspace.getConfiguration('saropaChats').get(ALL_KEY) === true;
   let all = allOn(), colorSig = '';
@@ -201,8 +206,8 @@ export function registerActivity(ctx: vscode.ExtensionContext, currentId: () => 
   };
   ctx.subscriptions.push(
     { dispose: stop },
-    vscode.commands.registerCommand('saropaChats.activityRefreshSpeed', () => pickSpeed('refreshMs', 'Activity refresh speed')),
-    vscode.commands.registerCommand('saropaChats.activityFadeSpeed', () => pickSpeed('fadeMs', 'Activity fade-out speed')),
+    vscode.commands.registerCommand('saropaChats.activityRefreshSpeed', () => pickSpeed('refreshMs', vscode.l10n.t('Activity refresh speed'))),
+    vscode.commands.registerCommand('saropaChats.activityFadeSpeed', () => pickSpeed('fadeMs', vscode.l10n.t('Activity fade-out speed'))),
     // The command flips the setting; the configuration listener below applies it, so the popover, Settings and settings.json stay in step.
     vscode.commands.registerCommand('saropaChats.activityAllChats', () => guardedWrite(() => vscode.workspace.getConfiguration('saropaChats').update(ALL_KEY, !allOn(), targetOf(ALL_KEY)))),
     vscode.workspace.onDidChangeConfiguration((e) => {

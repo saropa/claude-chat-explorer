@@ -2,6 +2,7 @@
 import { ActivityFeed, TaggedEvent, tagEvents, tailIds } from './activityFeed';
 import { BgTracker } from './bgAgents';
 import { ColorBook } from './chatColors';
+import { fillPlain, Tr } from './l10nTable';
 
 /** What one refresh found: each tailed chat's colour and the tagged events of all of them. */
 export interface AllChatsResult { colors: Map<string, string>; events: TaggedEvent[]; }
@@ -14,7 +15,8 @@ export interface AllChatsResult { colors: Map<string, string>; events: TaggedEve
 export class AllChatsTracker {
   private readonly feeds = new Map<string, ActivityFeed>();
 
-  constructor(private readonly files: BgTracker, private readonly book: ColorBook) {}
+  // `tr` is handed to every feed so captions are translated; default English.
+  constructor(private readonly files: BgTracker, private readonly book: ColorBook, private readonly tr: Tr = fillPlain) {}
 
   /** Forgets every read position: the next refresh only marks the end of each log, so nothing that happened meanwhile flashes. */
   clear(): void { this.feeds.clear(); }
@@ -30,7 +32,7 @@ export class AllChatsTracker {
     }
     const batches = await Promise.all(ids.map(async (id) => {
       let f = this.feeds.get(id);
-      if (!f) { f = new ActivityFeed(undefined, undefined, this.files); this.feeds.set(id, f); }
+      if (!f) { f = new ActivityFeed(undefined, undefined, this.files, this.tr); this.feeds.set(id, f); }
       return tagEvents(await f.check(id), id, colors.get(id) ?? '', id === cur);
     }));
     return { colors, events: events.concat(batches.flat()) };

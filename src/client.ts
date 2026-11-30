@@ -1,12 +1,15 @@
 import * as path from 'path';
 import { Worker } from 'worker_threads';
+import { ERROR_STRINGS } from './stringsErrors';
 
 export const TIMEOUT_MS = 3000;
 /** Account & Usage scans every transcript (about 7 s cold on 2,000+ files), so it gets a longer request timeout. */
 export const ACCT_TIMEOUT_MS = 60000;
-export const TIMEOUT_MSG = 'Search timed out: simplify the pattern';
-export const RESTART_MSG = 'Search worker restarted';
-export const EDITOR_MSG = 'Open in editor interrupted: the search worker restarted. Try again.';
+// Failure messages stay English here (they are thrown, posted and compared); the place that shows one translates it with
+// knownMessage / msgKnown, which find it in ERROR_STRINGS.
+export const TIMEOUT_MSG: string = ERROR_STRINGS.searchTimedOut;
+export const RESTART_MSG: string = ERROR_STRINGS.workerRestarted;
+export const EDITOR_MSG: string = ERROR_STRINGS.editorInterrupted;
 
 type Msg = { t: string; [k: string]: any };
 type Kind = 'search' | 'editor';
@@ -50,12 +53,12 @@ export class WorkerClient {
   /** The worker died on its own: end the search, fail requests, and start a new one within the retry limit. */
   private crashed(): void {
     if (this.disposed) { return; }
-    this.failAll('error', 'Search worker stopped');
+    this.failAll('error', ERROR_STRINGS.workerStopped);
     const now = Date.now();
     this.starts = this.starts.filter((t) => now - t < RETRY_WINDOW_MS);
     if (this.starts.length >= RETRY_MAX) {
       this.dead = true;
-      const message = 'The search worker keeps stopping. Reload the window to try again.';
+      const message = ERROR_STRINGS.workerKeepsStopping; // English on purpose: the panel translates it where it shows it
       this.onError?.('worker', new Error(message));
       this.onEvent?.({ t: 'fatal', message });
       return;
@@ -141,7 +144,8 @@ export class WorkerClient {
     this.cancel(kind);
     const j: Job = { id: ++this.seq, kind, onMsg, onEnd };
     this.jobs.set(kind, j); // the timer starts when the worker reports 'started' (after any index wait)
-    if (!this.send({ ...p, t: kind, id: j.id })) { this.failAll('error', 'Search worker is not running'); }
+    // No worker will ever answer (disposed or past the restart limit), so end the job now with the reason.
+    if (!this.send({ ...p, t: kind, id: j.id })) { this.failAll('error', ERROR_STRINGS.workerNotRunning); }
   }
 
   cancel(kind: Kind = 'search'): void {
@@ -161,7 +165,8 @@ export class WorkerClient {
         reject(new Error(TIMEOUT_MSG));
       }, timeoutMs);
       this.reqs.set(req, { resolve, reject, timer });
-      if (!this.send({ ...m, req })) { clearTimeout(timer); this.reqs.delete(req); reject(new Error('Search worker is not running')); }
+      // Same as in search(): a request that cannot be sent is rejected at once instead of waiting for its timeout.
+      if (!this.send({ ...m, req })) { clearTimeout(timer); this.reqs.delete(req); reject(new Error(ERROR_STRINGS.workerNotRunning)); }
     });
   }
 

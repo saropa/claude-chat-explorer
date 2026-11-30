@@ -6,6 +6,8 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+// A plain string table with no imports of its own, so the uninstall script can still load this module without VS Code.
+import { ERROR_STRINGS } from './stringsErrors';
 
 /** Setting key that turns the feature on; the single place the literal lives on the TypeScript side. */
 export const KEEP_WARM_KEY = 'saropaChats.keepWarm.enabled';
@@ -152,7 +154,8 @@ function parseRaw(raw: string | undefined): { ok: true; settings: Record<string,
   try {
     // A UTF-8 BOM (added by some Windows editors) makes JSON.parse throw; strip it.
     const v: unknown = JSON.parse(raw.replace(/^\uFEFF/, ''));
-    if (!v || typeof v !== 'object' || Array.isArray(v)) { return { ok: false, why: 'top level is not an object' }; }
+    // Valid JSON that is not an object (an array, a number) cannot hold hooks. English here; keepWarm.ts translates it.
+    if (!v || typeof v !== 'object' || Array.isArray(v)) { return { ok: false, why: ERROR_STRINGS.notAnObject }; }
     return { ok: true, settings: v as Record<string, unknown> };
   } catch (e) {
     return { ok: false, why: e instanceof Error ? e.message : String(e) };
@@ -200,5 +203,6 @@ export function applyEdit(file: string, edit: (settings: Record<string, unknown>
     fs.renameSync(tmp, target);
     return { ok: true, changed: true };
   }
-  throw new Error('settings.json kept changing while it was being updated; try again');
+  // Every attempt lost the race with another writer: give up loudly rather than overwrite their edit.
+  throw new Error(ERROR_STRINGS.settingsBusy);
 }

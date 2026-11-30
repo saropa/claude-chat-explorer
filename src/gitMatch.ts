@@ -1,3 +1,4 @@
+import { HINT_STRINGS } from './stringsSidebar';
 import { Chat, Token } from './types';
 
 const SHA_PREFIX = /^[0-9a-f]{4,40}$/;
@@ -10,8 +11,8 @@ export const validPr = (v: string): boolean => DIGITS.test(v);
 /** A muted hint for the first malformed sha: or pr: token, or '' when all are usable. */
 export function gitHint(tokens: Token[]): string {
   for (const t of tokens) {
-    if (t.kind === 'sha' && !validSha(t.value)) { return 'sha: needs 4 to 40 hex characters'; }
-    if (t.kind === 'pr' && !validPr(t.value)) { return 'pr: needs a number'; }
+    if (t.kind === 'sha' && !validSha(t.value)) { return HINT_STRINGS.sha; }
+    if (t.kind === 'pr' && !validPr(t.value)) { return HINT_STRINGS.pr; }
   }
   return '';
 }

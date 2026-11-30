@@ -1,11 +1,13 @@
 /** Host side of the Open Work page: one editor tab, its messages, the chat list it shows and the streamed git scan. Never imports ./client: it gets a soft request. */
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { hostTr } from './l10nHost';
 import { Hub } from './hub';
 import { openWorkHtml, OW_TITLE } from './openWorkHtml';
 import { DotMap } from './liveState';
 import { isSessionId } from './sessionId';
 import { capDone } from './workModel';
+import { knownMessage } from './pageStrings';
 import { cleanView, prefsHidden, savedView, STATE_VER, View } from './workState';
 import { MAX_FOLDERS, WorkScan } from './workScan';
 import { dotsAnimated } from './dotAnim';
@@ -91,9 +93,9 @@ export class OpenWork {
   /** Open the tab, or bring the open one forward. */
   show(): void {
     if (this.panel) { this.panel.reveal(); return; }
-    const panel = vscode.window.createWebviewPanel(PANEL_TYPE, OW_TITLE, vscode.ViewColumn.Active, { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [] });
+    const panel = vscode.window.createWebviewPanel(PANEL_TYPE, hostTr(OW_TITLE), vscode.ViewColumn.Active, { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [] });
     this.panel = panel;
-    panel.webview.html = openWorkHtml(String(this.ctx.extension?.packageJSON?.version ?? ''));
+    panel.webview.html = openWorkHtml(String(this.ctx.extension?.packageJSON?.version ?? ''), hostTr); // hostTr: page text in the display language
     const subs = [
       panel.webview.onDidReceiveMessage((m) => { void this.onMessage(m); }),
       panel.onDidChangeViewState(() => { if (panel.visible) { this.d.poke(); if (!this.scanning && Date.now() - this.lastEnd > REVISIT_MS) { void this.refresh({ restart: true }); } } }),
@@ -204,6 +206,7 @@ export class OpenWork {
       if (!same) { this.begin(raw, wanted, all.length - wanted.length, o.force === true); } else { this.relSoon(); }
     } catch (e) {
       this.d.log('open work chats', e);
+      // The page shows its own translated sentence for a failed list; this English text only marks the failure.
       if (req === this.reqNo) { this.post({ type: 'chatsFailed', scan: this.scanNo, message: 'Could not load sessions' }); }
     }
   }
@@ -278,13 +281,20 @@ export class OpenWork {
       .map((x: any): CleanRow => ({ b: typeof x?.b === 'string' && x.b.length <= 250 ? x.b : undefined, w: typeof x?.w === 'string' && /^[ws]?\d{1,6}$/.test(x.w) ? x.w : undefined }));
     const k = this.model;
     const out = await buildCleanup(this.d.scan, { rel: k.rel.get(rk) as any, prs: k.prs.get(rk), checks: k.checks }, rk, id, this.titles.get(id) ?? 'this session', projectsRoot(), rows);
-    if (!out) { void vscode.window.showInformationMessage('Nothing to ask about: this session is not the certain creator of that row. Refresh and try again.'); return; }
+    if (!out) { void vscode.window.showInformationMessage(vscode.l10n.t('Nothing to ask about: this session is not the certain creator of that row. Refresh and try again.')); return; }
     await vscode.env.clipboard.writeText(out.text);
-    const what = out.n === 1 ? 'one item' : out.n + ' items';
-    if (m.mode !== 'resume') { void vscode.window.showInformationMessage(`Copied the clean-up prompt for ${what} (${out.text.length} characters). Paste it into the session.`); return; }
+    // One item and several items are separate whole sentences, so a language can inflect each.
+    const one = out.n === 1, size = out.text.length;
+    if (m.mode !== 'resume') {
+      void vscode.window.showInformationMessage(one ? vscode.l10n.t('Copied the clean-up prompt for one item ({0} characters). Paste it into the session.', size)
+        : vscode.l10n.t('Copied the clean-up prompt for {0} items ({1} characters). Paste it into the session.', out.n, size));
+      return;
+    }
     await this.d.resume(id);
-    const pick = await vscode.window.showInformationMessage(`Opened the session. It cannot be pre-filled, so the clean-up prompt for ${what} is on your clipboard: paste it into the session.`, 'Copy terminal command');
-    if (pick) { await vscode.env.clipboard.writeText(resumeCommand(out.dir, id, process.platform === 'win32')); void vscode.window.showInformationMessage('Copied the terminal command. Paste the prompt after it starts (it is no longer on the clipboard).'); }
+    const opened = one ? vscode.l10n.t('Opened the session. It cannot be pre-filled, so the clean-up prompt for one item is on your clipboard: paste it into the session.')
+      : vscode.l10n.t('Opened the session. It cannot be pre-filled, so the clean-up prompt for {0} items is on your clipboard: paste it into the session.', out.n);
+    const pick = await vscode.window.showInformationMessage(opened, vscode.l10n.t('Copy terminal command')); // the only button, so any pick means it
+    if (pick) { await vscode.env.clipboard.writeText(resumeCommand(out.dir, id, process.platform === 'win32')); void vscode.window.showInformationMessage(vscode.l10n.t('Copied the terminal command. Paste the prompt after it starts (it is no longer on the clipboard).')); }
   }
 
   /** Messages that act on one chat; the id is validated before any use. */
@@ -310,7 +320,7 @@ export class OpenWork {
   private async expand(id: string): Promise<void> {
     const key = isSessionId(id) ? this.chatFk.get(id) : /^[fw]\d{1,6}$/.test(id) ? id : undefined;
     if (!key) { this.post({ type: 'detail', id, commits: null, reason: 'Git state is not loaded for this row' }); return; } // always answer: the page shows Retry
-    const r = await this.d.scan.commits(key);
+    const r = await this.d.scan.commits(key); // reasons stay English here; the page translates them (msgKnown)
     this.post({ type: 'detail', id, commits: r.commits ?? null, reason: r.reason ?? '' });
   }
 
@@ -321,15 +331,15 @@ export class OpenWork {
     if (!t) { return; }
     const p = path.resolve(t.top, t.file.p);
     if (!p.startsWith(t.top + path.sep)) { return; }
-    try { await vscode.window.showTextDocument(vscode.Uri.file(p)); } catch { void vscode.window.showInformationMessage('That file is not available (it may be deleted).'); }
+    try { await vscode.window.showTextDocument(vscode.Uri.file(p)); } catch { void vscode.window.showInformationMessage(vscode.l10n.t('That file is not available (it may be deleted).')); }
   }
 
   /** Open or copy a pull request link. The link is the one gh gave for that repository key and number in the last answer, https only; the page never sends a link. */
   private async prLink(copy: boolean, rk: string, n: number): Promise<void> {
     if (!/^r\d{1,6}$/.test(rk) || !Number.isInteger(n)) { return; }
     const url = this.d.scan.prUrl(rk, n);
-    if (!url || !/^https:\/\/[^\s]+$/.test(url)) { void vscode.window.showInformationMessage('That pull request link is not available. Refresh and try again.'); return; }
-    if (copy) { await vscode.env.clipboard.writeText(url); void vscode.window.showInformationMessage(`Copied the link to pull request #${n}.`); return; }
+    if (!url || !/^https:\/\/[^\s]+$/.test(url)) { void vscode.window.showInformationMessage(vscode.l10n.t('That pull request link is not available. Refresh and try again.')); return; }
+    if (copy) { await vscode.env.clipboard.writeText(url); void vscode.window.showInformationMessage(vscode.l10n.t('Copied the link to pull request #{0}.', n)); return; }
     await vscode.env.openExternal(vscode.Uri.parse(url));
   }
 
@@ -339,7 +349,8 @@ export class OpenWork {
     const r = await this.d.scan.branchLink(rk, branch, Number.isInteger(n) && n > 0 ? n : undefined);
     let ok = false;
     try { const u = r.url ? new URL(r.url) : undefined; ok = !!u && u.protocol === 'https:' && !u.username && !u.password; } catch { ok = false; }
-    if (!r.url || !ok) { void vscode.window.showInformationMessage(r.reason || 'That link is not available.'); return; }
+    // r.reason is English from the scan (STATUS_REASON_STRINGS): translated here, where it is shown.
+    if (!r.url || !ok) { void vscode.window.showInformationMessage(r.reason ? knownMessage(r.reason, hostTr) : vscode.l10n.t('That link is not available.')); return; }
     await vscode.env.openExternal(vscode.Uri.parse(r.url));
   }
 
@@ -347,7 +358,7 @@ export class OpenWork {
   private async repoLink(rk: string): Promise<void> {
     if (!/^r\d{1,6}$/.test(rk)) { return; }
     const url = this.d.scan.repoUrl(rk);
-    if (!url || !/^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(url)) { void vscode.window.showInformationMessage('This repository is not on github.com, or it is not loaded yet.'); return; }
+    if (!url || !/^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(url)) { void vscode.window.showInformationMessage(vscode.l10n.t('This repository is not on github.com, or it is not loaded yet.')); return; }
     await vscode.env.openExternal(vscode.Uri.parse(url));
   }
 
@@ -355,10 +366,12 @@ export class OpenWork {
   private async copyRemove(key: string): Promise<void> {
     if (!/^w\d{1,6}$/.test(key)) { return; }
     const r = this.d.scan.removeText(key);
-    if (!r) { void vscode.window.showInformationMessage('That worktree cannot be removed: it is the main checkout or it is locked.'); return; }
-    if (r.manual) { void vscode.window.showInformationMessage(`Remove manually: the path or branch name of ${r.name} contains special characters.`); return; }
+    if (!r) { void vscode.window.showInformationMessage(vscode.l10n.t('That worktree cannot be removed: it is the main checkout or it is locked.')); return; }
+    if (r.manual) { void vscode.window.showInformationMessage(vscode.l10n.t('Remove manually: the path or branch name of {0} contains special characters.', r.name)); return; }
     await vscode.env.clipboard.writeText(r.text);
-    void vscode.window.showInformationMessage(`Copied the ${process.platform === 'win32' ? 'PowerShell ' : ''}remove command for ${r.name}. Run it in a terminal.`);
+    // The Windows command is PowerShell syntax, so the message names the shell there.
+    void vscode.window.showInformationMessage(process.platform === 'win32' ? vscode.l10n.t('Copied the PowerShell remove command for {0}. Run it in a terminal.', r.name)
+      : vscode.l10n.t('Copied the remove command for {0}. Run it in a terminal.', r.name));
   }
 
   /** Copy the page's summary of open work. The text is checked (a string, at most 100000 characters) and only copied; the page shows Copied with the item count. */
@@ -380,10 +393,12 @@ export class OpenWork {
   private async copyBranch(key: string, i: number): Promise<void> {
     if (!/^r\d{1,6}$/.test(key)) { return; }
     const r = this.d.scan.branchText(key, i);
-    if (!r) { void vscode.window.showInformationMessage('That branch is not available. Open the list again and try again.'); return; }
-    if (r.manual) { void vscode.window.showInformationMessage(`Delete manually: the path or branch name of ${r.name} contains special characters.`); return; }
+    if (!r) { void vscode.window.showInformationMessage(vscode.l10n.t('That branch is not available. Open the list again and try again.')); return; }
+    if (r.manual) { void vscode.window.showInformationMessage(vscode.l10n.t('Delete manually: the path or branch name of {0} contains special characters.', r.name)); return; }
     await vscode.env.clipboard.writeText(r.text);
-    void vscode.window.showInformationMessage(`Copied the ${process.platform === 'win32' ? 'PowerShell ' : ''}delete command for branch ${r.name}. Run it in a terminal.`);
+    // The Windows command is PowerShell syntax, so the message names the shell there.
+    void vscode.window.showInformationMessage(process.platform === 'win32' ? vscode.l10n.t('Copied the PowerShell delete command for branch {0}. Run it in a terminal.', r.name)
+      : vscode.l10n.t('Copied the delete command for branch {0}. Run it in a terminal.', r.name));
   }
 
   private async find(id: string): Promise<void> {
@@ -395,8 +410,10 @@ export class OpenWork {
   private async archive(id: string, on: boolean): Promise<void> {
     await this.d.setArchived(id, on);
     if (!on) { return; }
-    const pick = await vscode.window.showInformationMessage(`Archived "${this.titles.get(id) || 'session'}".`, 'Undo');
-    if (pick === 'Undo') { await this.d.setArchived(id, false); }
+    const undo = vscode.l10n.t('Undo'); // the answer is compared with the label that was shown, in any language
+    const title = this.titles.get(id) || vscode.l10n.t('session');
+    const pick = await vscode.window.showInformationMessage(vscode.l10n.t('Archived "{0}".', title), undo);
+    if (pick === undo) { await this.d.setArchived(id, false); }
   }
 }
 

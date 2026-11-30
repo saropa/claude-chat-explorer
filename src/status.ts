@@ -1,4 +1,10 @@
 /** Chat status definitions, shared by the extension and the webview script. Change thresholds here. */
+import { msgFill as hostFill } from './l10nTable';
+import { SIDEBAR_STRINGS } from './stringsSidebar';
+
+// statusTips is copied into the page as source, so it may only use bare names: these two are page globals there.
+const msgFill = hostFill;
+const L_SIDEBAR: Record<keyof typeof SIDEBAR_STRINGS, string> = SIDEBAR_STRINGS; // English in Node, translated in the page
 
 // Not exported on purpose: statusesOf is stringified into the webview and must see bare names.
 const ACTIVE_DOTS = ['running', 'waiting', 'unread', 'background']; // Active: open chats that are running, waiting for you, unread or waiting on background agents (dots exist only for open chats)
@@ -9,20 +15,29 @@ const HUGE_BYTES = 10 * 1024 * 1024; // Huge: or a file larger than this
 const NEARLY_PCT = 80; // Nearly full: context window this full or more
 
 export const STATUS_KEYS = ['normal', 'active', 'empty', 'tiny', 'huge', 'nearly', 'abandoned', 'pinned'];
-/** Filter list tooltips; Mid-size is the plain-words name of the key 'normal' (kept so saved filters still load). */
-export const STATUS_TIPS: { [k: string]: string } = {
-  normal: `Mid-size: ${TINY_MAX_MSGS + 1} to ${HUGE_MIN_MSGS - 1} messages, ${HUGE_BYTES / 1048576} MB or less, active in the last ${ABANDONED_MS / 86400000} days, context under ${NEARLY_PCT}% full, not pinned, and not running, waiting, unread or waiting on background agents`,
-  active: 'Open sessions that are running, waiting for you, unread or waiting on background agents',
-  empty: 'No messages',
-  tiny: `1 to ${TINY_MAX_MSGS} messages`,
-  huge: `${HUGE_MIN_MSGS} messages or more, or a transcript over ${HUGE_BYTES / 1048576} MB`,
-  nearly: `Context window ${NEARLY_PCT}% full or more`,
-  abandoned: `Last active more than ${ABANDONED_MS / 86400000} days ago`,
-  pinned: 'Pinned sessions',
-};
-export const STATUS_LABELS: { [k: string]: string } = {
-  normal: 'Mid-size', active: 'Active', empty: 'Empty', tiny: 'Tiny', huge: 'Huge', nearly: 'Nearly full', abandoned: 'Abandoned', pinned: 'Pinned',
-};
+/**
+ * Filter list tooltips, filled with the thresholds above; Mid-size is the plain-words name of the key 'normal' (kept so
+ * saved filters still load). `t`: the string table (translated by the page or the host).
+ */
+export function statusTips(t = L_SIDEBAR): { [k: string]: string } {
+  return {
+    normal: msgFill(t.stMidSizeTip, TINY_MAX_MSGS + 1, HUGE_MIN_MSGS - 1, HUGE_BYTES / 1048576, ABANDONED_MS / 86400000, NEARLY_PCT),
+    active: t.stActiveTip,
+    empty: t.stEmptyTip,
+    tiny: msgFill(t.stTinyTip, TINY_MAX_MSGS),
+    huge: msgFill(t.stHugeTip, HUGE_MIN_MSGS, HUGE_BYTES / 1048576),
+    nearly: msgFill(t.stNearlyTip, NEARLY_PCT),
+    abandoned: msgFill(t.stAbandonedTip, ABANDONED_MS / 86400000),
+    pinned: t.stPinnedTip,
+  };
+}
+
+/** Display name of each status key. `t`: the string table (translated by the page or the host). */
+export function statusLabels(t = L_SIDEBAR): { [k: string]: string } {
+  return {
+    normal: t.stMidSize, active: t.stActive, empty: t.stEmpty, tiny: t.stTiny, huge: t.stHuge, nearly: t.stNearly, abandoned: t.stAbandoned, pinned: t.stPinned,
+  };
+}
 
 /** Every status of a chat; a chat can have several. 'normal' (shown as Mid-size) only when it has none of the others. */
 export function statusesOf(r: { msgs: number; last: number; size: number; ctx?: { pct: number } }, pinned: boolean, now: number, dot?: string): string[] {
@@ -42,5 +57,7 @@ export function statusesOf(r: { msgs: number; last: number; size: number; ctx?: 
 export const STATUS_SRC = [
   'const ACTIVE_DOTS=' + JSON.stringify(ACTIVE_DOTS), 'ABANDONED_MS=' + ABANDONED_MS, 'TINY_MAX_MSGS=' + TINY_MAX_MSGS,
   'HUGE_MIN_MSGS=' + HUGE_MIN_MSGS, 'HUGE_BYTES=' + HUGE_BYTES, 'NEARLY_PCT=' + NEARLY_PCT,
-  'STATUS_KEYS=' + JSON.stringify(STATUS_KEYS), 'STATUS_LABELS=' + JSON.stringify(STATUS_LABELS), 'STATUS_TIPS=' + JSON.stringify(STATUS_TIPS),
-].join(',') + ';\n' + statusesOf.toString() + '\n';
+  'STATUS_KEYS=' + JSON.stringify(STATUS_KEYS),
+].join(',') + ';\n' + [statusesOf, statusTips, statusLabels].map((f) => f.toString()).join('\n')
+  // Built in the page, so the names and tooltips come from the page's translated table.
+  + '\nconst STATUS_LABELS=statusLabels(L_SIDEBAR),STATUS_TIPS=statusTips(L_SIDEBAR);\n';

@@ -1,5 +1,7 @@
 /** Usage Summary command (quick pick) and the usage status bar item (count of chats at 80% context or more, hidden at 0). */
 import * as vscode from 'vscode';
+import { hostTr } from './l10nHost';
+import { knownMessage } from './pageStrings';
 import { nearlyFull, summarize, usd, Group } from './usageSummary';
 import { UsageRow } from './usageRows';
 
@@ -19,17 +21,23 @@ export interface UsageDeps {
 }
 
 type Item = vscode.QuickPickItem & { id?: string };
+/** Session count line of a group: whole singular and plural strings so each language can inflect them. */
+const sessionCount = (n: number): string => (n === 1 ? vscode.l10n.t('{0} session', n) : vscode.l10n.t('{0} sessions', n));
+/** One titled block of the pick (separator plus its groups); an empty block adds nothing, not even the separator. */
 const section = (label: string, gs: Group[]): Item[] => (gs.length
-  ? [{ label, kind: vscode.QuickPickItemKind.Separator }, ...gs.map((g) => ({ label: g.label, description: usd(g.usd), detail: `${g.chats} ${g.chats === 1 ? 'session' : 'sessions'}` }))]
+  ? [{ label, kind: vscode.QuickPickItemKind.Separator }, ...gs.map((g) => ({ label: g.label, description: usd(g.usd), detail: sessionCount(g.chats) }))]
   : []);
 
+/** The Usage Summary quick pick; picking one of the priciest sessions resumes it. */
 async function showSummary(d: UsageDeps): Promise<void> {
-  const s = summarize(await d.rows(), Date.now());
-  if (!s.total) { void vscode.window.showInformationMessage('No session cost has been indexed yet.'); return; }
-  const top: Item[] = s.top.length ? [{ label: 'Priciest sessions (click to resume)', kind: vscode.QuickPickItemKind.Separator },
-    ...s.top.map((r) => ({ label: r.title, description: usd(r.usd), detail: `${r.project} - last active ${when(r.last)}`, id: r.id }))] : [];
-  const items: Item[] = [...section('Per day', s.days), ...section('Per week', s.weeks), ...section('Per project', s.projects), ...section('Per model (costliest model of each session)', s.models), ...top];
-  const pick = await vscode.window.showQuickPick(items, { title: `Usage Summary: ${usd(s.total)} in all indexed sessions`, placeHolder: 'A session is counted on the day it was last active', matchOnDescription: true, matchOnDetail: true });
+  // hostTr translates the group labels the pure summary builds.
+  const s = summarize(await d.rows(), Date.now(), hostTr);
+  // No cost at all: a message instead of an empty pick.
+  if (!s.total) { void vscode.window.showInformationMessage(vscode.l10n.t('No session cost has been indexed yet.')); return; }
+  const top: Item[] = s.top.length ? [{ label: vscode.l10n.t('Priciest sessions (click to resume)'), kind: vscode.QuickPickItemKind.Separator },
+    ...s.top.map((r) => ({ label: r.title, description: usd(r.usd), detail: vscode.l10n.t('{0} - last active {1}', r.project, when(r.last)), id: r.id }))] : [];
+  const items: Item[] = [...section(vscode.l10n.t('Per day'), s.days), ...section(vscode.l10n.t('Per week'), s.weeks), ...section(vscode.l10n.t('Per project'), s.projects), ...section(vscode.l10n.t('Per model (costliest model of each session)'), s.models), ...top];
+  const pick = await vscode.window.showQuickPick(items, { title: vscode.l10n.t('Usage Summary: {0} in all indexed sessions', usd(s.total)), placeHolder: vscode.l10n.t('A session is counted on the day it was last active'), matchOnDescription: true, matchOnDetail: true });
   if (pick?.id) { await d.resume(pick.id); }
 }
 
@@ -54,8 +62,11 @@ class UsageBar implements vscode.Disposable {
     try {
       const n = nearlyFull(await this.d.rows(), NEARLY_PCT);
       if (!n) { this.item.hide(); return; }
-      this.item.text = `$(warning) ${n} ${n === 1 ? 'session' : 'sessions'} near full`;
-      this.item.tooltip = `${n} ${n === 1 ? 'session is' : 'sessions are'} ${NEARLY_PCT}% full or more. Click to list them in the panel.`;
+      // The icon stays outside the translated text so a translation cannot break the codicon syntax.
+      this.item.text = '$(warning) ' + (n === 1 ? vscode.l10n.t('{0} session near full', n) : vscode.l10n.t('{0} sessions near full', n));
+      this.item.tooltip = n === 1
+        ? vscode.l10n.t('{0} session is {1}% full or more. Click to list them in the panel.', n, NEARLY_PCT)
+        : vscode.l10n.t('{0} sessions are {1}% full or more. Click to list them in the panel.', n, NEARLY_PCT);
       this.item.show();
     } catch (e) { this.item.hide(); this.d.log('usage status bar', e); }
   }
@@ -67,6 +78,6 @@ export function registerUsage(ctx: vscode.ExtensionContext, d: UsageDeps): void 
   const bar = new UsageBar(d);
   d.onIndex(() => bar.schedule());
   ctx.subscriptions.push(bar,
-    vscode.commands.registerCommand(SUMMARY_CMD, () => showSummary(d).catch((e) => { d.log('usage summary', e); void vscode.window.showErrorMessage('Usage summary failed: ' + (e instanceof Error ? e.message : String(e))); })),
+    vscode.commands.registerCommand(SUMMARY_CMD, () => showSummary(d).catch((e) => { d.log('usage summary', e); void vscode.window.showErrorMessage(vscode.l10n.t('Usage summary failed: {0}', knownMessage(e instanceof Error ? e.message : String(e), hostTr))); })),
     vscode.commands.registerCommand(BAR_CMD, () => d.showNearly()));
 }

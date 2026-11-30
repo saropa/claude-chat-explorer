@@ -5,6 +5,7 @@ import { AddressInfo } from 'net';
 import { ActivityEvent } from './activityMap';
 import { AllChatsTracker } from './activityAll';
 import { browserPage } from './activityHtml';
+import { Tr } from './l10nTable';
 
 /** What the server needs from the extension; passed in so the server has no dependency on VS Code and can be tested on its own. */
 export interface ServerDeps {
@@ -23,6 +24,10 @@ export interface ServerDeps {
   refreshMs(): number;
   fadeMs(): number;
   log(msg: string): void;
+  /** Translator for the page (the extension passes hostTr); absent means English, as in the checks. */
+  tr?: Tr;
+  /** Display language of the page strings, for the page's lang attribute; absent means English. */
+  lang?: string;
   /** Page strings. */
   texts: { subtitle: string; lost: string; unknownChat: string; focusSent: string; focusDone: string; focusFailed: string };
 }
@@ -151,7 +156,7 @@ export class ActivityServer {
   private deny(res: http.ServerResponse): void { res.writeHead(404, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); res.end('Not found'); }
 
   private page(res: http.ServerResponse): void {
-    const t = this.deps.texts, html = browserPage({ title: this.deps.projectTitle(), fadeMs: this.deps.fadeMs(), subtitle: t.subtitle, lost: t.lost, focus: { sent: t.focusSent, done: t.focusDone, failed: t.focusFailed } });
+    const t = this.deps.texts, html = browserPage({ title: this.deps.projectTitle(), fadeMs: this.deps.fadeMs(), subtitle: t.subtitle, lost: t.lost, focus: { sent: t.focusSent, done: t.focusDone, failed: t.focusFailed }, lang: this.deps.lang }, this.deps.tr);
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' });
     res.end(html);
   }

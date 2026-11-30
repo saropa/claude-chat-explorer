@@ -29,9 +29,11 @@ function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').repl
 function full(ms){return new Date(ms).toLocaleString();}
 let noteIn='';
 function takeNote(){const n=noteIn;noteIn='';return n?'<span class="sm">'+n+'</span>':'';}
-function chatsN(n){return n+(n===1?' session':' sessions');}
+function chatsN(n){return msgPlural(n,L_SIDEBAR.sessionsOne,L_SIDEBAR.sessionsMany);}
+/* display name of a day group; the key (dayBucket) stays English because collapse state and DAY_ORDER use it */
+function dayName(k){return {'All Sessions':L_SIDEBAR.dayToday,'Yesterday':L_SIDEBAR.dayYesterday,'This Week':L_SIDEBAR.dayWeek,'Older':L_SIDEBAR.dayOlder}[k]||k;}
 function sec(key,label,n,body,cls,note){const o=!col.has(key);
-return '<div class="'+cls+(o?' open':'')+'" data-sec="'+esc(key)+'" role="button" tabindex="0" aria-expanded="'+o+'" data-tip="'+esc(label)+': click to '+(o?'collapse':'expand')+'">'+CHEV+'<span class="sn">'+esc(label)+'</span>'+(note||'')+(key==='sec:res'?'':'<span class="pill" role="img" aria-label="'+chatsN(n)+'" data-tip="'+chatsN(n)+'">'+n+'</span>')+'</div>'+(o?body:'');}
+return '<div class="'+cls+(o?' open':'')+'" data-sec="'+esc(key)+'" role="button" tabindex="0" aria-expanded="'+o+'" data-tip="'+esc(msgFill(o?L_SIDEBAR.secCollapse:L_SIDEBAR.secExpand,label))+'">'+CHEV+'<span class="sn">'+esc(label)+'</span>'+(note||'')+(key==='sec:res'?'':'<span class="pill" role="img" aria-label="'+esc(chatsN(n))+'" data-tip="'+esc(chatsN(n))+'">'+n+'</span>')+'</div>'+(o?body:'');}
 function ordered(rs,srt){const a=rs.slice(),k=srt||sort.value;
 if(k==='time')a.sort((x,y)=>stamp(y)-stamp(x));
 else if(k==='title')a.sort((x,y)=>x.title.toLowerCase().localeCompare(y.title.toLowerCase()));
@@ -44,19 +46,21 @@ function marked(s,rg){let o='',p=0;for(const g of rg){o+=esc(s.slice(p,g[0]))+'<
 return o+esc(s.slice(p));}
 function snip(r){return marked(r.snippet,r.ranges);}
 function tagActive(t){return new RegExp('(^|\\s)tag:'+reEsc(t)+'(\\s|$)','i').test(q.value);}
-function chips(id){return (tags[id]||[]).map(t=>'<span class="chip'+(tagActive(t)?' on':'')+'" data-a="tag" data-t="'+esc(t)+'" data-tip="Filter by tag" aria-label="Filter by tag '+esc(t)+'" role="button" tabindex="0"><span class="ct">'+esc(t)+'</span><b class="cx" data-a="untag" data-t="'+esc(t)+'" data-tip="Remove tag" aria-label="Remove tag '+esc(t)+'" role="button" tabindex="0">×</b></span>').join('');}
-function fileChip(f){const b=f.path.split(/[\\/]/).pop()||f.path;return '<span class="fp'+(f.edited?' ed':'')+'" data-tip="'+esc((f.edited?'Edited: ':'Read: ')+f.path)+'">'+(f.edited?'✎ ':'')+esc(b)+'</span>';}
+function chips(id){return (tags[id]||[]).map(t=>'<span class="chip'+(tagActive(t)?' on':'')+'" data-a="tag" data-t="'+esc(t)+'" data-tip="'+esc(L_SIDEBAR.filterByTag)+'" aria-label="'+esc(msgFill(L_SIDEBAR.filterByTagName,t))+'" role="button" tabindex="0"><span class="ct">'+esc(t)+'</span><b class="cx" data-a="untag" data-t="'+esc(t)+'" data-tip="'+esc(L_SIDEBAR.removeTag)+'" aria-label="'+esc(msgFill(L_SIDEBAR.removeTagName,t))+'" role="button" tabindex="0">×</b></span>').join('');}
+function fileChip(f){const b=f.path.split(/[\\/]/).pop()||f.path;return '<span class="fp'+(f.edited?' ed':'')+'" data-tip="'+esc(msgFill(f.edited?L_SIDEBAR.edited:L_SIDEBAR.read,f.path))+'">'+(f.edited?'✎ ':'')+esc(b)+'</span>';}
 /* wraps each emoji of title html (outside tags, so search marks stay intact) in a span the archived style can grey out */
 const EMOJI_RE=/\p{Extended_Pictographic}(?:\uFE0F|\u20E3|[\u{1F3FB}-\u{1F3FF}]|\u200D\p{Extended_Pictographic})*/gu;
 function emojiWrap(h){return h.split(/(<[^>]*>)/).map(x=>x.charAt(0)==='<'?x:x.replace(EMOJI_RE,m=>'<span class="em">'+m+'</span>')).join('');}
 function hdHtml(r,op){const p=pins.has(r.id),ia=arch.has(r.id),tg=tagIn&&tagIn.id===r.id;
 const ti0=r.titleShown&&(!op||r.titleShown===r.title)?marked(r.titleShown,r.titleRanges):esc(r.title),ti=ia?emojiWrap(ti0):ti0;
+/* the three toggle buttons name their action in the tooltip and the accessible name alike */
+const al=esc(ia?L_SIDEBAR.unarchive:L_SIDEBAR.archive),pl=esc(p?L_SIDEBAR.unpin:L_SIDEBAR.pin),dl=esc(op?L_SIDEBAR.hideDetails:L_SIDEBAR.details);
 /* the status dot no longer sits at the left: it lives inside the context ring slot at the far right of .rc (see slotHtml) */
 return '<div class="hd"><span class="t" data-tip="k:title">'+ti+'</span>'+rcHtml(r,op,Date.now())+'<span class="ia">'
-+'<button class="ic tg'+(tg?' on':'')+'" data-a="addtag" data-tip="Add tag" aria-label="Add tag">'+TAG_SVG+'</button>'
-+'<button class="ic ar'+(ia?' on':'')+'" data-a="arch" data-tip="'+(ia?'Unarchive':'Archive')+'" aria-label="'+(ia?'Unarchive':'Archive')+'">'+(ia?UNARCH_SVG:ARCH_SVG)+'</button>'
-+'<button class="ic pn'+(p?' on':'')+'" data-a="pin" data-tip="'+(p?'Unpin':'Pin')+'" aria-label="'+(p?'Unpin':'Pin')+'" aria-pressed="'+p+'">'+(p?'★':'☆')+'</button></span>'
-+'<button class="ic'+(op?' on':'')+'" data-a="exp" data-tip="'+(op?'Hide details':'Details')+'" aria-label="'+(op?'Hide details':'Details')+'" aria-expanded="'+op+'">'+CHEV+'</button></div>';}
++'<button class="ic tg'+(tg?' on':'')+'" data-a="addtag" data-tip="'+esc(L_SIDEBAR.addTag)+'" aria-label="'+esc(L_SIDEBAR.addTag)+'">'+TAG_SVG+'</button>'
++'<button class="ic ar'+(ia?' on':'')+'" data-a="arch" data-tip="'+al+'" aria-label="'+al+'">'+(ia?UNARCH_SVG:ARCH_SVG)+'</button>'
++'<button class="ic pn'+(p?' on':'')+'" data-a="pin" data-tip="'+pl+'" aria-label="'+pl+'" aria-pressed="'+p+'">'+(p?'★':'☆')+'</button></span>'
++'<button class="ic'+(op?' on':'')+'" data-a="exp" data-tip="'+dl+'" aria-label="'+dl+'" aria-expanded="'+op+'">'+CHEV+'</button></div>';}
 function rowHtml(r){
 const now=Date.now(),op=open.has(r.id),ia=arch.has(r.id),cc=/^\d{1,2}$/.test(String(ccol[r.id]))&&!ccDormant(r)?ccol[r.id]:''; /* a dormant chat keeps its saved color (ccol is untouched) but shows no marker, so reactivation brings the same color back */
 return '<div class="r'+(op?' open':'')+(ia?' arc':'')+(r.id===curId?' cur':'')+(cc!==''?' cc cc'+cc:'')+'" data-id="'+esc(r.id)+'" data-vscode-context="'+esc(JSON.stringify({webviewSection:'chat',id:r.id,ccsArchived:ia,ccsPinned:pins.has(r.id),ccsUnread:(dots[r.id]||{}).s==='unread'}))+'" tabindex="0"><div class="rh">'
@@ -65,30 +69,31 @@ function groupsHtml(a){const now=Date.now(),g={};
 a.forEach(r=>{const k=dayBucket(stamp(r),now);(g[k]=g[k]||[]).push(r);});
 const ks=DAY_ORDER.filter(k=>g[k]);
 if(ks.length===1&&!pinShown())return a.map(rowHtml).join('');
-return ks.map((k,i)=>sec('grp:'+k,k,g[k].length,g[k].map(rowHtml).join(''),'gh')).join('');}
+return ks.map((k,i)=>sec('grp:'+k,dayName(k),g[k].length,g[k].map(rowHtml).join(''),'gh')).join('');}
 function resultsHtml(rs){const a=ordered(rs);if(!a.length)return '';
 if(sort.value==='time')return groupsHtml(a);
 if(!pinShown())return a.map(rowHtml).join('');
-return sec('sec:res','Results',a.length,a.map(rowHtml).join(''),'sl',takeNote());}
+return sec('sec:res',L_SIDEBAR.results,a.length,a.map(rowHtml).join(''),'sl',takeNote());}
 function openFirst(a){const t=[],r=[],on=!lastQ&&lastMsg!=='No matches'; /* open sessions first: All sessions list only, never while searching */
 a.forEach(x=>{if(on&&dots[x.id])t.push(x);else r.push(x);});return{top:t,rest:r};}
 function sessBody(a){return sort.value==='time'?groupsHtml(a):a.map(rowHtml).join('');}
 function sessRows(a){const g=openFirst(a);if(!g.top.length||!g.rest.length)return sessBody(a);
 return g.top.map(rowHtml).join('')+'<div class="osep" role="separator"></div>'+sessBody(g.rest);}
 function sessHtml(keep){if(!sessOn||!sess)return '';
-const nm=lastMsg==='No matches'?'<div class="nm">No matches for <b>'+esc(lastQ)+'</b></div>':'';
+/* 'No matches' is the host's code (compared here and in openFirst); only the sentence shown for it is translated */
+const nm=lastMsg==='No matches'?'<div class="nm">'+msgFill(esc(L_SIDEBAR.noMatchesFor),'<b>'+esc(lastQ)+'</b>')+'</div>':'';
 if(!keep.length)return nm;
 const a=ordered(keep,sort.value==='score'?'time':sort.value),body=sessRows(a);
 if(sort.value==='time'||!pinShown())return nm+body;
-return nm+sec('sec:all','All sessions',a.length,body,'sl',takeNote());}
+return nm+sec('sec:all',L_SIDEBAR.allSessions,a.length,body,'sl',takeNote());}
 function pinnedLive(){return pinned.filter(r=>!arch.has(r.id));}
 function pinShown(){return sessOn&&!lastQ&&!busy&&pinnedLive().length>0;}
 function sessBase(){return hasResults||!sessOn||!sess?[]:(pinShown()?sess.rows.filter(r=>!pins.has(r.id)):sess.rows);}
 function renderPinned(){
 /* Bug fixed: pinEl was rebuilt with innerHTML on every render, destroying the focused slot (and its restored focus after the context popover closed). patch() diffs by key and keeps unchanged nodes and focus, as for the main list; an empty string removes the section. */
 if(!pinShown()){patch(pinEl,'');return;}
-const pl=pinnedLive();patch(pinEl,sec('sec:pin','Pinned',pl.length,pl.map(rowHtml).join(''),'sl'));}
-function progTxt(d,t){return d<t?'Searched '+d+' of '+t+' sessions':'';}
+const pl=pinnedLive();patch(pinEl,sec('sec:pin',L_SIDEBAR.pinned,pl.length,pl.map(rowHtml).join(''),'sl'));}
+function progTxt(d,t){return d<t?msgFill(L_SIDEBAR.searchedOf,d,t):'';}
 function noteText(){return '';}
 function nkey(x,seen){const b=x.dataset.sec?'s:'+x.dataset.sec:'r:'+(x.dataset.id||x.className);seen[b]=(seen[b]||0)+1;return b+'#'+seen[b];}
 function topOf(el,x){while(x&&x.parentNode!==el)x=x.parentNode;return x;}
@@ -110,7 +115,7 @@ const capOn=capShown(),t=capOn?'':noteText(),hid=base.length-keep.length;
 noteIn=t||hid?esc(t)+stNote(hid,!!t):'';
 fbSync(base);
 patch(list,hasResults?resultsHtml(keep):sessHtml(keep));
-const used=noteIn==='';st.classList.toggle('vh',used);st.textContent=t+(hid?(t?' · ':'')+hid+' hidden by status filter':'');
+const used=noteIn==='';st.classList.toggle('vh',used);st.textContent=t+(hid?(t?' · ':'')+msgFill(L_SIDEBAR.hiddenByFilter,hid):'');
 if(!used){st.innerHTML=noteIn;noteIn='';}
 $('cap').innerHTML=capHtml();renderPinned();renderArch();sumSync();tipSync();ctxSync();} /* ctxSync: the context popover follows its re-rendered slot (or closes when the row is gone) */
 `;

@@ -2,12 +2,29 @@
  * Open Work model: pure, self-contained functions (no outer references except each other) because the page
  * embeds their source via Function.toString(); node checks import the same functions.
  * Git rules (To finish, Ready to tidy, Ready to remove) and pull request rules (failing checks, review state, checks pending).
+ * Display text comes from the page globals L_STATUS, L_REASON, msgFill, msgPlural and msgKnown. In Node (the host and the
+ * checks) the aliases below stand in for them and give English. State and tag values stay English: they are compared.
  */
 
+import { msgFill as hostFill, msgPlural as hostPlural } from './l10nTable';
+import { STATUS_REASON_STRINGS, STATUS_STRINGS } from './stringsStatus';
+
+// Not exported on purpose: the functions below are copied into the page as source, where the page declares these names.
+const msgFill = hostFill;
+const msgPlural = hostPlural;
+const msgKnown = (s: string): string => s; // Node side: reasons are already English
+const L_STATUS: Record<keyof typeof STATUS_STRINGS, string> = STATUS_STRINGS; // English in Node, translated in the page
+const L_REASON: Record<keyof typeof STATUS_REASON_STRINGS, string> = STATUS_REASON_STRINGS;
+
 export const BAND_ORDER = ['needs', 'finish', 'waiting', 'tidy', 'idle'];
-export const BAND_LABEL: { [k: string]: string } = { needs: 'Needs you', finish: 'To finish', waiting: 'Waiting on others', tidy: 'Ready to tidy', idle: 'Idle' };
-/** Header chip text per band (the idle band has no chip). */
-export const BAND_CHIP: { [k: string]: string } = { needs: 'need you', finish: 'to finish', waiting: 'waiting', tidy: 'to tidy' };
+/** Table keys of the band names and of the row chip text per band (the idle band has no chip), for the page's translated copies. */
+const BAND_LABEL_KEYS = { needs: 'bandNeeds', finish: 'bandFinish', waiting: 'bandWaiting', tidy: 'bandTidy', idle: 'bandIdle' } as const;
+const BAND_CHIP_KEYS = { needs: 'chipNeeds', finish: 'chipFinish', waiting: 'chipWaiting', tidy: 'chipTidy' } as const;
+const GROUP_LABEL_KEYS = { needs: 'grpMove', finish: 'grpMove', waiting: 'grpProgress', tidy: 'grpRemove', idle: 'grpElse' } as const;
+/** English band names and chip text, for the host and the checks (the page builds translated ones, see WORK_MODEL_SRC). */
+const englishOf = (keys: { [k: string]: keyof typeof STATUS_STRINGS }): { [k: string]: string } => Object.fromEntries(Object.entries(keys).map(([k, v]) => [k, STATUS_STRINGS[v]]));
+export const BAND_LABEL: { [k: string]: string } = englishOf(BAND_LABEL_KEYS);
+export const BAND_CHIP: { [k: string]: string } = englishOf(BAND_CHIP_KEYS);
 
 /**
  * Band of a row from its dot state and, when known, its git view g (ok, files, ahead, gone, up, merged, isDef, ready; a worktree row adds wt and locked).
@@ -41,7 +58,7 @@ export function bandOf(dot: string, g?: any, last?: number, now?: number): strin
 }
 
 /** Group headers of the Open Work page (same keys as the bands, so the saved "turned off" list keeps its meaning). The page merges finish into needs: one ranked "Your move" group. */
-export const GROUP_LABEL: { [k: string]: string } = { needs: 'Your move', finish: 'Your move', waiting: 'In progress', tidy: 'Safe to remove', idle: 'Everything else' };
+export const GROUP_LABEL: { [k: string]: string } = Object.fromEntries(Object.entries(GROUP_LABEL_KEYS).map(([k, v]) => [k, STATUS_STRINGS[v]])); // English
 
 /**
  * The one verdict of a Project status row: state (one short word or phrase), group (needs, finish, waiting, tidy, idle), reason (at most 6 words),
@@ -54,46 +71,66 @@ export const GROUP_LABEL: { [k: string]: string } = { needs: 'Your move', finish
  */
 export function workVerdict(i: any): { state: string; group: string; reason: string; full: string; tags: string[]; todo: string; rank: number } {
   const out = (state: string, group: string, reason: string, full?: string, tags?: string[], todo?: string, rank?: number) => ({ state, group, reason, full: full || reason, tags: tags || [], todo: todo || '', rank: rank === undefined ? 9 : rank });
-  const ttl = (x: any): string => { const t = String(x || '').trim(), c = t.length > 40 ? t.slice(0, 39) + '…' : t; return c ? ' "' + c + '"' : ''; };
+  // A chat title cut to 40 characters; '' when there is none, so the caller picks the untitled sentence.
+  const ttl = (x: any): string => { const t = String(x || '').trim(); return t.length > 40 ? t.slice(0, 39) + '…' : t; };
+  const L = L_STATUS;
   const dn = i.defName || 'main', w = i.wt, pr = i.pr;
   const tags: string[] = [];
   if (w && w.locked && !w.main) { tags.push('locked'); }
   if (pr && pr.draft) { tags.push('draft'); }
   if (i.gone) { tags.push('remote branch deleted'); }
   if (w && w.main && !i.isDef) { tags.push('main checkout'); }
-  if (i.stray) { return out('Leftover folder', 'tidy', 'Not a git worktree', i.stray.git ? 'Git does not list this folder as a worktree: repair or remove it' : 'A plain folder left behind by a removed worktree', tags, 'Remove leftover folder', 8); }
+  if (i.stray) { return out('Leftover folder', 'tidy', L.vNotWorktree, i.stray.git ? L.vStrayGitFull : L.vStrayPlainFull, tags, L.todoRemoveLeftover, 8); }
   const files = w && w.known ? w.files || 0 : 0;
   const never = !w && i.local && !i.up && !i.gone && !i.isDef && typeof i.a === 'number' && i.a > 0; // a branch with no worktree that was never pushed
   const unp = w && w.known ? w.unpushed || 0 : never ? i.a : 0;
   const bh = typeof i.bh === 'number' ? i.bh : w ? w.behind || 0 : 0;
-  const behind = bh > 0 ? ', ' + bh + ' behind ' + (i.isDef ? 'origin' : dn) : '';
-  const prWord = (p: any): string => '#' + p.n + (p.checks === 'passing' ? ', checks passing' : p.checks === 'failing' ? ', checks failing' : p.checks === 'pending' ? ', checks running' : '') + (p.review === 'approved' ? ', approved' : p.review === 'review requested' ? ', needs review' : '');
-  const prFull = (p: any): string => 'PR #' + p.n + ' is open' + (p.checks === 'passing' ? ', checks passing' : p.checks === 'failing' ? ', checks failing' : p.checks === 'pending' ? ', checks running' : '') + (p.review === 'approved' ? ', approved' : p.review === 'review requested' ? ', needs review' : '');
-  if (i.chat === 'waiting') { return out('Needs you', 'needs', 'Session waiting for your answer', 'A session is waiting for your answer', tags, 'Answer the question in' + (ttl(i.chatTitle) || ' this session'), 0); }
+  // Appends "N behind X" to a finished sentence when the branch is behind.
+  const behind = (text: string): string => bh > 0 ? msgFill(L.vBehindSuffix, text, bh, i.isDef ? 'origin' : dn) : text;
+  // Adds the check and review state to the start of a pull request sentence.
+  const prState = (text: string, p: any): string => {
+    const c = p.checks === 'passing' ? L.prChecksPassing : p.checks === 'failing' ? L.prChecksFailing : p.checks === 'pending' ? L.prChecksRunning : '';
+    const r = p.review === 'approved' ? L.prApproved : p.review === 'review requested' ? L.prNeedsReview : '';
+    const t = c ? msgFill(c, text) : text;
+    return r ? msgFill(r, t) : t;
+  };
+  const prWord = (p: any): string => prState('#' + p.n, p);
+  const prFull = (p: any): string => prState(msgFill(L.prIsOpen, p.n), p);
+  if (i.chat === 'waiting') { return out('Needs you', 'needs', L.vWaiting, L.vWaitingFull, tags, ttl(i.chatTitle) ? msgFill(L.todoAnswerTitled, ttl(i.chatTitle)) : L.todoAnswer, 0); }
   if (i.chat === 'unread') {
-    const t = String(i.chatTitle || '').trim(), title = t.length > 40 ? t.slice(0, 39) + '…' : t;
-    return out('Needs you', 'needs', title ? 'Unread: ' + title : 'Unread session', 'A session finished while you were away: read it', tags, 'Read' + (ttl(i.chatTitle) || ' the finished session'), 1);
+    const title = ttl(i.chatTitle);
+    return out('Needs you', 'needs', title ? msgFill(L.vUnreadTitled, title) : L.vUnread, L.vUnreadFull, tags, title ? msgFill(L.todoReadTitled, title) : L.todoRead, 1);
   }
-  if (w && w.missing) { return out('Needs you', 'needs', 'Worktree folder is gone', 'The worktree folder is gone: prune the worktree', tags, 'Prune', 2); }
-  if (pr && pr.checks === 'failing') { return out('PR failing', 'needs', 'Checks failing on PR #' + pr.n, 'Checks are failing on PR #' + pr.n, tags, 'Fix checks on PR #' + pr.n, 3); }
-  if (pr && pr.review === 'changes requested') { return out('Needs you', 'needs', 'Changes requested on PR #' + pr.n, 'Changes were requested on PR #' + pr.n, tags, 'Address review on PR #' + pr.n, 4); }
-  if (i.chat === 'running' || i.chat === 'background') { return out('Working…', 'waiting', '', 'A session is working here right now', tags); }
-  if (files > 0) { return out('Dirty', 'finish', countWord(files, 'file') + ' uncommitted' + (unp > 0 ? ', ' + unp + ' unpushed' : ''), countWord(files, 'file') + ' not committed' + (unp > 0 ? ', ' + countWord(unp, 'commit') + ' not pushed' : '') + behind, tags, 'Commit ' + countWord(files, 'file'), 6); }
-  if (unp > 0) { return out('Unpushed', 'finish', countWord(unp, 'commit') + (never ? ' only on this computer' : ' not pushed'), countWord(unp, 'commit') + (never ? ' only on this computer' : ' not pushed') + behind, tags, 'Push ' + countWord(unp, 'commit'), 7); }
-  if (pr && pr.review === 'approved' && (pr.checks === 'passing' || pr.checks === 'none')) { return out('Needs you', 'needs', 'PR #' + pr.n + ' approved, ready to merge', 'PR #' + pr.n + ' is approved and its checks pass: ready to merge', tags, 'Merge PR #' + pr.n, 5); }
+  if (w && w.missing) { return out('Needs you', 'needs', L.vWtGone, L.vWtGoneFull, tags, L.todoPrune, 2); }
+  if (pr && pr.checks === 'failing') { return out('PR failing', 'needs', msgFill(L.vChecksFailing, pr.n), msgFill(L.vChecksFailingFull, pr.n), tags, msgFill(L.todoFixChecks, pr.n), 3); }
+  if (pr && pr.review === 'changes requested') { return out('Needs you', 'needs', msgFill(L.vChangesRequested, pr.n), msgFill(L.vChangesRequestedFull, pr.n), tags, msgFill(L.todoAddressReview, pr.n), 4); }
+  if (i.chat === 'running' || i.chat === 'background') { return out('Working…', 'waiting', '', L.vWorkingFull, tags); }
+  if (files > 0) {
+    const short = msgPlural(files, L.vUncommittedOne, L.vUncommittedMany), long = msgPlural(files, L.vNotCommittedOne, L.vNotCommittedMany);
+    return out('Dirty', 'finish', unp > 0 ? msgFill(L.vPlusUnpushed, short, unp) : short,
+      behind(unp > 0 ? msgPlural(unp, L.vPlusNotPushedOne, L.vPlusNotPushedMany, long) : long), tags, msgPlural(files, L.todoCommitOne, L.todoCommitMany), 6);
+  }
+  if (unp > 0) {
+    const text = never ? msgPlural(unp, L.vNeverPushedOne, L.vNeverPushedMany) : msgPlural(unp, L.syncNotPushedOne, L.syncNotPushedMany);
+    return out('Unpushed', 'finish', text, behind(text), tags, msgPlural(unp, L.todoPushOne, L.todoPushMany), 7);
+  }
+  if (pr && pr.review === 'approved' && (pr.checks === 'passing' || pr.checks === 'none')) { return out('Needs you', 'needs', msgFill(L.vApproved, pr.n), msgFill(L.vApprovedFull, pr.n), tags, msgFill(L.todoMerge, pr.n), 5); }
   if (pr) { return out('PR open', 'waiting', prWord(pr), prFull(pr), tags); }
   const same = !i.isDef && !w?.main && typeof i.a === 'number' && i.a === 0;
   if (!i.isDef && !(w && (w.main || w.locked || w.ws || (!w.known && !w.missing))) && (i.merged || same || i.gone || (w && w.merged === true))) {
-    const tail = w ? ': the worktree can be removed' : '', td = w ? 'Remove worktree' : 'Delete branch';
-    if (same) { return out('Merged clean', 'tidy', 'Same as ' + dn + ', nothing unique', 'Same as ' + dn + ', nothing unique' + (w ? tail : ': the branch can be deleted'), tags, td, 8); }
-    if (i.gone && !i.merged) { return out('Merged clean', 'tidy', 'Remote branch deleted, nothing unpushed', 'The remote branch was deleted and nothing is unpushed', tags, td, 8); }
-    return out('Merged clean', 'tidy', 'Merged into ' + dn + ', nothing to lose', 'Merged into ' + dn + ', nothing to lose' + tail, tags);
+    const td = w ? L.todoRemoveWorktree : L.todoDeleteBranch;
+    if (same) { return out('Merged clean', 'tidy', msgFill(L.vSameAs, dn), msgFill(w ? L.vSameAsWt : L.vSameAsBranch, dn), tags, td, 8); }
+    if (i.gone && !i.merged) { return out('Merged clean', 'tidy', L.vGoneNothing, L.vGoneNothingFull, tags, td, 8); }
+    return out('Merged clean', 'tidy', msgFill(L.vMergedInto, dn), msgFill(w ? L.vMergedIntoWt : L.vMergedInto, dn), tags);
   }
-  if (!i.local && i.remote) { return out('Remote only', 'idle', 'Only on GitHub, no local copy', 'Only on GitHub, no local copy' + (typeof i.a === 'number' && i.a > 0 ? ', ' + countWord(i.a, 'commit') + ' not in ' + dn : ''), tags); }
-  if (bh > 0 && !(typeof i.a === 'number' && i.a > 0)) { return out('Behind', 'idle', bh + ' behind ' + (i.isDef ? 'origin' : dn) + ', no own work', bh + ' behind ' + (i.isDef ? 'origin' : dn) + ', nothing of its own', tags); }
-  if (typeof i.a === 'number' && i.a > 0 && i.local) { return out('No PR', 'idle', countWord(i.a, 'commit') + ' pushed, no PR', countWord(i.a, 'commit') + ' pushed' + (bh > 0 ? ', ' + bh + ' behind ' + dn : '') + ', no pull request', tags); }
-  if (w && !w.known) { return out('Idle', 'idle', 'Git state not read', 'Git state not read (' + (w.unread || 'unknown') + ')', tags); }
-  return out('Idle', 'idle', 'Nothing open', 'Nothing open', tags);
+  if (!i.local && i.remote) { return out('Remote only', 'idle', L.vRemoteOnly, typeof i.a === 'number' && i.a > 0 ? msgPlural(i.a, L.vRemoteOnlyAheadOne, L.vRemoteOnlyAheadMany, dn) : L.vRemoteOnly, tags); }
+  if (bh > 0 && !(typeof i.a === 'number' && i.a > 0)) { return out('Behind', 'idle', msgFill(L.vBehindNoWork, bh, i.isDef ? 'origin' : dn), msgFill(L.vBehindNothing, bh, i.isDef ? 'origin' : dn), tags); }
+  if (typeof i.a === 'number' && i.a > 0 && i.local) {
+    const full = bh > 0 ? msgPlural(i.a, L.vPushedBehindFullOne, L.vPushedBehindFullMany, bh, dn) : msgPlural(i.a, L.vPushedNoPrFullOne, L.vPushedNoPrFullMany);
+    return out('No PR', 'idle', msgPlural(i.a, L.vPushedNoPrOne, L.vPushedNoPrMany), full, tags);
+  }
+  if (w && !w.known) { return out('Idle', 'idle', L.vGitNotRead, msgFill(L.vGitNotReadFull, msgKnown(w.unread || 'unknown')), tags); } // w.unread is an English reason code
+  return out('Idle', 'idle', L.vNothingOpen, L.vNothingOpen, tags);
 }
 
 /** Rows per group, as the page lists them: the one source of every number shown next to a group. */
@@ -107,37 +144,39 @@ export type GroupCounts = { needs: number; finish: number; waiting: number; tidy
 export function workHeadline(counts: GroupCounts, complete = true, project = '', next = ''): string {
   const lead = project ? project + ' — ' : '';
   const n = counts.needs + counts.finish + counts.waiting + counts.tidy + counts.idle;
-  if (!n) { return lead + (complete ? 'No branches besides the default one. Nothing is open.' : 'No branches besides the default one so far; some parts were not read yet.'); }
+  const L = L_STATUS;
+  if (!n) { return lead + (complete ? L.hlNoBranches : L.hlNoBranchesPartial); }
   const parts: string[] = [], mv = counts.needs + counts.finish;
-  if (mv && next) { parts.push('Next: ' + next); if (mv > 1) { parts.push((mv - 1) + ' more need you'); } }
-  else if (mv) { parts.push(mv + (mv === 1 ? ' needs you' : ' need you')); }
-  if (counts.waiting) { parts.push(counts.waiting + ' waiting'); }
-  if (counts.tidy) { parts.push(counts.tidy + ' to clean up'); }
-  if (!parts.length) { parts.push(complete ? 'Nothing is open' : 'Nothing open so far'); }
+  if (mv && next) { parts.push(msgFill(L.hlNext, next)); if (mv > 1) { parts.push(msgFill(L.hlMoreNeedYou, mv - 1)); } }
+  else if (mv) { parts.push(msgPlural(mv, L.hlNeedsYouOne, L.hlNeedsYouMany)); }
+  if (counts.waiting) { parts.push(msgFill(L.hlWaiting, counts.waiting)); }
+  if (counts.tidy) { parts.push(msgFill(L.hlCleanUp, counts.tidy)); }
+  if (!parts.length) { parts.push(complete ? L.hlNothing : L.hlNothingSoFar); }
   return lead + parts.join(' · ');
 }
 
-/** Plain-words count: 1 file, 2 files. */
+/** Plain-words English count: 1 file, 2 files. Only for summaryOf, whose copied document stays English; page text uses msgPlural. */
 export function countWord(n: number, one: string, many?: string): string { return n + ' ' + (n === 1 ? one : many || one + 's'); }
 
 /** One plain sentence on what to do next, from the dot state and the git view. */
 export function nextStep(dot: string, g?: any): string {
-  if (dot === 'waiting') { return 'The agent is waiting for your answer. Open the session and reply.'; }
-  if (dot === 'unread') { return 'The agent finished while you were away. Open the session to read it.'; }
-  if (dot === 'running') { return 'The agent is working in this session. Nothing to do yet.'; }
-  if (dot === 'background') { return 'Background agents are still working for this session. Nothing to do yet.'; }
-  if (!g || !g.ok) { return 'No open work is known for this session yet. Git state is not shown.'; }
-  const pr = g.pr ? 'pull request #' + g.pr.n : '';
-  if (pr && g.pr.checks === 'failing') { return 'A check is failing on ' + pr + '. Open the pull request and fix it.'; }
+  const L = L_STATUS;
+  if (dot === 'waiting') { return L.nsWaiting; }
+  if (dot === 'unread') { return L.nsUnread; }
+  if (dot === 'running') { return L.nsRunning; }
+  if (dot === 'background') { return L.nsBackground; }
+  if (!g || !g.ok) { return L.nsUnknown; }
+  const pr = g.pr ? g.pr.n : 0; // 0: no open pull request
+  if (pr && g.pr.checks === 'failing') { return msgFill(L.nsCheckFailing, pr); }
   const todo: string[] = [];
-  if (g.files > 0) { todo.push('commit or discard ' + countWord(g.files, 'changed file')); }
-  if (g.ahead > 0) { todo.push('push ' + countWord(g.ahead, 'commit')); }
-  if (todo.length) { return 'Open work: ' + todo.join(', then ') + '.'; }
-  if (pr) { return g.pr.review === 'changes requested' ? 'Changes were requested on ' + pr + '. Make them and push.' : g.pr.review === 'approved' && (g.pr.checks === 'passing' || g.pr.checks === 'none') ? 'The ' + pr + ' is approved. It is ready to merge.' : 'Waiting on ' + pr + ' (review or checks).'; }
-  if (g.ready) { return 'This worktree is finished. You can remove it with the copied command.'; }
-  if (g.gone) { return 'The remote branch is gone. The branch can be deleted and the session archived.'; }
-  if (g.merged && !g.isDef) { return 'This branch is merged. It can be deleted and the session archived.'; }
-  return 'Nothing is open. Archive the session when you are done with it.';
+  if (g.files > 0) { todo.push(msgPlural(g.files, L.nsCommitOne, L.nsCommitMany)); }
+  if (g.ahead > 0) { todo.push(msgPlural(g.ahead, L.nsPushOne, L.nsPushMany)); }
+  if (todo.length) { return msgFill(todo.length > 1 ? L.nsOpenWorkThen : L.nsOpenWork, todo[0], todo[1]); } // two steps use the "then" sentence
+  if (pr) { return msgFill(g.pr.review === 'changes requested' ? L.nsChangesRequested : g.pr.review === 'approved' && (g.pr.checks === 'passing' || g.pr.checks === 'none') ? L.nsApproved : L.nsWaitingPr, pr); }
+  if (g.ready) { return L.nsWorktreeDone; }
+  if (g.gone) { return L.nsGone; }
+  if (g.merged && !g.isDef) { return L.nsMerged; }
+  return L.nsNothing;
 }
 
 /** Row order: 'recent' (newest first, the default) or 'name' (title). */
@@ -264,26 +303,35 @@ export function summaryOf(items: any[], days: number): { text: string; n: number
  */
 export function ghStatus(i: { on: boolean; gh?: { st: string; reason?: string } | null; repos: Array<{ st: string; reason?: string; at?: number }>; now: number }): { kind: string; cls: string; text: string; tip: string; click: string } {
   const out = (kind: string, cls: string, text: string, tip: string, click: string) => ({ kind, cls, text, tip, click });
-  const age = (ms: number): string => { const s = Math.max(0, Math.floor(ms / 1000)); return s < 10 ? 'just now' : s < 60 ? s + ' s ago' : s < 3600 ? Math.floor(s / 60) + ' min ago' : Math.floor(s / 3600) + ' h ago'; };
-  if (!i.on) { return out('off', 'off', 'GitHub off', 'Pull request lookup is off, so pull requests and checks are not shown. To turn it on, enable the setting "Look Up Pull Requests". Click to open that setting.', 'setting'); }
+  const L = L_STATUS;
+  const age = (ms: number): string => { const s = Math.max(0, Math.floor(ms / 1000)); return s < 10 ? L.justNow : s < 60 ? msgFill(L.secondsAgo, s) : s < 3600 ? msgFill(L.minutesAgo, Math.floor(s / 60)) : msgFill(L.hoursAgo, Math.floor(s / 3600)); };
+  if (!i.on) { return out('off', 'off', L.ghOff, L.ghOffTip, 'setting'); }
   const g = i.gh, rs = i.repos || [];
   const failed = rs.filter((r) => r.st === 'unavailable' && r.reason !== 'not a GitHub repository');
   const why = (re: RegExp): boolean => (g ? re.test(String(g.reason || '')) && g.st !== 'ok' : false) || failed.some((r) => re.test(String(r.reason || '')));
-  if ((g && g.st === 'missing') || why(/gh not installed/)) { return out('missing', 'bad', 'gh not installed', 'The GitHub command line tool (gh) was not found, so pull requests cannot be looked up. Install it from cli.github.com, then click to check again.', 'refresh'); }
-  if ((g && g.st === 'unauth') || why(/not signed in/)) { return out('unauth', 'bad', 'gh not signed in', 'gh is installed but not signed in. Run "gh auth login" in a terminal, then click to check again.', 'refresh'); }
-  if (why(/rate limit/)) { return out('limit', 'warn', 'GitHub rate limited', 'GitHub says too many requests were made (rate limit reached). Wait a few minutes, then click to try again.', 'refresh'); }
-  if (g && g.st === 'error') { return out('error', 'warn', 'GitHub problem', 'gh could not be checked: ' + (g.reason || 'unknown reason') + '. Click to check again.', 'refresh'); }
+  // The patterns below match the English reason codes; only what is shown is translated.
+  if ((g && g.st === 'missing') || why(/gh not installed/)) { return out('missing', 'bad', L.ghMissing, L.ghMissingTip, 'refresh'); }
+  if ((g && g.st === 'unauth') || why(/not signed in/)) { return out('unauth', 'bad', L.ghUnauth, L.ghUnauthTip, 'refresh'); }
+  if (why(/rate limit/)) { return out('limit', 'warn', L.ghLimit, L.ghLimitTip, 'refresh'); }
+  if (g && g.st === 'error') { return out('error', 'warn', L.ghError, msgFill(L.ghErrorTip, msgKnown(g.reason || 'unknown reason')), 'refresh'); }
   const ok = rs.filter((r) => r.st === 'ok'), pending = rs.filter((r) => r.st === 'queued' || r.st === 'checking');
   if (failed.length) {
-    const reasons = failed.map((r) => r.reason || 'unknown reason').filter((x, k, a) => a.indexOf(x) === k).slice(0, 3).join('; ');
+    const reasons = failed.map((r) => msgKnown(r.reason || 'unknown reason')).filter((x, k, a) => a.indexOf(x) === k).slice(0, 3).join('; ');
     const all = !ok.length && !pending.length;
-    return out(all ? 'error' : 'partial', all ? 'bad' : 'warn', all ? 'GitHub failed' : 'GitHub partly failed', 'Pull request lookup failed for ' + failed.length + ' of ' + rs.length + (rs.length === 1 ? ' repository' : ' repositories') + ': ' + reasons + '. Click to try again.', 'refresh');
+    return out(all ? 'error' : 'partial', all ? 'bad' : 'warn', all ? L.ghFailed : L.ghPartial, msgPlural(rs.length, L.ghFailedTipOne, L.ghFailedTipMany, failed.length, reasons), 'refresh');
   }
-  if (!ok.length) { return out('wait', 'off', 'GitHub checking', 'Waiting for the first pull request lookup. Click to refresh.', 'refresh'); }
+  if (!ok.length) { return out('wait', 'off', L.ghChecking, L.ghCheckingTip, 'refresh'); }
   const at = ok.reduce((m, r) => Math.max(m, r.at || 0), 0);
-  return out('ok', 'ok', 'GitHub OK', 'GitHub lookup works. Checked ' + ok.length + (ok.length === 1 ? ' repository' : ' repositories') + (at ? ', last lookup ' + age(i.now - at) : '') + (pending.length ? ', ' + pending.length + ' still checking' : '') + '. Click to refresh.', 'refresh');
+  // "Checked N repositories", then the optional last-lookup and still-checking additions, each a whole template.
+  let done = msgPlural(ok.length, L.ghCheckedOne, L.ghCheckedMany);
+  if (at) { done = msgFill(L.ghLastLookup, done, age(i.now - at)); }
+  if (pending.length) { done = msgFill(L.ghStillChecking, done, pending.length); }
+  return out('ok', 'ok', L.ghOk, msgFill(L.ghOkTip, done), 'refresh');
 }
 
-/** Source of the functions and constants above, for the page script. */
+/** Page source of one label constant, read from the page's translated table, e.g. const BAND_LABEL={needs:L_STATUS.bandNeeds,...}. */
+const labelSrc = (name: string, keys: { [k: string]: string }): string => 'const ' + name + '={' + Object.entries(keys).map(([k, v]) => k + ':L_STATUS.' + v).join(',') + '};';
+
+/** Source of the functions and constants above, for the page script (pageStrings must come first: it declares L_STATUS). */
 export const WORK_MODEL_SRC = [bandOf, countWord, workVerdict, workHeadline, nextStep, rowCmp, bandRows, wtReady, fingerprint, doneHidden, filterMatch, flagPass, summaryOf, ghStatus].map((f) => f.toString()).join('\n')
-  + '\nconst BAND_ORDER=' + JSON.stringify(BAND_ORDER) + ',BAND_LABEL=' + JSON.stringify(BAND_LABEL) + ',BAND_CHIP=' + JSON.stringify(BAND_CHIP) + ',GROUP_LABEL=' + JSON.stringify(GROUP_LABEL) + ';\n';
+  + '\nconst BAND_ORDER=' + JSON.stringify(BAND_ORDER) + ';' + labelSrc('BAND_LABEL', BAND_LABEL_KEYS) + labelSrc('BAND_CHIP', BAND_CHIP_KEYS) + labelSrc('GROUP_LABEL', GROUP_LABEL_KEYS) + '\n';

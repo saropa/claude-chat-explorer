@@ -8,6 +8,7 @@ const ROOT = path.join(__dirname, '..', '..');
 const OUT = process.env.CCS_OUT || path.join(ROOT, 'out');
 const { activityHtml, activitySection, captionHtml } = require(path.join(OUT, 'activityHtml.js'));
 const { IDLE_STRINGS } = require(path.join(OUT, 'activityIdle.js')); // expected wording is read from the one string table, never retyped
+const { pageStrings } = require(path.join(OUT, 'pageStrings.js')); // L_ACT and the msg* helpers the section script reads from its host page
 
 /**
  * The harness's document.querySelector returns null; the Activity script looks up its groups by selector (and the stand-in core),
@@ -271,7 +272,7 @@ function withGroups(h) {
   const s = activitySection(4000);
   // The section script expects `root` (its shadow root) and `host`, and the list page's global `vs`; the stub document stands in for the root.
   // #bg is the pill row reset() redraws; captionHtml() is the real caption row (live text #cap plus the #capgo button).
-  const page = '<div id="bg"></div>' + captionHtml() + '<script nonce="x">const vs = acquireVsCodeApi(); const root = document; const host = document.documentElement;\n' + s.script + '</script>';
+  const page = '<div id="bg"></div>' + captionHtml() + '<script nonce="x">const vs = acquireVsCodeApi(); const root = document; const host = document.documentElement;\n' + pageStrings('activity') + s.script + '</script>';
   const h = withGroups(createHarness({ page, name: 'activity_section' }));
   h.start();
   const cap = h.els.get('cap'), btn = h.els.get('capgo');

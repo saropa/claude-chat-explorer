@@ -326,7 +326,8 @@ function rig(state = memento(), over = {}) {
   const host = { agent: true, command: true, uri: true, toasts: [], opened: [], copied: [], l10n: 0, answer: 'Rate on Open VSX' };
   // Only the members the wiring and openChat touch.
   const vscode = {
-    l10n: { t: (m, args) => { host.l10n++; return fill(m, args); } },
+    // Both call forms of vscode.l10n.t: one array or object of values, or the values as separate arguments (openChat passes the id).
+    l10n: { t: (m, ...a) => { host.l10n++; return fill(m, a.length === 1 && typeof a[0] === 'object' ? a[0] : a); } },
     extensions: { getExtension: (id) => (host.agent && id === 'anthropic.claude-code' ? {} : undefined) },
     window: { showInformationMessage: async (message, ...buttons) => { host.toasts.push({ message, buttons }); return host.answer; }, showErrorMessage: async () => undefined },
     env: { uriScheme: 'vscode', openExternal: async (u) => { host.opened.push(String(u)); return host.uri; }, clipboard: { writeText: async (t) => { host.copied.push(t); } } },

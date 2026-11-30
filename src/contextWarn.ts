@@ -1,5 +1,7 @@
 /** Context-full warnings for live sessions: pure logic with injected clock, index lookup, saved state and toast. */
 import { ctxInfo } from './contextWindow';
+import { fillPlain, Tr } from './l10nTable';
+import { COMMAND_STRINGS } from './stringsCommands';
 import { Chat } from './types';
 
 export const LEVELS = [80, 90];
@@ -34,10 +36,11 @@ export function ctxReply(find: (id: string) => Chat | undefined, ids: string[]):
   return out;
 }
 
-/** Toast text for a level. */
-export function warnText(title: string, level: number): string {
+/** Toast text for a level. tr translates it (English without one): this module also runs in the worker, without vscode. */
+export function warnText(title: string, level: number, tr: Tr = fillPlain): string {
+  // A long title is cut so the toast stays readable.
   const t = title.length > TITLE_MAX ? title.slice(0, TITLE_MAX) + '...' : title;
-  return level >= 90 ? `Session "${t}" is 90% full. Start a new session or run /compact soon.` : `Session "${t}" is 80% full. The session may auto-compact soon.`;
+  return level >= 90 ? tr(COMMAND_STRINGS.warn90, t) : tr(COMMAND_STRINGS.warn80, t);
 }
 
 /** Drop warned marks that a compaction or a fall below level minus 10 has re-armed. */

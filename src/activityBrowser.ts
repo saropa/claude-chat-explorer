@@ -6,6 +6,7 @@ import { AllChatsTracker } from './activityAll';
 import { fadeMsOf, refreshMsOf } from './activityFeed';
 import { BgTracker } from './bgAgents';
 import { ColorBook } from './chatColors';
+import { hostTr } from './l10nHost';
 
 const TITLE_FALLBACK = 'Saropa Chats'; // shown when the window has no workspace name
 
@@ -34,16 +35,22 @@ export function registerActivityBrowser(ctx: vscode.ExtensionContext, deps: Brow
   // The browser view has its own tracker (its own read positions) over the shared locator and colour book.
   const server = new ActivityServer({
     projectTitle, currentId: deps.currentId, liveIds: deps.liveIds, titleOf: deps.titleOf, focusChat: deps.focusChat, log: deps.log,
-    tracker: new AllChatsTracker(deps.files, deps.book),
+    tracker: new AllChatsTracker(deps.files, deps.book, hostTr), // hostTr: live captions in the display language
+    tr: hostTr, // the browser page is outside VS Code, so it is translated while the host builds it
     refreshMs: () => refreshMsOf(cfg().get('activity.refreshMs')), fadeMs: () => fadeMsOf(cfg().get('activity.fadeMs')),
-    texts: { subtitle: 'Activity of all live chats', lost: 'Connection lost. Reconnecting...', unknownChat: 'Chat', focusSent: 'Opening the chat in VS Code...', focusDone: 'Chat opened in VS Code.', focusFailed: 'Could not open the chat in VS Code.' },
+    lang: vscode.env.language, // the page's lang attribute follows the language its text is translated into
+    // Literal l10n.t calls here, because this file imports vscode; the server only passes the results into the page.
+    texts: {
+      subtitle: vscode.l10n.t('Activity of all live chats'), lost: vscode.l10n.t('Connection lost. Reconnecting...'), unknownChat: vscode.l10n.t('Chat'),
+      focusSent: vscode.l10n.t('Opening the chat in VS Code...'), focusDone: vscode.l10n.t('Chat opened in VS Code.'), focusFailed: vscode.l10n.t('Could not open the chat in VS Code.'),
+    },
   });
   ctx.subscriptions.push(server, vscode.commands.registerCommand('saropaChats.activityBrowser', async () => {
     let url: string;
     try { url = await server.start(); } catch (e) {
       // No silent failure: the user asked for a browser and gets a visible reason.
       deps.log('activity browser: server did not start: ' + String(e));
-      void vscode.window.showErrorMessage('Could not start the local Activity server: ' + String(e));
+      void vscode.window.showErrorMessage(vscode.l10n.t('Could not start the local Activity server: {0}', String(e)));
       return;
     }
     try {
@@ -55,8 +62,9 @@ export function registerActivityBrowser(ctx: vscode.ExtensionContext, deps: Brow
       deps.log('activity browser: openExternal returned false for ' + target.toString());
     } catch (e) { deps.log('activity browser: could not open the browser: ' + String(e)); }
     // The browser did not open: the address is shown so it can be pasted into one by hand.
-    const copy = 'Copy address';
-    const pick = await vscode.window.showInformationMessage('Could not open the browser. Activity address: ' + url, copy);
+    // The translated button label is held in a variable and compared with itself, so translation cannot break the match.
+    const copy = vscode.l10n.t('Copy address');
+    const pick = await vscode.window.showInformationMessage(vscode.l10n.t('Could not open the browser. Activity address: {0}', url), copy);
     if (pick === copy) { await vscode.env.clipboard.writeText(url); }
   }));
 }

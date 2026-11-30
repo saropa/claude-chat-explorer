@@ -1,8 +1,11 @@
 /** Claude Code Web (cloud) sessions: read-only client for an unofficial, undocumented API. No vscode dependency. The token is only read, held in memory for one call and never logged, stored or put in an error. */
+import { msgFill } from './l10nTable';
 import { textOf } from './parse';
+import { ERROR_STRINGS } from './stringsErrors';
 
 export const API = 'https://api.anthropic.com';
-export const SIGN_IN_MSG = 'Sign in with the Claude Code CLI (claude auth login) and retry';
+// Stays English: listSessions compares it. Like every message here, it is translated where it is shown.
+export const SIGN_IN_MSG: string = ERROR_STRINGS.signIn;
 const KEYCHAIN_SERVICE = 'Claude Code-credentials';
 const TIMEOUT_MS = 15000;
 const MAX_PAGES = 50;
@@ -58,7 +61,8 @@ export function parseList(json: unknown): WebSession[] | undefined {
     if (!/^[A-Za-z0-9_-]{1,128}$/.test(id)) { continue; }
     const src = Array.isArray(rec(r.session_context).sources) ? (rec(r.session_context).sources as unknown[]) : [];
     const s0 = rec(src[0]);
-    out.push({ id, title: str(r.title).replace(/\s+/g, ' ').trim() || 'Untitled web session', updated: time(r.updated_at), status: str(r.session_status),
+    // The stand-in title stays English in the data: the transcript document and its tab name use it as it is.
+    out.push({ id, title: str(r.title).replace(/\s+/g, ' ').trim() || ERROR_STRINGS.webUntitled, updated: time(r.updated_at), status: str(r.session_status),
       repo: str(s0.url) || str(s0.git_repo_url), branch: str(s0.revision) || str(s0.branch) });
   }
   return out.sort((a, b) => b.updated - a.updated);
@@ -106,7 +110,8 @@ function headers(t: { token: string; org?: string }): { [k: string]: string } {
 async function get(d: WebDeps, t: { token: string; org?: string }, path: string): Promise<unknown> {
   const r = await d.fetch(API + path, headers(t), TIMEOUT_MS);
   if (r.status === 401 || r.status === 403) { throw new Error(SIGN_IN_MSG); }
-  if (r.status < 200 || r.status >= 300) { throw new Error(`Web sessions request failed (HTTP ${r.status})`); }
+  // Any other non-success status: report the number only, never the body or the token.
+  if (r.status < 200 || r.status >= 300) { throw new Error(msgFill(ERROR_STRINGS.webHttp, r.status)); }
   return r.json;
 }
 
@@ -115,7 +120,8 @@ export async function listSessions(d: WebDeps, t: { token: string; org?: string 
   let first: unknown;
   try { const l = parseList(await get(d, t, '/v1/code/sessions?limit=200')); if (l) { return l; } } catch (e) { first = e; if ((e as Error).message === SIGN_IN_MSG) { throw e; } }
   const l = parseList(await get(d, t, '/v1/sessions?limit=200').catch((e) => { throw first ?? e; }));
-  if (!l) { throw new Error('Web sessions response had an unexpected shape'); }
+  // The API is undocumented, so a changed response is an error rather than an empty list.
+  if (!l) { throw new Error(ERROR_STRINGS.webListShape); }
   return l;
 }
 
@@ -125,7 +131,8 @@ export async function fetchTranscript(d: WebDeps, t: { token: string; org?: stri
   let cursor = '';
   for (let i = 0; i < MAX_PAGES; i++) {
     const page = parseEvents(await get(d, t, `/v1/code/sessions/${encodeURIComponent(id)}/teleport-events?limit=1000${cursor ? '&cursor=' + encodeURIComponent(cursor) : ''}`));
-    if (!page) { throw new Error('Web transcript response had an unexpected shape'); }
+    // Same for a transcript page: a partial transcript must not pass as the whole one.
+    if (!page) { throw new Error(ERROR_STRINGS.webTranscriptShape); }
     all.push(...page.payloads);
     if (!page.next || seen.has(page.next)) { break; }
     seen.add(page.next); cursor = page.next;

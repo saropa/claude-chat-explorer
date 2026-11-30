@@ -1,5 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { msgFill } from './l10nTable';
+import { ERROR_STRINGS } from './stringsErrors';
 import { Ctx, probe, repoOf, statusOf, trackOf, unpushedOf } from './wipGit';
 import { Exec, realExec } from './wipExec';
 import { PrCache } from './wipPrs';
@@ -52,11 +54,12 @@ function samePath(a: string, b: string): boolean {
   return norm(a) === norm(b);
 }
 
-const NONE: { [k: string]: string } = { missing: 'The working folder no longer exists', notgit: 'The working folder is not a git folder', notscanned: 'The working folder was not scanned' };
+// Reasons stay English in the data (the hand-over note copies them as they are); the card translates them with msgKnown.
+const NONE: { [k: string]: string } = { missing: ERROR_STRINGS.folderMissing, notgit: ERROR_STRINGS.folderNotGit, notscanned: ERROR_STRINGS.folderNotScanned };
 
 type Loaded = { live: GitLive; targets?: GitTargets };
 type Partial_ = (r: Loaded) => void;
-const fail = (why: string): Loaded => ({ live: blank('error', `Could not read git state: ${why}`) });
+const fail = (why: string): Loaded => ({ live: blank('error', msgFill(ERROR_STRINGS.gitStateFailedWhy, why)) });
 
 /** The deadline of one card load. It counts only the time the load's own commands run: a command waiting for a slot in a limiter is covered by a long grace instead,
  *  and the clock restarts (with what is left) when the limiter really starts it. An exec that never reports a start counts from the call. */
@@ -95,7 +98,8 @@ export class GitLiveService {
 
   /** Never throws and never waits past the deadline; a timed-out load is aborted and released. onPartial gets the git part's first step before the PR lookup ends. */
   load(cwd: string, part: GitPart, prs: boolean, onPartial?: Partial_, hint?: WorkHint): Promise<Loaded> {
-    if (!cwd) { return Promise.resolve({ live: blank('none', 'No working folder is recorded for this session') }); }
+    // Without a recorded folder there is nothing to run git in: answer at once instead of starting a load.
+    if (!cwd) { return Promise.resolve({ live: blank('none', ERROR_STRINGS.noFolder) }); }
     const key = `${cwd}|${part}|${prs}|${part === 'wt' && hint ? hint.created.map((c) => c.path + (c.removed ? '-' : '+')).join(',') : ''}`;
     const hit = this.running.get(key);
     if (hit) { if (onPartial) { hit.subs.add(onPartial); } return hit.p; }
@@ -103,7 +107,7 @@ export class GitLiveService {
     const ac = new AbortController();
     const clock = new LoadClock(() => { ac.abort(); fire(); });
     let fire: () => void = () => undefined;
-    const late = new Promise<Loaded>((res) => { fire = () => res({ live: blank('timeout', 'Git info timed out') }); });
+    const late = new Promise<Loaded>((res) => { fire = () => res({ live: blank('timeout', ERROR_STRINGS.gitTimedOut) }); });
     const p = Promise.race([this.run(cwd, part, prs, ac.signal, (r) => subs.forEach((f) => f(r)), clock, hint), late]).finally(() => {
       clock.stop();
       this.running.delete(key);
@@ -116,8 +120,10 @@ export class GitLiveService {
     try {
       const ctx: Ctx = { exec: clock.wrap(this.exec), ghExec: clock.wrap(this.ghExec), gitMs: GIT_MS, ghMs: GH_MS, flags: { gitMissing: false }, signal };
       const f = await probe(ctx, cwd);
-      if (ctx.flags.gitMissing) { return { live: blank('error', 'Git was not found on this computer') }; }
-      if (f.state !== 'ok' || !f.top) { return { live: f.state === 'unavailable' ? blank('error', `Git is unavailable: ${f.reason ?? 'error'}`) : blank('none', NONE[f.state]) }; }
+      // A missing git binary explains every later failure, so it is reported before looking at the folder.
+      if (ctx.flags.gitMissing) { return { live: blank('error', ERROR_STRINGS.gitMissing) }; }
+      // "unavailable" is git itself failing (an error with its text); the other states are plain facts about the folder.
+      if (f.state !== 'ok' || !f.top) { return { live: f.state === 'unavailable' ? blank('error', msgFill(ERROR_STRINGS.gitUnavailable, f.reason ?? 'error')) : blank('none', NONE[f.state]) }; }
       if (part === 'unc') { return await this.uncommitted(ctx, f); }
       if (part === 'unp') { return await this.unpushed(ctx, f); }
       if (part === 'wt') { return await this.worktrees(ctx, f, hint); }
@@ -174,4 +180,4 @@ export class GitLiveService {
 }
 
 /** The state the card shows when the load ends without an answer. */
-export const timedOutLive = (state: GitLive['state'] = 'timeout', reason = 'Git info timed out'): GitLive => blank(state, reason);
+export const timedOutLive = (state: GitLive['state'] = 'timeout', reason: string = ERROR_STRINGS.gitTimedOut): GitLive => blank(state, reason);

@@ -1,4 +1,6 @@
 /** Pure grouping of usage rows into the Usage Summary lists. No vscode dependency. */
+import { fillPlain, Tr } from './l10nTable';
+import { COMMAND_STRINGS } from './stringsCommands';
 import { UsageRow } from './usageRows';
 
 export interface Group { label: string; usd: number; chats: number; }
@@ -33,15 +35,19 @@ export const nearlyFull = (rows: UsageRow[], pct: number): number => rows.filter
 
 export interface Summary { days: Group[]; weeks: Group[]; projects: Group[]; models: Group[]; top: UsageRow[]; total: number; }
 
-/** Cost per day (last 14), week (last 8, from Monday), project and model (10 each), and the 10 priciest chats; chats with no cost are left out. */
-export function summarize(all: UsageRow[], now: number): Summary {
+/**
+ * Cost per day (last 14), week (last 8, from Monday), project and model (10 each), and the 10 priciest chats; chats with no cost are left out.
+ * tr translates the group labels (English without one): this module has no vscode import.
+ */
+export function summarize(all: UsageRow[], now: number, tr: Tr = fillPlain): Summary {
   const rows = all.filter((r) => r.usd > 0);
   const dayFrom = dayStart(now) - (MAX_DAYS - 1) * DAY_MS, weekFrom = weekStart(now).getTime() - (MAX_WEEKS - 1) * 7 * DAY_MS;
   return {
     days: group(rows.filter((r) => r.last >= dayFrom), (r) => dayKey(new Date(r.last)), 'label').slice(0, MAX_DAYS),
-    weeks: group(rows.filter((r) => r.last >= weekFrom), (r) => 'Week of ' + dayKey(weekStart(r.last)), 'label').slice(0, MAX_WEEKS),
-    projects: group(rows, (r) => r.project || '(unknown)', 'usd').slice(0, MAX_GROUPS),
-    models: group(rows, (r) => r.model || '(unknown)', 'usd').slice(0, MAX_GROUPS),
+    weeks: group(rows.filter((r) => r.last >= weekFrom), (r) => tr(COMMAND_STRINGS.weekOf, dayKey(weekStart(r.last))), 'label').slice(0, MAX_WEEKS),
+    // Rows without a project or model still count, under one translated placeholder label.
+    projects: group(rows, (r) => r.project || tr(COMMAND_STRINGS.unknownGroup), 'usd').slice(0, MAX_GROUPS),
+    models: group(rows, (r) => r.model || tr(COMMAND_STRINGS.unknownGroup), 'usd').slice(0, MAX_GROUPS),
     top: [...rows].sort((a, b) => b.usd - a.usd).slice(0, TOP_N),
     total: rows.reduce((s, r) => s + r.usd, 0),
   };

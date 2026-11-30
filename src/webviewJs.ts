@@ -27,15 +27,17 @@ let timer,history=[],hasResults=false,busy=false,acc=[],prog=null,lastRs=[],last
 const ixb=$('ixb'),ixt=$('ixt');
 let pins=new Set(),tags={},pinned=[],open=new Set(),ex={},col=new Set(),arch=new Set(),dots={},archOpen=false,curId='',ccol={},ccMs=0;
 function cur(){return{query:q.value.trim(),all:all.checked,subs:subs.checked,arc:arc.checked,cs:flags.cs.classList.contains('on'),ww:flags.ww.classList.contains('on'),any:flags.any.classList.contains('on'),re:flags.re.classList.contains('on'),when:when.value,last:+msgSel.value,from:frm.value,sort:sort.value};}
-function setFlag(k,v){flags[k].classList.toggle('on',!!v);flags[k].setAttribute('aria-pressed',v?'true':'false');const rx=flags.re.classList.contains('on');flags.any.disabled=rx;flags.any.title=rx?'Match any order is off while regular expressions are on':'Match words in any order (Alt+O)';}
-function showErr(m){err.style.display=m?'block':'none';err.textContent=m||'';q.classList.toggle('bad',!!m);}
+function setFlag(k,v){flags[k].classList.toggle('on',!!v);flags[k].setAttribute('aria-pressed',v?'true':'false');const rx=flags.re.classList.contains('on');flags.any.disabled=rx;flags.any.title=rx?L_SIDEBAR.anyOrderOffTip:L_SIDEBAR.anyOrderTip;}
+/* m is an English error from the host or worker: known ones are translated here, where they are shown */
+function showErr(m){err.style.display=m?'block':'none';err.textContent=m?msgKnown(m):'';q.classList.toggle('bad',!!m);}
 function setBusy(b){busy=b;bar.classList.toggle('on',b);renderIdle();}
 function draft(){vs.postMessage(Object.assign({type:'draft'},cur()));}
-function subTxt(){return ix.subs?' (including '+ix.subs+' subagent files)':'';}
-function showIx(){ixb.hidden=!ix;if(ix)ixt.textContent=ix.first?'Building the search index for the first time: '+ix.done+' of '+ix.total+subTxt()+'. Later launches are much faster.':'Indexing your sessions: '+ix.done+' of '+ix.total+subTxt()+'. Results may be incomplete until this finishes.';}
+/* four whole sentences (first run or not, with or without subagent files), so none is assembled from fragments */
+function ixLine(){const s=L_SIDEBAR,t=ix.first?(ix.subs?s.indexFirstSubs:s.indexFirst):(ix.subs?s.indexingSubs:s.indexing);return msgFill(t,ix.done,ix.total,ix.subs);}
+function showIx(){ixb.hidden=!ix;if(ix)ixt.textContent=ixLine();}
 function go(){clearTimeout(timer);clearTimeout(histTimer);const c=cur();showErr('');hint.hidden=true;draft();dirty=!!ix;
 stale=false;res.classList.remove('stale');res.scrollTop=0;acc=[];prog=null;open.clear();mOpen.clear();ex={};lzClear();sn++;sess=null;lastQ=c.query;sessOn=!c.query;
-tot=null;hasResults=false;lastRs=[];lastMsg=c.query?'Searching...':'';setBusy(!!c.query);
+tot=null;hasResults=false;lastRs=[];lastMsg=c.query?L_SIDEBAR.searching:'';setBusy(!!c.query);
 vs.postMessage(Object.assign({type:'search',sn:sn},c));if(!c.query)askSess();rerender();}
 function askSess(){vs.postMessage(Object.assign({type:'sessions',sn:sn},cur()));}
 function askSessSoon(){clearTimeout(sessTimer);sessTimer=setTimeout(askSess,200);}
@@ -157,7 +159,7 @@ sessOn=false;render(acc,progTxt(d.done,d.total));}
 else if(d.type==='done'){busy=false;bar.classList.remove('on');acc=d.results;tot=d.totals||null;const n=d.results.length;sessOn=!n;
 render(d.results,d.searched||'');if(n)histAfter();else askSess();}
 else if(d.type==='error'){setBusy(false);sessOn=false;sess=null;lastMsg='';hasResults=false;lastRs=[];showErr(d.message);rerender();}
-else if(d.type==='short'){setBusy(false);hint.textContent=d.message||'Type at least 2 characters';hint.hidden=false;sessOn=true;hasResults=false;lastRs=[];lastMsg='';askSess();rerender();}
+else if(d.type==='short'){setBusy(false);hint.textContent=d.message?msgKnown(d.message):L_SIDEBAR.typeTwo;hint.hidden=false;sessOn=true;hasResults=false;lastRs=[];lastMsg='';askSess();rerender();}
 else if(d.type==='results'){tot=null;busy=false;bar.classList.remove('on');sessOn=!d.results.length;render(d.results,d.searched);if(sessOn&&lastQ)askSess();}});
 /* the list has no other clock, so this tick makes a marker vanish once its chat crosses the dormancy threshold with nothing else re-rendering; it re-renders only when some marker's state flipped */
 setInterval(ccTick,10000);

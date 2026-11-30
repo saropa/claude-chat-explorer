@@ -1,4 +1,7 @@
 /** Maps one chat log line to the Activity diagram groups it lights up. */
+import { fillPlain, Tr } from './l10nTable';
+import { ACTIVITY_STRINGS } from './stringsPanels';
+
 export type Group = 'chat' | 'memory' | 'files' | 'terminal' | 'web' | 'agents' | 'connect' | 'control';
 /** A group, or 'think' for the center circle. */
 export type Flash = Group | 'think';
@@ -43,28 +46,30 @@ const base = (p: unknown): string => str(p).replace(/\\/g, '/').split('/').pop()
 const host = (u: unknown): string => { try { return new URL(str(u)).host; } catch { return ''; } };
 
 /** The program name of a command (leading VAR=value words skipped, path dropped), or a generic phrase when it is not a plain name: nothing else of a command is shown. */
-const commandLine = (cmd: unknown): string => {
+const commandLine = (cmd: unknown, tr: Tr): string => {
   const w = base(str(cmd).trim().split(/\s+/).find((x) => !x.includes('=')));
-  return /^[\w.-]+$/.test(w) ? 'Running: ' + w : 'Running a command';
+  return /^[\w.-]+$/.test(w) ? tr(ACTIVITY_STRINGS.running, w) : tr(ACTIVITY_STRINGS.runningCommand);
 };
 
 /** One plain-words line for a tool call: a description, a file name, a query or a host, never a full command or prompt. Empty when there is nothing to say. */
-export function captionOf(name: string, input: any): string {
+// `tr`: translates the wording around the file name, query or host; those values themselves are shown as they are.
+export function captionOf(name: string, input: any, tr: Tr = fillPlain): string {
   const i = input ?? {};
   let t = '';
-  if (name === 'Bash' || name === 'PowerShell') { t = str(i.description) ? 'Running: ' + str(i.description) : commandLine(i.command); }
-  else if (name === 'Read' || name === 'Edit' || name === 'Write' || name === 'NotebookEdit') { const f = base(i.file_path ?? i.notebook_path); t = f && (name === 'Read' ? 'Reading ' : name === 'Write' ? 'Writing ' : 'Editing ') + f; }
-  else if (name === 'Grep' || name === 'Glob') { t = 'Searching files'; }
-  else if (name === 'WebSearch') { t = str(i.query) && 'Searching the web: ' + str(i.query); }
-  else if (name === 'WebFetch') { t = host(i.url) && 'Fetching ' + host(i.url); }
-  else if (name === 'Agent') { t = str(i.description) && 'Agent: ' + str(i.description); }
-  else if (name === 'Skill') { t = str(i.skill) && 'Skill: ' + str(i.skill); }
-  else if (name === 'AskUserQuestion') { t = 'Waiting for your answer'; }
+  if (name === 'Bash' || name === 'PowerShell') { t = str(i.description) ? tr(ACTIVITY_STRINGS.running, str(i.description)) : commandLine(i.command, tr); }
+  // One whole template per verb, so a language can place the file name anywhere.
+  else if (name === 'Read' || name === 'Edit' || name === 'Write' || name === 'NotebookEdit') { const f = base(i.file_path ?? i.notebook_path); t = f && tr(name === 'Read' ? ACTIVITY_STRINGS.reading : name === 'Write' ? ACTIVITY_STRINGS.writing : ACTIVITY_STRINGS.editing, f); }
+  else if (name === 'Grep' || name === 'Glob') { t = tr(ACTIVITY_STRINGS.searchingFiles); }
+  else if (name === 'WebSearch') { t = str(i.query) && tr(ACTIVITY_STRINGS.searchingWeb, str(i.query)); }
+  else if (name === 'WebFetch') { t = host(i.url) && tr(ACTIVITY_STRINGS.fetching, host(i.url)); }
+  else if (name === 'Agent') { t = str(i.description) && tr(ACTIVITY_STRINGS.agentCaption, str(i.description)); }
+  else if (name === 'Skill') { t = str(i.skill) && tr(ACTIVITY_STRINGS.skillCaption, str(i.skill)); }
+  else if (name === 'AskUserQuestion') { t = tr(ACTIVITY_STRINGS.waitingAnswer); }
   return clip(t);
 }
 
 /** Events for one JSONL line. `pending` maps the id of each call in flight to its group; a result finds its group there, and the map is the caller's to clear on a chat switch. */
-export function eventsOf(line: string, pending: Map<string, Group>): ActivityEvent[] {
+export function eventsOf(line: string, pending: Map<string, Group>, tr: Tr = fillPlain): ActivityEvent[] { // tr: caption text
   let e: any;
   try { e = JSON.parse(line); } catch { return []; }
   if (e?.type === 'attachment') { return e.attachment?.type === 'nested_memory' ? [{ t: 'flash', g: 'memory' }] : []; }
@@ -89,11 +94,11 @@ export function eventsOf(line: string, pending: Map<string, Group>): ActivityEve
     else if (b?.type === 'thinking') {
       out.push({ t: 'flash', g: 'think' });
       const s = Math.round(Number(e.thinkingDurationMs) / 1000);
-      caption = s >= 1 ? `Thought for ${s} s` : 'Thinking';
+      caption = s >= 1 ? tr(ACTIVITY_STRINGS.thoughtFor, s) : tr(ACTIVITY_STRINGS.thinking);
     } else if (b?.type === 'tool_use' && typeof b.name === 'string') {
       const g = toolGroup(b.name, b.input);
       out.push({ t: 'flash', g });
-      caption = captionOf(b.name, b.input);
+      caption = captionOf(b.name, b.input, tr);
       if (typeof b.id === 'string') {
         if (pending.size >= PENDING_MAX) { pending.delete(pending.keys().next().value as string); }
         pending.set(b.id, g);

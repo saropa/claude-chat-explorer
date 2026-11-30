@@ -2,7 +2,8 @@
 // host's translated tables stop reading as the English source with no translation loaded.
 const path = require('path');
 const Module = require('module');
-const { scanSource, tokenize } = require('../l10n_extract');
+const vm = require('vm');
+const { scanSource, tokenize, declaredTables, readTables, extract } = require('../l10n_extract');
 
 const ROOT = path.join(__dirname, '..', '..');
 const OUT = process.env.CCS_OUT || path.join(ROOT, 'out');
@@ -84,5 +85,78 @@ const info = { title: 'T', dot: 'waiting', others: 2, followed: true };
 const idle = idleMsg(info, fill);
 check('idle caption reads the same through the host translator', eq(idle, idleMsg(info)) && !/\{\d\}/.test(JSON.stringify(idle)));
 
+// 4. Strings modules are discovered, so these rules replace a registry entry.
+const moduleScan = (src) => { const errors = []; return { names: declaredTables('stringsX.ts', src, errors), errors }; };
+check('declared tables are found, comments ignored', eq(moduleScan("// export const NO_STRINGS\nexport const A_STRINGS = { a: 'x' } as const;\nexport const B_STRINGS = {} as const;"), { names: ['A_STRINGS', 'B_STRINGS'], errors: [] }));
+for (const src of ['export function f() {}', 'export const OTHER = 1;', 'export { a };', 'export type T = string;']) {
+  check(`strings module rejects ${src}`, moduleScan(src).errors.length === 1);
+}
+const readModule = (mod, declared) => { const keys = new Set(), errors = []; readTables('stringsX.ts', mod, declared, keys, errors); return { keys: [...keys], errors }; };
+check('table values become keys', eq(readModule({ A_STRINGS: { a: 'x', b: 'y' } }, ['A_STRINGS']), { keys: ['x', 'y'], errors: [] }));
+check('a nested table value is an error', readModule({ A_STRINGS: { a: {} } }, ['A_STRINGS']).errors.length === 1);
+check('a stale build is an error', readModule({}, ['A_STRINGS']).errors.length === 1);
+rejects('literal to hostTr', "hostTr('a');", 'string literal passed');
+rejects('inline object to localize', "localize({ a: 'x' }, tr);", 'needs a table');
+rejects('unknown table to localizeHtml', 'localizeHtml(NOPE, tr);', 'needs a table');
+reads('listed table to localize', 'localize(IDLE_STRINGS, tr); localizeHtml(DIGEST_TEXT);', []);
+check('the real sources extract cleanly', eq(extract().errors, []));
+
+// 5. The shared helpers.
+const { msgFill, msgPlural, msgMatch, localize, localizeHtml } = require(path.join(OUT, 'l10nTable.js'));
+check('fill keeps an unfilled placeholder and a "$&" argument', msgFill('{0} {1}', '$&') === '$& {1}');
+check('plural picks the whole string', msgPlural(1, '{0} file', '{0} files') === '1 file' && msgPlural(2, '{0} file', '{0} files') === '2 files' && msgPlural(0, 'one {1}', 'none {1}', 'x') === 'none x');
+const pairs = [['Failed', 'F!'], ['Failed: {0}', 'F: {0}'], ['{0} of {1} (git)', '{1} / {0} (git)'], ['{0}', 'never'], ['a.b {0}', 'AB {0}']];
+check('exact message', msgMatch('Failed', pairs) === 'F!');
+check('pattern message keeps its value', msgMatch('Failed: a $1\nb', pairs) === 'F: a $1\nb');
+check('captures can be reordered', msgMatch('2 of 9 (git)', pairs) === '9 / 2 (git)');
+check('unknown text, regex characters and a bare placeholder never match', msgMatch('aXb c', pairs) === 'aXb c' && msgMatch('other', pairs) === 'other' && msgMatch('', pairs) === '' && msgMatch(undefined, pairs) === undefined);
+const pseudo = (s) => `~${s}~`;
+check('localize translates values only', eq(localize({ a: 'x {0}' }, pseudo), { a: '~x {0}~' }) && eq(localize({ a: 'x' }), { a: 'x' }));
+check('localizeHtml escapes markup and leaves the apostrophe', localizeHtml({ a: '<"it\'s"> & more' }).a === '&lt;&quot;it\'s&quot;&gt; &amp; more');
+
+// 6. Every page builder hands its translator to the page, and every page script is valid, self-contained JavaScript.
+Module._load = function (request, ...rest) { return request === 'vscode' ? vscode : load.call(this, request, ...rest); };
+const { hostTr } = require(path.join(OUT, 'l10nHost.js'));
+const { pageStrings, knownMessage, PAGE_TABLES } = require(path.join(OUT, 'pageStrings.js'));
+Module._load = load;
+check('hostTr fills through vscode.l10n', hostTr('a {0}', 1) === 'a 1');
+const tables = {
+  ...require(path.join(OUT, 'stringsSidebar.js')), ...require(path.join(OUT, 'stringsStatus.js')),
+  ...require(path.join(OUT, 'stringsPanels.js')), ...require(path.join(OUT, 'stringsErrors.js')),
+};
+// A probe entry in each table: compiled tables are plain objects, so the check can add one and remove it again.
+const PROBE = 'Probe </script> "{0}"';
+const probed = ['SIDEBAR_STRINGS', 'STATUS_STRINGS', 'ACTIVITY_STRINGS', 'OPTIONS_STRINGS', 'CONFIG_STRINGS', 'ERROR_STRINGS'];
+for (const n of probed) { tables[n].zzProbe = `${n} ${PROBE}`; }
+const { html } = require(path.join(OUT, 'webview.js'));
+const { openWorkHtml } = require(path.join(OUT, 'openWorkHtml.js'));
+const { activityHtml, browserPage } = require(path.join(OUT, 'activityHtml.js'));
+const { optionsHtml } = require(path.join(OUT, 'optionsHtml.js'));
+const { configHtml } = require(path.join(OUT, 'claudeConfigHtml.js'));
+const browserArgs = { title: 't', fadeMs: 1000, subtitle: 's', lost: 'l', focus: { sent: 'a', done: 'b', failed: 'c' } };
+const pages = [
+  ['sidebar', (tr) => html(4000, tr), 'SIDEBAR_STRINGS'],
+  ['status', (tr) => openWorkHtml('1.0.0', tr), 'STATUS_STRINGS'],
+  ['activity', (tr) => activityHtml(4000, tr), 'ACTIVITY_STRINGS'],
+  ['browser', (tr) => browserPage(browserArgs, tr), 'ACTIVITY_STRINGS'],
+  ['options', (tr) => optionsHtml([], {}, tr), 'OPTIONS_STRINGS'],
+  ['config', (tr) => configHtml({ global: { facts: [], findings: [] } }, tr), 'CONFIG_STRINGS'],
+];
+for (const [name, build, table] of pages) {
+  const page = build(pseudo);
+  const scripts = [...page.matchAll(/<script nonce="[^"]*">([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  check(`${name}: the translated table reaches the script, with "<" escaped`, scripts.join('\n').includes(`~${table} Probe \\u003c/script> \\"{0}\\"~`));
+  // A compiled import reference (x_1.y or exports.y) inside page script means a copied function closed over a host import.
+  check(`${name}: no host module reference in the page script`, !scripts.some((s) => /\b[A-Za-z]\w*_1\.\w|\bexports\./.test(s)));
+  scripts.forEach((s, i) => { try { new vm.Script(s); } catch (e) { failures.push(`${name}: script ${i} does not parse: ${e.message}`); } });
+}
+// The page's own copy of the helpers works without anything from the host.
+const world = vm.createContext({});
+vm.runInContext(pageStrings('sidebar', pseudo) + '\nthis.r=[msgFill("{0}!",1),msgPlural(2,"{0} a","{0} b"),msgKnown("ERROR_STRINGS Probe </script> \\"z\\""),msgKnown("zz"),L_ERR.zzProbe,EN_ERR.zzProbe];', world);
+check('page helpers run: ' + JSON.stringify(world.r), eq(world.r, ['1!', '2 b', '~ERROR_STRINGS Probe </script> "z"~', 'zz', `~ERROR_STRINGS ${PROBE}~`, `ERROR_STRINGS ${PROBE}`]));
+check('host knownMessage translates a known pattern', knownMessage('ERROR_STRINGS Probe </script> "q"', pseudo) === '~ERROR_STRINGS Probe </script> "q"~');
+check('every page builds its table source', Object.keys(PAGE_TABLES).every((p) => pageStrings(p).includes('function msgKnown')));
+for (const n of probed) { delete tables[n].zzProbe; }
+
 if (failures.length) { console.error('check_l10n_extract FAILED:\n - ' + failures.join('\n - ')); process.exit(1); }
-console.log('check_l10n_extract OK: tokenizer cases, rejected forms, English fallback of host tables');
+console.log('check_l10n_extract OK: tokenizer cases, rejected forms, strings modules, translation helpers, page builders, English fallback of host tables');

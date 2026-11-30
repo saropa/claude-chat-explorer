@@ -1,6 +1,9 @@
 import * as vscode from 'vscode';
 import { SORT_LIST, TIPS } from './headerData';
-import { STATUS_KEYS, STATUS_LABELS, STATUS_TIPS } from './status';
+import { STATUS_KEYS, statusLabels, statusTips } from './status';
+import { hostTr } from './l10nHost';
+import { localize } from './l10nTable';
+import { SIDEBAR_STRINGS } from './stringsSidebar';
 
 /** Host side of the view title-bar buttons (Search tips, Sort, Status filter): each opens a quick pick and posts the choice to the sidebar webview. */
 export interface HeaderHost {
@@ -21,25 +24,30 @@ export function registerHeaderCommands(ctx: vscode.ExtensionContext, h: HeaderHo
       await h.reveal();
       const items: (vscode.QuickPickItem & { query?: string })[] = [];
       for (const [group, rows] of TIPS) {
-        items.push({ label: group, kind: vscode.QuickPickItemKind.Separator });
-        for (const [what, ex] of rows) { items.push({ label: ex, description: what, query: ex }); }
+        // group and what are entries of HEADER_STRINGS; the example is search syntax and is never translated.
+        items.push({ label: hostTr(group), kind: vscode.QuickPickItemKind.Separator });
+        for (const [what, ex] of rows) { items.push({ label: ex, description: hostTr(what), query: ex }); }
       }
-      const pick = await vscode.window.showQuickPick(items, { title: 'Search tips', placeHolder: 'Pick an example to try it. Put a value in quotes to include spaces.', matchOnDescription: true });
+      const pick = await vscode.window.showQuickPick(items, { title: vscode.l10n.t('Search tips'), placeHolder: vscode.l10n.t('Pick an example to try it. Put a value in quotes to include spaces.'), matchOnDescription: true });
       if (pick?.query !== undefined) { h.post({ type: 'setQuery', query: pick.query }); }
     }),
     vscode.commands.registerCommand(SORT_CMD, async () => {
       await h.reveal();
       const cur = h.sort();
-      const items = SORT_LIST.map(([key, label]) => ({ label, description: key === cur ? 'current' : '', picked: key === cur, key }));
-      const pick = await vscode.window.showQuickPick(items, { title: 'Sort results', placeHolder: `Sort results by (now: ${SORT_LIST.find((s) => s[0] === cur)?.[1] ?? 'Score'})` });
+      const items = SORT_LIST.map(([key, label]) => ({ label: hostTr(label), description: key === cur ? vscode.l10n.t('current') : '', picked: key === cur, key }));
+      // An unknown saved sort reads as the first choice (Score), which is what the list then uses.
+      const now = (items.find((i) => i.key === cur) ?? items[0]).label;
+      const pick = await vscode.window.showQuickPick(items, { title: vscode.l10n.t('Sort results'), placeHolder: vscode.l10n.t('Sort results by (now: {0})', now) });
       if (pick) { h.post({ type: 'setSort', sort: pick.key }); }
     }),
     vscode.commands.registerCommand(STATUS_CMD, async () => {
       await h.reveal();
       const on = new Set(h.statuses());
-      const items = STATUS_KEYS.map((k) => ({ label: STATUS_LABELS[k], detail: STATUS_TIPS[k], picked: on.has(k), key: k }));
+      // The same names and tooltips as the sidebar filter menu, translated on the host.
+      const t = localize(SIDEBAR_STRINGS, hostTr), labels = statusLabels(t), tips = statusTips(t);
+      const items = STATUS_KEYS.map((k) => ({ label: labels[k], detail: tips[k], picked: on.has(k), key: k }));
       const off = STATUS_KEYS.length - on.size;
-      const picks = await vscode.window.showQuickPick(items, { title: 'Filter by status', canPickMany: true, placeHolder: off ? `Show sessions that are (${off} of ${STATUS_KEYS.length} turned off)` : 'Show sessions that are' });
+      const picks = await vscode.window.showQuickPick(items, { title: vscode.l10n.t('Filter by status'), canPickMany: true, placeHolder: off ? vscode.l10n.t('Show sessions that are ({0} of {1} turned off)', off, STATUS_KEYS.length) : vscode.l10n.t('Show sessions that are') });
       if (!picks) { return; }
       const checked = picks.map((p) => p.key);
       h.setStatuses(checked);

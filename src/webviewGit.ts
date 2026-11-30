@@ -32,10 +32,12 @@ export const GIT_CSS = String.raw`
 
 export const GIT_JS = String.raw`
 const GIT_SVG='<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><circle cx="4" cy="3.5" r="1.6"/><circle cx="4" cy="12.5" r="1.6"/><circle cx="12" cy="6" r="1.6"/><path d="M4 5.1v5.8M12 7.6c0 2.4-3.4 2.4-8 4"/></svg>';
+function commitsN(n){return msgPlural(n,L_SIDEBAR.commitsOne,L_SIDEBAR.commitsMany);}
+function filesN(n){return msgPlural(n,L_SIDEBAR.filesOne,L_SIDEBAR.filesMany);}
 function gitIcon(r){const n=(r.prs||0)+(r.commits||0);if(!n)return '';
-const t=(r.prs?r.prs+(r.prs===1?' PR':' PRs'):'')+(r.prs&&r.commits?', ':'')+(r.commits?r.commits+(r.commits===1?' commit':' commits'):'');
-return '<button class="gi" data-a="git" data-tip="'+esc(t+' - show Git section')+'" aria-label="'+esc('Git activity: '+t)+'">'+GIT_SVG+'<span>'+n+'</span></button>';}
-function gitPill(cls,a,k,v,label,tip,br){return '<span class="gp'+cls+'" data-a="'+a+'" data-'+k+'="'+esc(v)+'" role="button" tabindex="0" aria-label="'+esc(tip)+'" data-tip="'+esc(tip)+'">'+esc(label)+(br?' <span class="br">on '+esc(br)+'</span>':'')+'</span>';}
+const t=(r.prs?msgPlural(r.prs,L_SIDEBAR.prsOne,L_SIDEBAR.prsMany):'')+(r.prs&&r.commits?', ':'')+(r.commits?commitsN(r.commits):'');
+return '<button class="gi" data-a="git" data-tip="'+esc(msgFill(L_SIDEBAR.showGit,t))+'" aria-label="'+esc(msgFill(L_SIDEBAR.gitActivity,t))+'">'+GIT_SVG+'<span>'+n+'</span></button>';}
+function gitPill(cls,a,k,v,label,tip,br){return '<span class="gp'+cls+'" data-a="'+a+'" data-'+k+'="'+esc(v)+'" role="button" tabindex="0" aria-label="'+esc(tip)+'" data-tip="'+esc(tip)+'">'+esc(label)+(br?' <span class="br">'+esc(msgFill(L_SIDEBAR.onBranch,br))+'</span>':'')+'</span>';}
 const LAZY=/^(git|unc|unp|wt|rel):/;
 const xo=new Set(),lz={},cnt={};let cq=0;
 function cntAsk(id){cnt[id]={rq:++cq,v:{}};vs.postMessage({type:'counts',id:id,rq:cnt[id].rq});}
@@ -55,61 +57,77 @@ function lzToggle(key){if(xo.has(key))xo.delete(key);else{xo.add(key);lzLoad(key
 function lzReset(id){delete cnt[id];wx.delete('wc:'+id);wx.delete('wm:'+id);['git','unc','unp','wt','rel'].forEach(p=>{const k=p+':'+id;xo.delete(k);delete lz[k];});}
 function lzClear(){Object.keys(cnt).forEach(k=>{delete cnt[k];});xo.clear();Object.keys(lz).forEach(k=>{delete lz[k];});}
 function lzData(key){const s=lz[key];return s&&s.s==='done'?s.data:null;}
-function lzFail(key,why,retry){return '<div class="none">'+esc(why||'Could not load')+(retry?'. <span class="gp" data-a="lretry" data-key="'+esc(key)+'" role="button" tabindex="0" aria-label="Retry loading" data-tip="Load this section again">Retry</span>':'')+'</div>';}
+/* why is the English reason from the host or worker, translated here where it is shown */
+function lzFail(key,why,retry){return '<div class="none">'+esc(why?msgKnown(why):L_SIDEBAR.couldNotLoad)+(retry?'. <span class="gp" data-a="lretry" data-key="'+esc(key)+'" role="button" tabindex="0" aria-label="'+esc(L_SIDEBAR.retryAria)+'" data-tip="'+esc(L_SIDEBAR.retrySectionTip)+'">'+esc(L_SIDEBAR.retry)+'</span>':'')+'</div>';}
 function lzBody(key,fn){const s=lz[key];
-if(!s||s.s==='loading')return '<div class="m">Loading...</div>';
+if(!s||s.s==='loading')return '<div class="m">'+esc(L_SIDEBAR.loading)+'</div>';
 if(s.s==='fail')return lzFail(key,s.reason,true);
 const d=s.data;
-if(d&&d.state&&d.state!=='ok')return (d.state==='none'?'<div class="none">'+esc(d.reason||'No git information')+'</div>':lzFail(key,d.reason,true))+(d.work?workBody(d.work,key.slice(key.indexOf(':')+1)):'');
+if(d&&d.state&&d.state!=='ok')return (d.state==='none'?'<div class="none">'+esc(d.reason?msgKnown(d.reason):L_SIDEBAR.noGitInfo)+'</div>':lzFail(key,d.reason,true))+(d.work?workBody(d.work,key.slice(key.indexOf(':')+1)):'');
 return fn(d);}
 function lzSec(key,label,n,fn){return xsec(key,label,n,xo.has(key)?lzBody(key,fn):'','x'+key.slice(0,key.indexOf(':')),true,xo.has(key));}
 function glRow(l,v,tip){return '<div class="gr" data-tip="'+esc(tip)+'"><span class="gk">'+esc(l)+'</span><span class="gv">'+v+'</span></div>';}
 const wx=new Set();
-function wkWhen(x){return x.state==='removed'?'created, now removed':x.state==='exists'?'created':x.state;}
-function wkPr(p){return p?' <span class="gp pr" data-a="gpr" data-n="'+p.number+'" role="button" tabindex="0" aria-label="'+esc('Open pull request #'+p.number)+'" data-tip="'+esc('Open pull request #'+p.number+' in the browser\n'+p.title+'\nState: open'+(p.draft?', draft':'')+(p.review?', '+p.review:''))+'">#'+p.number+(p.draft?' draft':'')+'</span>':'';}
-function wkRow(x){return '<div class="gw'+(x.state==='removed'?' gone':'')+'" data-tip="'+esc((x.tip||'')+(x.tip?'\n':'')+(x.kind==='wt'?'Worktree ':'Branch ')+x.name+(x.branch&&x.branch!==x.name?'\nBranch '+x.branch:''))+'">'+esc(x.branch||x.name)+(x.kind==='wt'&&x.branch?' <span class="br">in '+esc(x.name)+'</span>':x.kind==='wt'?' <span class="br">worktree</span>':' <span class="br">branch</span>')+' <span class="br">'+esc(wkWhen(x)+(x.at?' '+x.at:''))+'</span>'+wkPr(x.pr)+'</div>';}
-function wkMore(key,n,open,label){return '<span class="gp" data-a="wmore" data-key="'+esc(key)+'" role="button" tabindex="0" aria-expanded="'+open+'" aria-label="'+esc(label)+'" data-tip="'+esc(label)+'">'+(open?'Hide':label)+'</span>';}
-function workBody(w,id){let h='';
-if(w.badge)h+=glRow('Created by','<span data-tip="'+esc((w.created[0]&&w.created[0].tip)||w.badge)+'">'+esc(w.badge)+'</span>','The session, or a subagent of it, ran the command that made this (hover a row below for the command, tool_use id and transcript line)');
+/* state and how are English codes ('removed', 'exists', 'cwd'); only the words shown for them are translated */
+function wkWhen(x){return x.state==='removed'?L_SIDEBAR.createdRemoved:x.state==='exists'?L_SIDEBAR.created:x.state;}
+/* the link to one open pull request: tooltip text shared by the work rows and the Pull request row */
+function prTip(p){return msgFill(L_SIDEBAR.openPrInBrowser,p.number)+'\n'+p.title+'\n'+(p.draft?L_SIDEBAR.prStateOpenDraft:L_SIDEBAR.prStateOpen)+(p.review?', '+p.review:'');}
+function wkPr(p){return p?' <span class="gp pr" data-a="gpr" data-n="'+p.number+'" role="button" tabindex="0" aria-label="'+esc(msgFill(L_SIDEBAR.openPr,p.number))+'" data-tip="'+esc(prTip(p))+'">#'+p.number+(p.draft?' '+esc(L_SIDEBAR.draft):'')+'</span>':'';}
+function wkRow(x){const s=L_SIDEBAR,wt=x.kind==='wt';
+/* x.tip, x.at, the badge and the mention notes arrive already translated by the host (chatWork.ts) */
+return '<div class="gw'+(x.state==='removed'?' gone':'')+'" data-tip="'+esc((x.tip?x.tip+'\n':'')+msgFill(wt?s.worktreeNamed:s.branchNamed,x.name)+(x.branch&&x.branch!==x.name?'\n'+msgFill(s.branchNamed,x.branch):''))+'">'+esc(x.branch||x.name)+' <span class="br">'+esc(wt&&x.branch?msgFill(s.inWorktree,x.name):wt?s.worktree:s.branch)+'</span> <span class="br">'+esc(wkWhen(x)+(x.at?' '+x.at:''))+'</span>'+wkPr(x.pr)+'</div>';}
+function wkMore(key,n,open,label){return '<span class="gp" data-a="wmore" data-key="'+esc(key)+'" role="button" tabindex="0" aria-expanded="'+open+'" aria-label="'+esc(label)+'" data-tip="'+esc(label)+'">'+esc(open?L_SIDEBAR.hide:label)+'</span>';}
+/* how this session used a worktree or branch it did not create, noting a removed one */
+function wkHow(x){const s=L_SIDEBAR,gone=x.state==='removed';
+return x.how==='cwd'?(gone?s.ranInRemoved:s.ranIn):x.how==='subagent'?(gone?s.subagentRanInRemoved:s.subagentRanIn):(gone?s.rowsNameItRemoved:s.rowsNameIt);}
+/* the "+N more" line under a capped list */
+function moreDiv(n){return '<div class="gmore">'+esc(msgFill(L_SIDEBAR.plusMore,n))+'</div>';}
+function workBody(w,id){let h='';const s=L_SIDEBAR;
+if(w.badge)h+=glRow(s.createdBy,'<span data-tip="'+esc((w.created[0]&&w.created[0].tip)||w.badge)+'">'+esc(w.badge)+'</span>',s.createdByTip);
 if(w.created.length){const ck='wc:'+id,all=wx.has(ck),cap=6,rows=(all?w.created:w.created.slice(0,cap)).map(wkRow).join('');
-const more=w.createdTotal>cap?'<div class="gmore">'+wkMore(ck,w.createdTotal-cap,all,'+'+(w.createdTotal-cap)+' more created')+(w.createdTotal>w.created.length&&all?' <span class="gmore">(newest '+w.created.length+' of '+w.createdTotal+' shown)</span>':'')+'</div>':'';
-h+=glRow('Made here ('+w.createdTotal+')','<div class="wk">'+rows+more+'</div>',w.createdTotal+' worktrees and branches created by this session'+(w.createdGone?', '+w.createdGone+' now removed':''));}
-if(w.worked.length)h+=glRow('Also used','<div class="wk">'+w.worked.map(x=>'<div class="gw'+(x.state==='removed'?' gone':'')+'" data-tip="'+esc(x.how==='cwd'?'The session ran in this worktree':'The session\'s rows record this branch')+'">'+esc(x.branch||x.name)+' <span class="br">'+esc((x.how==='cwd'?'ran in ':x.how==='subagent'?'subagent ran in ':'rows name it')+(x.state==='removed'?' (now removed)':''))+'</span>'+wkPr(x.pr)+'</div>').join('')+'</div>','Worktrees and branches this session worked in without creating them');
+const more=w.createdTotal>cap?'<div class="gmore">'+wkMore(ck,w.createdTotal-cap,all,msgFill(s.moreCreated,w.createdTotal-cap))+(w.createdTotal>w.created.length&&all?' <span class="gmore">'+esc(msgFill(s.newestShown,w.created.length,w.createdTotal))+'</span>':'')+'</div>':'';
+const made=msgPlural(w.createdTotal,s.madeHereTipOne,s.madeHereTipMany);
+h+=glRow(msgFill(s.madeHere,w.createdTotal),'<div class="wk">'+rows+more+'</div>',w.createdGone?msgFill(s.madeHereRemoved,made,w.createdGone):made);}
+if(w.worked.length)h+=glRow(s.alsoUsed,'<div class="wk">'+w.worked.map(x=>'<div class="gw'+(x.state==='removed'?' gone':'')+'" data-tip="'+esc(x.how==='cwd'?s.ranInWorktree:s.rowsRecordBranch)+'">'+esc(x.branch||x.name)+' <span class="br">'+esc(wkHow(x))+'</span>'+wkPr(x.pr)+'</div>').join('')+'</div>',s.alsoUsedTip);
 if(w.mentionsTotal){const mk='wm:'+id,o=wx.has(mk);
-h+=glRow('Mentions only','<div class="wk">'+wkMore(mk,w.mentionsTotal,o,'Mentions only ('+w.mentionsTotal+')')+(o?w.mentions.map(m=>'<div class="gw gone" data-tip="'+esc(m.note)+'">'+esc(m.name)+' <span class="br">'+esc(m.note)+'</span></div>').join('')+(w.mentionsTotal>w.mentions.length?'<div class="gmore">+'+(w.mentionsTotal-w.mentions.length)+' more</div>':''):'')+'</div>','Named in this session only: it did not create them and did not work in them');}
+h+=glRow(s.mentionsOnly,'<div class="wk">'+wkMore(mk,w.mentionsTotal,o,msgFill(s.mentionsOnlyCount,w.mentionsTotal))+(o?w.mentions.map(m=>'<div class="gw gone" data-tip="'+esc(m.note)+'">'+esc(m.name)+' <span class="br">'+esc(m.note)+'</span></div>').join('')+(w.mentionsTotal>w.mentions.length?moreDiv(w.mentionsTotal-w.mentions.length):''):'')+'</div>',s.mentionsOnlyTip);}
 return h;}
 function wkPrN(d){const s=new Set((d.prs||[]).map(p=>p.number));if(d.work){d.work.created.concat(d.work.worked).forEach(x=>{if(x.pr)s.add(x.pr.number);});}return s.size;}
-function gitBody(d,e,id){let h='';const g=(e&&e.full&&e.git)||{prs:[],commits:[],moreCommits:0};
-const b=d.detached?'detached at '+(d.sha||'HEAD'):(d.branch||'unknown')+(d.noCommits?' (No commits yet)':'');
-const ab=(d.ahead?' <span class="up" data-tip="'+esc(plur(d.ahead,'commit')+' not pushed to '+(d.upstream||'the upstream branch'))+'">↑'+d.ahead+'</span>':'')+(d.behind?' <span class="dn" data-tip="'+esc(plur(d.behind,'commit')+' on '+(d.upstream||'the upstream branch')+' not in this branch')+'">↓'+d.behind+'</span>':'')+(d.gone?' <span class="gn" data-tip="The upstream branch no longer exists">upstream gone</span>':'');
-h+=glRow('Branch','<span data-tip="'+esc('Branch checked out in the session\'s folder'+(d.upstream?'\nUpstream: '+d.upstream:''))+'">'+esc(b)+'</span>'+ab,'Branch checked out in the session\'s working folder');
-h+=glRow('Folder','<span class="gp2" data-tip="'+esc('Worktree path used by this session\n'+d.top)+'">'+esc(d.top)+'</span>','Worktree path used by this session');
-if(d.work&&d.work.how==='created')h+=glRow('Resolved','<span data-tip="Shown from the worktree this session created">created by this session</span>','The Branch and Folder above are the worktree this session created');
-if(d.prs.length)h+=glRow('Pull request',d.prs.map(p=>'<span class="gp pr" data-a="gpr" data-n="'+p.number+'" role="button" tabindex="0" aria-label="'+esc('Open pull request #'+p.number)+'" data-tip="'+esc('Open pull request #'+p.number+' in the browser\n'+p.title+'\nState: open'+(p.draft?', draft':'')+(p.review?', '+p.review:''))+'">#'+p.number+' '+esc(p.title)+' <span class="br">open'+(p.draft?' · draft':'')+'</span></span>').join(''),'Open pull request for this branch');
-else if(d.prPending)h+='<div class="none">Looking up pull requests...</div>';
-else if(d.prNote)h+='<div class="none" data-tip="'+esc('Open pull requests could not be looked up: '+d.prNote)+'">Pull requests unavailable: '+esc(d.prNote)+'</div>';
+function gitBody(d,e,id){let h='';const g=(e&&e.full&&e.git)||{prs:[],commits:[],moreCommits:0},s=L_SIDEBAR;
+const bn=d.branch||s.unknown,b=d.detached?msgFill(s.detachedAt,d.sha||'HEAD'):d.noCommits?msgFill(s.branchNoCommits,bn):bn,up=d.upstream||s.upstreamBranch;
+const ab=(d.ahead?' <span class="up" data-tip="'+esc(msgPlural(d.ahead,s.notPushedToOne,s.notPushedToMany,up))+'">↑'+d.ahead+'</span>':'')+(d.behind?' <span class="dn" data-tip="'+esc(msgPlural(d.behind,s.behindOne,s.behindMany,up))+'">↓'+d.behind+'</span>':'')+(d.gone?' <span class="gn" data-tip="'+esc(s.upstreamGoneTip)+'">'+esc(s.upstreamGone)+'</span>':'');
+h+=glRow(s.gitBranch,'<span data-tip="'+esc(s.branchInFolderTip+(d.upstream?'\n'+msgFill(s.upstreamIs,d.upstream):''))+'">'+esc(b)+'</span>'+ab,s.branchWorkingTip);
+h+=glRow(s.folder,'<span class="gp2" data-tip="'+esc(s.worktreePathUsedBy+'\n'+d.top)+'">'+esc(d.top)+'</span>',s.worktreePathUsedBy);
+if(d.work&&d.work.how==='created')h+=glRow(s.resolved,'<span data-tip="'+esc(s.resolvedFromTip)+'">'+esc(s.createdByThisSession)+'</span>',s.resolvedTip);
+if(d.prs.length)h+=glRow(s.pullRequest,d.prs.map(p=>'<span class="gp pr" data-a="gpr" data-n="'+p.number+'" role="button" tabindex="0" aria-label="'+esc(msgFill(s.openPr,p.number))+'" data-tip="'+esc(prTip(p))+'">#'+p.number+' '+esc(p.title)+' <span class="br">'+esc(s.prOpen)+(p.draft?' · '+esc(s.draft):'')+'</span></span>').join(''),s.pullRequestTip);
+else if(d.prPending)h+='<div class="none">'+esc(s.lookingUpPrs)+'</div>';
+else if(d.prNote){const why=msgKnown(d.prNote);h+='<div class="none" data-tip="'+esc(msgFill(s.prLookupFailed,why))+'">'+esc(msgFill(s.prsUnavailable,why))+'</div>';}
 if(d.work)h+=workBody(d.work,id);
-let m=g.prs.map(p=>gitPill('','pr','n',p.number,'#'+p.number+(p.repository?' '+p.repository:''),'Search sessions that mention PR #'+p.number)).join('');
-m+=g.commits.map(c=>gitPill(' cm','sha','s',c.sha.slice(0,7),c.sha.slice(0,7),'Search sessions with commit '+c.sha.slice(0,7),c.branch)).join('');
-if(g.moreCommits>0)m+='<span class="gmore">+'+g.moreCommits+' more</span>';
-if(m)h+=glRow('In this session','<div class="gps">'+m+'</div>','Pull requests and commits mentioned in this session; click to search for them');
+let m=g.prs.map(p=>gitPill('','pr','n',p.number,'#'+p.number+(p.repository?' '+p.repository:''),msgFill(s.searchPr,p.number))).join('');
+m+=g.commits.map(c=>gitPill(' cm','sha','s',c.sha.slice(0,7),c.sha.slice(0,7),msgFill(s.searchCommit,c.sha.slice(0,7)),c.branch)).join('');
+if(g.moreCommits>0)m+=moreSpan(g.moreCommits);
+if(m)h+=glRow(s.inThisSession,'<div class="gps">'+m+'</div>',s.inThisSessionTip);
 return h;}
-function uncBody(d){if(!d.fileTotal)return '<div class="none">No uncommitted files</div>';
-const t=[d.modified?d.modified+' modified':'',d.staged?d.staged+' staged':'',d.untracked?d.untracked+' new':''].filter(Boolean).join(', ');
-return glRow('Files',plur(d.fileTotal,'file')+' <span class="gm">('+esc(t)+')</span>',plur(d.fileTotal,'file')+' not committed: '+t)
-+'<div class="gfs">'+d.files.map((f,i)=>'<span class="gf" data-a="gfile" data-i="'+i+'" role="button" tabindex="0" aria-label="'+esc('Open '+f.p)+'" data-tip="'+esc('Open '+f.p+' ('+({'M':'modified','A':'added','D':'deleted','R':'renamed','?':'new'}[f.s]||'changed')+')')+'"><b>'+esc(f.s)+'</b> '+esc(f.p.split(/[\\/]/).pop())+'</span>').join('')+(d.fileTotal>d.files.length?'<span class="gmore">+'+(d.fileTotal-d.files.length)+' more</span>':'')+'</div>';}
-function unpBody(d){if(!d.ahead)return '<div class="none">'+(d.detached?'Detached HEAD: no branch to push':d.noCommits?'No commits yet':d.gone?'The upstream branch no longer exists':d.upstream?'Nothing to push':'This branch has no upstream branch')+'</div>';
-return d.commits.map(c=>'<div class="gw" data-tip="'+esc(c.sha+' '+c.subject)+'"><span class="gp2 gp" data-a="sha" data-s="'+esc(c.sha.slice(0,7))+'" role="button" tabindex="0" aria-label="'+esc('Find the session that made commit '+c.sha.slice(0,7))+'" data-tip="'+esc('Find the session that made commit '+c.sha.slice(0,7)+'\n'+c.subject)+'">'+esc(c.sha)+'</span> '+esc(c.subject)+'</div>').join('')+(d.ahead>d.commits.length?'<div class="gmore">+'+(d.ahead-d.commits.length)+' more</div>':'');}
-function wtBody(d){return d.worktrees.length?'<div class="gws">'+d.worktrees.map(w=>'<div class="gw'+(w.here?' here':'')+(w.removed?' gone':'')+'" data-tip="'+esc(w.path+(w.main?'\nMain checkout':'\nLinked worktree')+(w.removed?'\nCreated by this session, now removed':w.missing?'\nFolder is missing':'')+(w.here?'\nUsed by this session':''))+'">'+esc(w.path.split(/[\\/]/).pop()||w.path)+' <span class="br">'+esc(w.detached?'detached':w.branch)+(w.removed?' · created, now removed':w.created?' · created by this session':w.here?' · this session':'')+(w.missing&&!w.removed?' · missing':'')+'</span></div>').join('')+'</div>':'<div class="none">No worktrees found</div>';}
+/* the inline form of moreDiv, for the pill and file rows */
+function moreSpan(n){return '<span class="gmore">'+esc(msgFill(L_SIDEBAR.plusMore,n))+'</span>';}
+/* git status letters of an uncommitted file; any other letter reads as "changed" */
+function stateWord(c){const s=L_SIDEBAR;return {'M':s.fileModified,'A':s.fileAdded,'D':s.fileDeleted,'R':s.fileRenamed,'?':s.fileNew}[c]||s.fileChanged;}
+function uncBody(d){const s=L_SIDEBAR;if(!d.fileTotal)return '<div class="none">'+esc(s.noUncommitted)+'</div>';
+const t=[d.modified?msgFill(s.modifiedCount,d.modified):'',d.staged?msgFill(s.stagedCount,d.staged):'',d.untracked?msgFill(s.newCount,d.untracked):''].filter(Boolean).join(', ');
+return glRow(s.files,esc(filesN(d.fileTotal))+' <span class="gm">('+esc(t)+')</span>',msgPlural(d.fileTotal,s.notCommittedOne,s.notCommittedMany,t))
++'<div class="gfs">'+d.files.map((f,i)=>'<span class="gf" data-a="gfile" data-i="'+i+'" role="button" tabindex="0" aria-label="'+esc(msgFill(s.openPath,f.p))+'" data-tip="'+esc(msgFill(s.openPathState,f.p,stateWord(f.s)))+'"><b>'+esc(f.s)+'</b> '+esc(f.p.split(/[\\/]/).pop())+'</span>').join('')+(d.fileTotal>d.files.length?moreSpan(d.fileTotal-d.files.length):'')+'</div>';}
+function unpBody(d){const s=L_SIDEBAR;if(!d.ahead)return '<div class="none">'+esc(d.detached?s.detachedNoPush:d.noCommits?s.noCommitsYet:d.gone?s.upstreamGoneTip:d.upstream?s.nothingToPush:s.noUpstream)+'</div>';
+return d.commits.map(c=>'<div class="gw" data-tip="'+esc(c.sha+' '+c.subject)+'"><span class="gp2 gp" data-a="sha" data-s="'+esc(c.sha.slice(0,7))+'" role="button" tabindex="0" aria-label="'+esc(msgFill(s.findCommit,c.sha.slice(0,7)))+'" data-tip="'+esc(msgFill(s.findCommit,c.sha.slice(0,7))+'\n'+c.subject)+'">'+esc(c.sha)+'</span> '+esc(c.subject)+'</div>').join('')+(d.ahead>d.commits.length?moreDiv(d.ahead-d.commits.length):'');}
+function wtBody(d){const s=L_SIDEBAR;return d.worktrees.length?'<div class="gws">'+d.worktrees.map(w=>'<div class="gw'+(w.here?' here':'')+(w.removed?' gone':'')+'" data-tip="'+esc(w.path+'\n'+(w.main?s.mainCheckout:s.linkedWorktree)+(w.removed?'\n'+s.wtCreatedRemoved:w.missing?'\n'+s.folderMissing:'')+(w.here?'\n'+s.usedByThisSession:''))+'">'+esc(w.path.split(/[\\/]/).pop()||w.path)+' <span class="br">'+esc((w.detached?s.detached:w.branch)+(w.removed?' · '+s.createdRemoved:w.created?' · '+s.createdByThisSession:w.here?' · '+s.thisSession:'')+(w.missing&&!w.removed?' · '+s.missing:''))+'</span></div>').join('')+'</div>':'<div class="none">'+esc(s.noWorktrees)+'</div>';}
 function okN(key,fn){const d=lzData(key);return d&&(!d.state||d.state==='ok')?fn(d):'';}
-function relBody(rel){return rel.length?rel.map(relHtml).join(''):'<div class="none">No other session touched the same files</div>';}
+function relBody(rel){return rel.length?rel.map(relHtml).join(''):'<div class="none">'+esc(L_SIDEBAR.noRelated)+'</div>';}
 function lazyHtml(r,e){const id=r.id;
 return safeSec('git',()=>{const k='git:'+id,g=(e&&e.full&&e.git)||{prs:[],commits:[],moreCommits:0};
-return lzSec(k,'Git',cnOf('git',id,okN(k,d=>wkPrN(d)+g.prs.length+g.commits.length+g.moreCommits)),d=>gitBody(d,e,id));})
-+safeSec('uncommitted',()=>lzSec('unc:'+id,'Uncommitted files',cnOf('unc',id,okN('unc:'+id,d=>d.fileTotal)),uncBody))
-+safeSec('unpushed',()=>lzSec('unp:'+id,'Unpushed commits',cnOf('unp',id,okN('unp:'+id,d=>d.ahead)),unpBody))
-+safeSec('worktrees',()=>lzSec('wt:'+id,'Worktrees',cnOf('wt',id,okN('wt:'+id,d=>d.worktrees.length)),wtBody))
-+safeSec('related',()=>{const k='rel:'+id,rel=lzData(k);return lzSec(k,'Related sessions',cnOf('rel',id,Array.isArray(rel)?rel.length:''),relBody);});}
+return lzSec(k,L_SIDEBAR.secGit,cnOf('git',id,okN(k,d=>wkPrN(d)+g.prs.length+g.commits.length+g.moreCommits)),d=>gitBody(d,e,id));})
++safeSec('uncommitted',()=>lzSec('unc:'+id,L_SIDEBAR.secUncommitted,cnOf('unc',id,okN('unc:'+id,d=>d.fileTotal)),uncBody))
++safeSec('unpushed',()=>lzSec('unp:'+id,L_SIDEBAR.secUnpushed,cnOf('unp',id,okN('unp:'+id,d=>d.ahead)),unpBody))
++safeSec('worktrees',()=>lzSec('wt:'+id,L_SIDEBAR.secWorktrees,cnOf('wt',id,okN('wt:'+id,d=>d.worktrees.length)),wtBody))
++safeSec('related',()=>{const k='rel:'+id,rel=lzData(k);return lzSec(k,L_SIDEBAR.secRelated,cnOf('rel',id,Array.isArray(rel)?rel.length:''),relBody);});}
 function tokRewrite(v,t){const k=t.slice(0,t.indexOf(':')).toLowerCase();let r='',at=0;
 const re=/(?:^|\s)(?:(file|edited|cmd|tag|sha|pr|branch):(?:"[^"]*"?|\S*)|last:\d+(?=\s|$))|"[^"]*(?:"|$)|\S+/gi;
 for(const m of v.matchAll(re)){if(!m[1]||m[1].toLowerCase()!==k)continue;

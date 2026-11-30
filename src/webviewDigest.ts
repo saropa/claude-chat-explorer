@@ -3,8 +3,6 @@
  * card's Digest section (goal, decisions, files changed, references, left open, notes and the Build button).
  * Shares top-level scope with webviewJs; the host side is digestRun.ts.
  */
-import { NOTE_TEXT } from './digestMd';
-
 /** Digest CSS: theme variables only, so the section follows every color theme. */
 export const DIGEST_CSS = String.raw`
 .dgm{display:inline-flex;align-items:center;flex:none;padding:0 2px;color:var(--vscode-descriptionForeground);cursor:pointer;opacity:.8}
@@ -76,9 +74,9 @@ export const DIGEST_TEXT = {
 /** The digest strings as the host sends them: the same keys as DIGEST_TEXT, each value localized. */
 export type DigestTextTable = { [K in keyof typeof DIGEST_TEXT]: string };
 
-/** Digest script. NOTE_TEXT is injected from digestMd.ts, so the card and the exported Markdown say the same thing; DIGEST_TEXT holds every other string. */
+/** Digest script. The notes are the page table L_NOTE (NOTE_STRINGS, also the source of the exported Markdown); DIGEST_TEXT holds every other string. */
 export const DIGEST_JS = String.raw`
-const DG_NOTES=` + JSON.stringify(NOTE_TEXT) + String.raw`;
+const DG_NOTES=L_NOTE;
 const DG_T=` + JSON.stringify(DIGEST_TEXT) + String.raw`;
 /* the host's localized strings replace the English defaults key by key; only known keys with string values are taken, so a bad message cannot add or break entries */
 function digText(d){const t=d&&d.text;if(!t||typeof t!=='object')return;for(const k of Object.keys(DG_T)){if(typeof t[k]==='string')DG_T[k]=t[k];}rerender();}

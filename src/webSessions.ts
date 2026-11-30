@@ -4,12 +4,13 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { hostTr } from './l10nHost';
+import { knownMessage } from './pageStrings';
 import { fetchTranscript, listSessions, readToken, WebDeps, WebSession, webMarkdown } from './webApi';
 import { isSessionId } from './sessionId';
 
 const SECTION = 'saropaChats', KEY = 'webSessions.enabled', ACK = 'webSessions.consent';
 const SCHEME = 'saropa-web-session';
-const WARNING = 'Web sessions use an unofficial, undocumented Anthropic API with your Claude login token (read-only; it is never stored or logged). It may break or change without notice, and may be subject to Anthropic\'s terms. Continue?';
 
 export const webEnabled = (): boolean => vscode.workspace.getConfiguration(SECTION).get(KEY) === true;
 
@@ -30,7 +31,7 @@ export class WebSessions {
   private seq = 0;
 
   constructor(private readonly ctx: vscode.ExtensionContext, private readonly post: (m: object) => void, private readonly log: (where: string, e: unknown) => void, private readonly deps: () => WebDeps = realDeps) {
-    ctx.subscriptions.push(vscode.workspace.registerTextDocumentContentProvider(SCHEME, { provideTextDocumentContent: (u) => this.docs.get(u.toString()) ?? 'This web session is no longer available.' }),
+    ctx.subscriptions.push(vscode.workspace.registerTextDocumentContentProvider(SCHEME, { provideTextDocumentContent: (u) => this.docs.get(u.toString()) ?? vscode.l10n.t('This web session is no longer available.') }),
       vscode.workspace.onDidChangeConfiguration((e) => { if (e.affectsConfiguration(`${SECTION}.${KEY}`)) { void this.changed(); } }));
   }
 
@@ -40,7 +41,10 @@ export class WebSessions {
   /** The one-time warning; true once confirmed (remembered). Declining turns the setting back off. */
   private async consent(): Promise<boolean> {
     if (this.ctx.globalState.get<boolean>(ACK) === true) { return true; }
-    const ok = (await vscode.window.showWarningMessage(WARNING, { modal: true }, 'Enable Web sessions')) === 'Enable Web sessions';
+    // The translated button label is stored, so the answer is compared to exactly what was shown.
+    const enable = vscode.l10n.t('Enable Web sessions');
+    const warning = vscode.l10n.t("Web sessions use an unofficial, undocumented Anthropic API with your Claude login token (read-only; it is never stored or logged). It may break or change without notice, and may be subject to Anthropic's terms. Continue?");
+    const ok = (await vscode.window.showWarningMessage(warning, { modal: true }, enable)) === enable;
     if (ok) { await this.ctx.globalState.update(ACK, true); } else { await vscode.workspace.getConfiguration(SECTION).update(KEY, false, vscode.ConfigurationTarget.Global); }
     return ok;
   }
@@ -52,10 +56,11 @@ export class WebSessions {
 
   /** The panel asked for the list: nothing happens unless enabled and confirmed. */
   async load(): Promise<void> {
-    if (!webEnabled() || !(await this.consent())) { this.post({ type: 'webList', notice: 'Web sessions are off. Turn on saropaChats.webSessions.enabled to use them.', rows: [] }); return; }
+    if (!webEnabled() || !(await this.consent())) { this.post({ type: 'webList', notice: vscode.l10n.t('Web sessions are off. Turn on {0} to use them.', `${SECTION}.${KEY}`), rows: [] }); return; }
     try {
       const d = this.deps(), t = await readToken(d);
-      if (!t.ok) { this.post({ type: 'webList', notice: t.msg, rows: [] }); return; }
+      // The token reason is English from webApi (pure); it is translated before it reaches the page.
+      if (!t.ok) { this.post({ type: 'webList', notice: knownMessage(t.msg, hostTr), rows: [] }); return; }
       const rows = await listSessions(d, t);
       this.list = new Map(rows.map((r) => [r.id, r]));
       this.post({ type: 'webList', rows });
@@ -68,7 +73,8 @@ export class WebSessions {
     if (!s || !webEnabled() || !(await this.consent())) { return; }
     try {
       const d = this.deps(), t = await readToken(d);
-      if (!t.ok) { this.post({ type: 'webList', notice: t.msg, rows: [...this.list.values()] }); return; }
+      // Same translation of the token reason as in load(); the rows already listed stay visible.
+      if (!t.ok) { this.post({ type: 'webList', notice: knownMessage(t.msg, hostTr), rows: [...this.list.values()] }); return; }
       const msgs = await fetchTranscript(d, t, s.id);
       const uri = vscode.Uri.from({ scheme: SCHEME, path: `/${s.title.replace(/[\\/\s]+/g, ' ').slice(0, 60)}.md`, query: String(++this.seq) });
       this.docs.set(uri.toString(), webMarkdown(s, msgs));
@@ -81,6 +87,8 @@ export class WebSessions {
   /** Web-tab-only notice; the message never holds the token. */
   private fail(e: unknown, rows: WebSession[] = []): void {
     this.log('web sessions', e);
-    this.post({ type: 'webList', notice: 'Web sessions unavailable: ' + ((e as Error)?.name === 'AbortError' ? 'the request timed out' : (e as Error)?.message || 'unknown error'), rows });
+    // An aborted fetch is a timeout; other errors show their message, translated when it is a known one.
+    const why = (e as Error)?.name === 'AbortError' ? vscode.l10n.t('the request timed out') : knownMessage((e as Error)?.message, hostTr) || vscode.l10n.t('unknown error');
+    this.post({ type: 'webList', notice: vscode.l10n.t('Web sessions unavailable: {0}', why), rows });
   }
 }

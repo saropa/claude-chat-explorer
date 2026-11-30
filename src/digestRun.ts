@@ -9,7 +9,7 @@ import * as path from 'path';
 import { execFile } from 'child_process';
 import { AiState, autoDue } from './digest';
 import { AI_SLOTS, AI_TIMEOUT_MS, AiCall, AiPart, budgeted, CallBudget, callBound, CAP_CODE, DEFAULT_MAX_AI_CALLS, runAi } from './digestAi';
-import { BUILD_TITLE, TIMELINE_TITLE, EXPORT_DIR, INDEX_NAME, DriftText, driftLine, driftTextWith, supersededExports } from './digestMd';
+import { EXPORT_DIR, INDEX_NAME, DriftText, driftLine, driftTextWith, supersededExports } from './digestMd';
 import { DIGEST_TEXT, DigestTextTable } from './webviewDigest';
 import { DigestInputReply } from './digestBuild';
 import { readDigest, digestDir } from './digestStore';
@@ -18,6 +18,9 @@ import { Exec, ExecResult, pool } from './wipExec';
 import { isSessionId } from './sessionId';
 import { TimelineSrc, TimelineText, timelineDoc, timelineProjects } from './digestTimeline';
 import { showReadOnly } from './editorView';
+import { COMMAND_STRINGS } from './stringsCommands';
+import { hostTr } from './l10nHost';
+import { knownMessage } from './pageStrings';
 
 export const BUILD_CMD = 'saropaChats.buildDigests';
 export const REBUILD_CMD = 'saropaChats.rebuildDigest';
@@ -34,6 +37,22 @@ export const CAP_SETTING = 'digest.maxAiCallsPerRun';
 const GATHER_MS = 120000;
 const AUTO_EVERY_MS = 2 * 60 * 1000; // how often the automatic rebuild looks for idle stale digests
 const OPEN_MAX_BYTES = 50 * 1024 * 1024; // larger session files are not opened in the editor (VS Code struggles with them)
+
+/** Marketplace id of this extension, for reading its manifest. */
+const EXTENSION_ID = 'saropa.claude-chat-explorer';
+
+/**
+ * The title of a contributed command as the manifest holds it, so a message names the command the way the palette does.
+ * A missing manifest entry or an unresolved %key% falls back to the translated English title.
+ */
+function commandTitle(command: string, fallback: string): string {
+  const list: unknown = vscode.extensions.getExtension(EXTENSION_ID)?.packageJSON?.contributes?.commands;
+  const title: unknown = Array.isArray(list) ? list.find((c) => c?.command === command)?.title : undefined;
+  return typeof title === 'string' && !title.startsWith('%') ? title : hostTr(fallback);
+}
+// Functions, not constants: the manifest and l10n are only read once a message needs them.
+const buildTitle = (): string => commandTitle(BUILD_CMD, COMMAND_STRINGS.buildTitle);
+const timelineTitle = (): string => commandTitle(TIMELINE_CMD, COMMAND_STRINGS.timelineTitle);
 
 /** What the service needs from the extension. */
 export interface DigestDeps {
@@ -81,13 +100,16 @@ const timelineText = (): TimelineText => ({
   all: vscode.l10n.t('All projects'),
   heading: (label) => vscode.l10n.t('Decisions timeline: {0}', label),
   empty: (project) => (project
-    ? vscode.l10n.t('No digests of {0} have decisions yet. Run "{1}" to build digests.', project, BUILD_TITLE)
-    : vscode.l10n.t('No digests have decisions yet. Run "{0}" to build digests.', BUILD_TITLE)),
+    ? vscode.l10n.t('No digests of {0} have decisions yet. Run "{1}" to build digests.', project, buildTitle())
+    : vscode.l10n.t('No digests have decisions yet. Run "{0}" to build digests.', buildTitle())),
   // Singular and plural are separate whole strings so each language can inflect them.
   counts: (n, sessions) => (n === 1
     ? (sessions === 1 ? vscode.l10n.t('1 decision in 1 session, newest first.') : vscode.l10n.t('1 decision in {0} sessions, newest first.', sessions))
     : (sessions === 1 ? vscode.l10n.t('{0} decisions in 1 session, newest first.', n) : vscode.l10n.t('{0} decisions in {1} sessions, newest first.', n, sessions))),
   sessionFile: vscode.l10n.t('Session file:'),
+  dialog: vscode.l10n.t('Dialog'),
+  // Two whole strings: a stored digest may have no message number.
+  message: (i) => (i !== undefined ? vscode.l10n.t('Message {0}', i) : vscode.l10n.t('Message')),
 });
 
 /** The drift line's strings, localized in the host: the shared English table (DRIFT_STRINGS) passed through vscode.l10n.t. */
@@ -222,7 +244,7 @@ export class DigestService {
     // A fresh digest whose AI parts were not generated (failed, or cut by the call cap) is retried by Build, as its note says.
     try { todo = ((await this.d.request({ t: 'digestTodo' }, GATHER_MS)) ?? []).filter((x: { state: string; aiMissing?: boolean }) => x.state !== 'fresh' || x.aiMissing === true); } catch (e) {
       this.d.log('digest list', e);
-      void vscode.window.showErrorMessage(vscode.l10n.t('Could not list the sessions to build digests for: {0}', (e as Error).message));
+      void vscode.window.showErrorMessage(vscode.l10n.t('Could not list the sessions to build digests for: {0}', knownMessage((e as Error).message, hostTr)));
       return;
     }
     if (!todo.length) { void vscode.window.showInformationMessage(vscode.l10n.t('Every session already has an up-to-date digest.')); return; }
@@ -315,7 +337,7 @@ export class DigestService {
     } catch (e) {
       this.d.post({ type: 'digestState', id, state: '' });
       this.d.log('rebuild digest', e);
-      void vscode.window.showErrorMessage(vscode.l10n.t('Could not build the digest: {0}', (e as Error).message));
+      void vscode.window.showErrorMessage(vscode.l10n.t('Could not build the digest: {0}', knownMessage((e as Error).message, hostTr)));
     } finally {
       // A rebuilt digest may clear (or add) a drift flag: recompute the panel line from the stored flags. In a finally so
       // the no-claude early return and an error path refresh it too (they used to skip it).
@@ -335,7 +357,7 @@ export class DigestService {
     try {
       const r: { files: Array<{ name: string; text: string }>; index: string; missing: number; stale: number } | undefined = await this.d.request({ t: 'digestExport', folder: f.uri.fsPath }, GATHER_MS);
       if (!r || !r.files.length) {
-        void vscode.window.showInformationMessage(r?.missing ? vscode.l10n.t('No digests for {0} yet ({1} without one). Run "{2}" first.', f.name, r.missing, BUILD_TITLE) : vscode.l10n.t('No digests for {0} yet. Run "{1}" first.', f.name, BUILD_TITLE));
+        void vscode.window.showInformationMessage(r?.missing ? vscode.l10n.t('No digests for {0} yet ({1} without one). Run "{2}" first.', f.name, r.missing, buildTitle()) : vscode.l10n.t('No digests for {0} yet. Run "{1}" first.', f.name, buildTitle()));
         return;
       }
       const dir = vscode.Uri.joinPath(f.uri, ...EXPORT_DIR);
@@ -353,7 +375,7 @@ export class DigestService {
       if (pick === open) { await vscode.window.showTextDocument(index); }
     } catch (e) {
       this.d.log('export digests', e);
-      void vscode.window.showErrorMessage(vscode.l10n.t('Could not export the digests: {0}', (e as Error).message));
+      void vscode.window.showErrorMessage(vscode.l10n.t('Could not export the digests: {0}', knownMessage((e as Error).message, hostTr)));
     }
   }
 
@@ -365,7 +387,7 @@ export class DigestService {
     let srcs: TimelineSrc[];
     try { srcs = ((await this.d.request({ t: 'digestTimeline' }, GATHER_MS)) ?? []) as TimelineSrc[]; } catch (e) {
       this.d.log('decisions timeline', e);
-      void vscode.window.showErrorMessage(vscode.l10n.t('Could not read the session digests: {0}', (e as Error).message));
+      void vscode.window.showErrorMessage(vscode.l10n.t('Could not read the session digests: {0}', knownMessage((e as Error).message, hostTr)));
       return;
     }
     // No decision anywhere: say so and offer the Build command, instead of opening an empty document or an empty pick.
@@ -388,10 +410,10 @@ export class DigestService {
       // The fallback is what the tab shows once the document was dropped from memory; it names this command, not the search.
       // Each link runs the digest opener (size check, stored line) instead of a raw file URI, the same path as the card's Message links.
       const files = doc.links.map((l) => ({ ...l, cmd: { command: OPEN_LINE_CMD, args: [l.id, l.at ?? 0] } }));
-      await showReadOnly(vscode.l10n.t('Decisions: {0}', chosen.label), { text: doc.text, spans: [], links: [], files }, vscode.l10n.t('This timeline is no longer available. Run "{0}" again.', TIMELINE_TITLE));
+      await showReadOnly(vscode.l10n.t('Decisions: {0}', chosen.label), { text: doc.text, spans: [], links: [], files }, vscode.l10n.t('This timeline is no longer available. Run "{0}" again.', timelineTitle()));
     } catch (e) {
       this.d.log('decisions timeline', e);
-      void vscode.window.showErrorMessage(vscode.l10n.t('Could not open the decisions timeline: {0}', (e as Error).message));
+      void vscode.window.showErrorMessage(vscode.l10n.t('Could not open the decisions timeline: {0}', knownMessage((e as Error).message, hostTr)));
     }
   }
 
@@ -413,7 +435,7 @@ export class DigestService {
     const n = typeof line === 'number' && Number.isInteger(line) && line > 0 ? line : 0;
     const dg = readDigest(digestDir(this.d.storage), id);
     // A line that is no decision's line (the digest was rebuilt since the timeline opened) is refused with a visible reason.
-    if (!dg || !dg.decisions.some((x) => !!x && typeof x === 'object' && (x.line ?? 0) === n)) { void vscode.window.showInformationMessage(vscode.l10n.t('That decision is not in the stored digest any more. Run "{0}" again.', TIMELINE_TITLE)); return; }
+    if (!dg || !dg.decisions.some((x) => !!x && typeof x === 'object' && (x.line ?? 0) === n)) { void vscode.window.showInformationMessage(vscode.l10n.t('That decision is not in the stored digest any more. Run "{0}" again.', timelineTitle())); return; }
     await this.openAt(id, n || 1);
   }
 
@@ -429,7 +451,7 @@ export class DigestService {
       await vscode.window.showTextDocument(doc, { selection: new vscode.Range(pos, pos), preview: true });
     } catch (e) {
       this.d.log('open digest message', e);
-      void vscode.window.showErrorMessage(vscode.l10n.t('Could not open the session file: {0}', (e as Error).message));
+      void vscode.window.showErrorMessage(vscode.l10n.t('Could not open the session file: {0}', knownMessage((e as Error).message, hostTr)));
     }
   }
 

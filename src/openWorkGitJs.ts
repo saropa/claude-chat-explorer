@@ -1,7 +1,8 @@
 /** Git layer of the Open Work page script: per-folder and per-repository state from streamed host messages, cells, row placement, Mark done.
- *  Shares the page's top-level scope (CORE runs after it); nothing here touches the page at load. */
+ *  Shares the page's top-level scope (CORE runs after it); nothing here touches the page at load.
+ *  Reasons from the host are English codes (compared as such); msgKnown translates them where they are shown. */
 export const OW_GIT_JS = String.raw`
-const WATCH_FOLDER_MS=15000,WATCH_SCAN_MS=45000,WATCH_DETAIL_MS=15000,HOLD_MS=2000,SPIN='<span class="spin" role="img" aria-label="Reading git"></span>';
+const WATCH_FOLDER_MS=15000,WATCH_SCAN_MS=45000,WATCH_DETAIL_MS=15000,HOLD_MS=2000,SPIN='<span class="spin" role="img" aria-label="'+esc(L_STATUS.readingGitLabel)+'"></span>';
 let gs={},repos={},prog=null,scanLive=false,notes={},wsN=0,donemap={},showDone=false,gotDots=false,placed={},hoverId='',settleT=0,moving=false,detail={},asked={},staleDone={},staleT=0,fwatch={},swatch=0;
 function fOf(r){return r&&r.fk?gs[r.fk]:undefined;}
 function gitView(r){const e=fOf(r);if(!e||!e.f)return undefined;const f=e.f,rp=repos[f.rk]||{},def=rp.defLocal||'';
@@ -35,18 +36,18 @@ if(Array.isArray(d.worktrees)&&((d.state!=='running'&&d.state!=='queued')||d.wor
 clearTimeout(fwatch[k]);delete fwatch[k];if(d.state==='running')watchKey(k,WATCH_FOLDER_MS);askOpen();sched();}
 function onRel(d){if(d.scan!==scan||typeof d.rk!=='string')return;touch();rels[d.rk]=d.ok===true?{ok:true,w:d.w&&typeof d.w==='object'?d.w:{},b:d.b&&typeof d.b==='object'?d.b:{}}:{ok:false,indexing:d.indexing===true};sched();}
 function progUi(){const p=$('prog');if(!scanLive||!prog||!prog.total){p.hidden=true;return;}
-const q=prsOn&&prog.pr&&prog.pr.total?prog.pr:null,parts=[];
-if(!q||prog.done<prog.total)parts.push('Checking git: '+prog.done+' of '+prog.total+(prog.total===1?' folder':' folders'));
-if(q&&q.done<q.total)parts.push('Checking pull requests: '+q.done+' of '+q.total+(q.total===1?' repository':' repositories'));
-if(!parts.length)parts.push('Checking git: '+prog.done+' of '+prog.total+(prog.total===1?' folder':' folders'));
+const q=prsOn&&prog.pr&&prog.pr.total?prog.pr:null,parts=[],git=()=>msgPlural(prog.total,L_STATUS.checkingGitOne,L_STATUS.checkingGitMany,prog.done);
+if(!q||prog.done<prog.total)parts.push(git());
+if(q&&q.done<q.total)parts.push(msgPlural(q.total,L_STATUS.checkingPrsOne,L_STATUS.checkingPrsMany,q.done));
+if(!parts.length)parts.push(git());
 const t=parts.join(' · '),tot=prog.total+(q?q.total:0),dn=prog.done+(q?q.done:0);p.hidden=false;p.textContent=t;
 p.setAttribute('aria-valuemax',String(tot));p.setAttribute('aria-valuenow',String(dn));p.setAttribute('aria-valuetext',t);p.style.setProperty('--pct',Math.round(100*dn/Math.max(1,tot))+'%');}
 function onProgress(d){if(d.scan!==scan||!d.git)return;touch();prog={done:Number(d.git.done)||0,total:Number(d.git.total)||0,pr:d.prs&&typeof d.prs==='object'?{done:Number(d.prs.done)||0,total:Number(d.prs.total)||0}:null};progUi();}
 function onEnd(d){if(d.scan!==scan)return;ended=true;notes.gitMissing=!!d.gitMissing;noteUi();scanLive=false;clearTimeout(swatch);(Array.isArray(d.open)?d.open:[]).forEach(k=>{if(/^p\d+$/.test(k)){prTimeout('r'+k.slice(1));return;}const e=gs[k];if(e&&(e.st==='queued'||e.st==='running')){e.st='timeout';e.reason='timed out';}const r=repos[k];if(r&&(r.st==='running'||r.st==='queued'))r.st='timeout';});
-pruneRepos();progUi();lastAt=Date.now();askOpen();render();const n=visibleRows().filter(r=>{const b=bandHeld(r,dotOf(r.id));return b==='needs'||b==='finish'||b==='waiting';}).length;say(scanComplete()?'Scan finished: '+n+(n===1?' item open.':' items open.'):'Scan finished, but some parts were not read: '+n+(n===1?' item open so far.':' items open so far.'));}
+pruneRepos();progUi();lastAt=Date.now();askOpen();render();const n=visibleRows().filter(r=>{const b=bandHeld(r,dotOf(r.id));return b==='needs'||b==='finish'||b==='waiting';}).length;say(scanComplete()?msgPlural(n,L_STATUS.scanFinishedOne,L_STATUS.scanFinishedMany):msgPlural(n,L_STATUS.scanPartialOne,L_STATUS.scanPartialMany));}
 function onNotes(d){if(d.scan!==scan)return;notes={gitMissing:d.gitMissing===undefined?!!notes.gitMissing:!!d.gitMissing,more:Number(d.more)||0};if(d.prsOn!==undefined)setPrsOn(d.prsOn);noteUi();}
 function onDetail(d){if(typeof d.id!=='string')return;const a=asked[d.id];if(a){clearTimeout(a.t);delete asked[d.id];}
-detail[d.id]={commits:Array.isArray(d.commits)?d.commits:null,reason:d.reason||'Could not read the commits',ahead:a?a.ahead:-1};sched();}
+detail[d.id]={commits:Array.isArray(d.commits)?d.commits:null,reason:d.reason||'',ahead:a?a.ahead:-1};sched();}
 function askDetail(id,force){if(asked[id])return;const r=visibleRows().find(x=>x.id===id),g=r&&viewOf(r);if(!g||!(g.ahead>0))return;
 const d=detail[id];if(!force&&d&&d.ahead===g.ahead)return;
 asked[id]={ahead:g.ahead,t:setTimeout(()=>{delete asked[id];detail[id]={commits:null,reason:'timed out',ahead:g.ahead};sched();},WATCH_DETAIL_MS)};vs.postMessage({type:'expand',id:id});}
@@ -54,39 +55,39 @@ function askOpen(){open.forEach(id=>askDetail(id,false));}
 function retryDetail(id){delete detail[id];askDetail(id,true);sched();}
 function resetDetail(){Object.keys(asked).forEach(k=>clearTimeout(asked[k].t));asked={};detail={};}
 function pruneRepos(){Object.keys(repos).forEach(k=>{if(repos[k].sc!==scan){clearTimeout(fwatch[k]);delete fwatch[k];delete repos[k];}});}
-function noteUi(){let h=esc(notes.gitMissing?'Git was not found on this computer. Only session state is shown.':prNote());
-if(notes.more>0)h+=' '+esc(notes.more+' more folders not scanned.')+' <button type="button" class="ab" data-a="more">Scan more</button>';$('note').innerHTML=h;}
+function noteUi(){let h=esc(notes.gitMissing?L_STATUS.gitMissing:prNote());
+if(notes.more>0)h+=' '+esc(msgPlural(notes.more,L_STATUS.foldersNotScannedOne,L_STATUS.foldersNotScannedMany))+' <button type="button" class="ab" data-a="more">'+esc(L_STATUS.scanMore)+'</button>';$('note').innerHTML=h;}
 function retryKey(k){if(/^p\d+$/.test(k)){const p=prs['r'+k.slice(1)];if(p){p.st='queued';p.reason='';}pwatchKey('r'+k.slice(1));vs.postMessage({type:'retry',key:k});sched();return;}if(!/^[fr]\d+$/.test(k))return;const e=gs[k];if(e){e.st='queued';e.reason='';}const r=repos[k];if(r){r.st='queued';r.reason='';}if(!r)watchKey(k,WATCH_FOLDER_MS+5000);vs.postMessage({type:'retry',key:k});sched();}
 function cellsOf(r){
 if(!r.fk)return{br:'',fl:'',ah:'',busy:false,retry:''};
 const e=fOf(r);if(!e)return{br:'',fl:'',ah:'',busy:false,retry:''};
 const f=e.f,live=e.st==='queued'||e.st==='running';let fl='',retry='';
-if(e.st==='queued')fl='<span class="q" data-tip="Waiting to read git">…</span>';else if(e.st==='running')fl=SPIN;
-else if(e.st==='timeout'){fl='timed out';retry=r.fk;}else if(e.st==='error'){fl='error';retry=r.fk;}else if(e.st==='none')fl='—';
-else if(f&&f.fileTotal>0)fl=countWord(f.fileTotal,'file');
+if(e.st==='queued')fl='<span class="q" data-tip="'+esc(L_STATUS.waitingGitTip)+'">…</span>';else if(e.st==='running')fl=SPIN;
+else if(e.st==='timeout'){fl=esc(msgKnown('timed out'));retry=r.fk;}else if(e.st==='error'){fl=esc(msgKnown('error'));retry=r.fk;}else if(e.st==='none')fl='—';
+else if(f&&f.fileTotal>0)fl=esc(msgPlural(f.fileTotal,L_STATUS.filesOne,L_STATUS.filesMany));
 const show=f&&(e.st==='ok'||live);
-return{br:show?esc(f.detached?'detached '+(f.sha||''):f.branch||''):'',fl:fl,ah:show?aheadText(f):'',busy:live,retry:retry};}
-function aheadText(f){return (f.ahead>0?'↑'+f.ahead:'')+(f.behind>0?(f.ahead>0?' ':'')+'↓'+f.behind:'')+(f.gone?(f.ahead>0||f.behind>0?' ':'')+'gone':'');}
-function retryTip(e){return e&&e.reason?e.reason:'';}
-function exGit(r){const e=fOf(r);if(!r.fk)return[['Git','No working folder is recorded for this session.']];
-if(!e||e.st==='queued'||e.st==='running'){const f0=e&&e.f;if(!f0)return[['Git','Reading git...']];}
-if(e.st==='none')return[['Git',esc(e.reason||'Not a git folder')]];
-if(!e.f)return[['Git',esc((e.st==='timeout'?'Timed out':'Could not read git')+(e.reason&&e.st!=='timeout'?': '+e.reason:''))]];
-const f=e.f,g=gitView(r),kv=[['Branch',esc(f.detached?'detached at '+(f.sha||''):f.branch||'(none)')]];
-const sync=[];if(f.ahead>0)sync.push(countWord(f.ahead,'commit')+' not pushed');if(f.behind>0)sync.push(countWord(f.behind,'commit')+' behind');if(f.gone)sync.push('the remote branch is gone');if(!f.upstream&&!f.gone&&!f.detached&&!f.noCommits)sync.push('no remote branch set');
-kv.push(['Remote',esc(sync.length?sync.join(', '):'in step')]);
-kv.push(['Changes',esc(f.fileTotal>0?countWord(f.fileTotal,'file')+' ('+f.staged+' staged, '+f.modified+' changed, '+f.untracked+' new)':'none')]);
-if(e.age>=1)kv.push(['Checked',esc(e.age>=60?Math.floor(e.age/60)+' min ago (kept from an earlier scan)':e.age+' s ago (kept from an earlier scan)')]);
-const w=wtOf(r);if(w&&wtReady(w,g,wtOpen(w)))kv.push(['Worktree','Ready to remove. The extension never removes anything: use Copy remove command.']);
+return{br:show?esc(f.detached?msgFill(L_STATUS.detached,f.sha||''):f.branch||''):'',fl:fl,ah:show?aheadText(f):'',busy:live,retry:retry};}
+function aheadText(f){return (f.ahead>0?'↑'+f.ahead:'')+(f.behind>0?(f.ahead>0?' ':'')+'↓'+f.behind:'')+(f.gone?(f.ahead>0||f.behind>0?' ':'')+L_STATUS.upstreamGone:'');}
+function retryTip(e){return e&&e.reason?msgKnown(e.reason):'';}
+function exGit(r){const e=fOf(r),L=L_STATUS;if(!r.fk)return[['Git',esc(L.noWorkingFolder)]];
+if(!e||e.st==='queued'||e.st==='running'){const f0=e&&e.f;if(!f0)return[['Git',esc(L.readingGitDots)]];}
+if(e.st==='none')return[['Git',esc(e.reason?msgKnown(e.reason):L.notGitFolder)]];
+if(!e.f){const what=e.st==='timeout'?L.timedOut:L.gitReadFailed;return[['Git',esc(e.reason&&e.st!=='timeout'?msgFill(L.withReason,what,msgKnown(e.reason)):what)]];}
+const f=e.f,g=gitView(r),kv=[[L.kvBranch,esc(f.detached?msgFill(L.detachedAt,f.sha||''):f.branch||L.noBranchValue)]];
+const sync=[];if(f.ahead>0)sync.push(msgPlural(f.ahead,L.syncNotPushedOne,L.syncNotPushedMany));if(f.behind>0)sync.push(msgPlural(f.behind,L.syncBehindOne,L.syncBehindMany));if(f.gone)sync.push(L.syncGone);if(!f.upstream&&!f.gone&&!f.detached&&!f.noCommits)sync.push(L.syncNoRemote);
+kv.push([L.kvRemote,esc(sync.length?sync.join(', '):L.syncInStep)]);
+kv.push([L.kvChanges,esc(f.fileTotal>0?msgPlural(f.fileTotal,L.changesOne,L.changesMany,f.staged,f.modified,f.untracked):L.changesNone)]);
+if(e.age>=1)kv.push([L.kvChecked,esc(e.age>=60?msgFill(L.checkedMinutes,Math.floor(e.age/60)):msgFill(L.checkedSeconds,e.age))]);
+const w=wtOf(r);if(w&&wtReady(w,g,wtOpen(w)))kv.push([L.kvWorktree,esc(L.worktreeReady)]);
 exPr(r).forEach(x=>kv.push(x));
 return kv;}
-function exLists(r){let h='';const e={f:(fOf(r)||{}).f,key:r.fk};
-const f=e.f;if(f&&f.files&&f.files.length){h+='<div class="xh">Uncommitted files ('+f.fileTotal+')</div><div class="gfs">'+f.files.map((x,i)=>'<button type="button" class="gf" data-a="file" data-k="'+esc(e.key)+'" data-i="'+i+'" aria-label="'+esc('Open file '+x.p)+'" data-tip="'+esc(x.p)+'"><span class="fs">'+esc(x.s)+'</span> '+esc(x.p)+'</button>').join('')+(f.fileTotal>f.files.length?'<span class="gmore">+'+(f.fileTotal-f.files.length)+' more</span>':'')+'</div>';}
-if(f&&f.ahead>0){const d=detail[r.id];h+='<div class="xh">Unpushed commits ('+f.ahead+')</div>';
-if(!d)h+='<div class="gw">Loading...</div>';else if(!d.commits)h+='<div class="gw">'+esc(d.reason||'Could not read the commits')+' '+ibtn('dretry','Retry reading the unpushed commits','retry','Read the commits again')+'</div>';
-else h+=d.commits.map(c=>'<div class="gw"><code>'+esc(c.sha)+'</code> '+esc(c.subject)+'</div>').join('')+(f.ahead>d.commits.length?'<div class="gw gmore">+'+(f.ahead-d.commits.length)+' more</div>':'');}
+function exLists(r){let h='';const e={f:(fOf(r)||{}).f,key:r.fk},L=L_STATUS;
+const f=e.f;if(f&&f.files&&f.files.length){h+='<div class="xh">'+esc(msgFill(L.uncommittedFiles,f.fileTotal))+'</div><div class="gfs">'+f.files.map((x,i)=>'<button type="button" class="gf" data-a="file" data-k="'+esc(e.key)+'" data-i="'+i+'" aria-label="'+esc(msgFill(L.openFileLabel,x.p))+'" data-tip="'+esc(x.p)+'"><span class="fs">'+esc(x.s)+'</span> '+esc(x.p)+'</button>').join('')+(f.fileTotal>f.files.length?'<span class="gmore">'+esc(msgFill(L.plusMore,f.fileTotal-f.files.length))+'</span>':'')+'</div>';}
+if(f&&f.ahead>0){const d=detail[r.id];h+='<div class="xh">'+esc(msgFill(L.unpushedCommits,f.ahead))+'</div>';
+if(!d)h+='<div class="gw">'+esc(L.loadingDots)+'</div>';else if(!d.commits)h+='<div class="gw">'+esc(d.reason?msgKnown(d.reason):L.commitsFailed)+' '+ibtn('dretry',L.retryCommitsLabel,'retry',L.retryCommitsTip)+'</div>';
+else h+=d.commits.map(c=>'<div class="gw"><code>'+esc(c.sha)+'</code> '+esc(c.subject)+'</div>').join('')+(f.ahead>d.commits.length?'<div class="gw gmore">'+esc(msgFill(L.plusMore,f.ahead-d.commits.length))+'</div>':'');}
 const rk=f&&f.rk,rp=rk?repos[rk]:null;
-if(rp&&rp.worktrees&&rp.worktrees.length>1){const mine=(wtOf(r)||{}).k;h+='<div class="xh">Worktrees ('+rp.worktrees.length+')</div>'+rp.worktrees.map(w=>'<div class="gw'+(w.k===mine?' here':'')+'">'+esc(w.name)+' <span class="br">'+esc(w.detached?'detached':w.branch||'')+'</span>'+(w.main?' main':'')+(w.locked?' locked':'')+(w.missing?' missing':'')+(w.k===mine?' (this one)':'')+'</div>').join('');}
-if(r.fk){const same=rows.filter(x=>x.fk===r.fk&&x.id!==r.id).slice(0,5);if(same.length)h+='<div class="xh">Other sessions in this folder</div>'+same.map(x=>'<div class="gw">'+esc(x.title||'Untitled session')+'</div>').join('');}
+if(rp&&rp.worktrees&&rp.worktrees.length>1){const mine=(wtOf(r)||{}).k,word=(on,t)=>on?' '+esc(t):'';h+='<div class="xh">'+esc(msgFill(L.worktreesCount,rp.worktrees.length))+'</div>'+rp.worktrees.map(w=>'<div class="gw'+(w.k===mine?' here':'')+'">'+esc(w.name)+' <span class="br">'+esc(w.detached?L.detachedPlain:w.branch||'')+'</span>'+word(w.main,L.wtMain)+word(w.locked,L.wtLocked)+word(w.missing,L.wtMissing)+word(w.k===mine,L.wtThisOne)+'</div>').join('');}
+if(r.fk){const same=rows.filter(x=>x.fk===r.fk&&x.id!==r.id).slice(0,5);if(same.length)h+='<div class="xh">'+esc(L.otherSessions)+'</div>'+same.map(x=>'<div class="gw">'+esc(x.title||L.untitled)+'</div>').join('');}
 return h;}
 `;

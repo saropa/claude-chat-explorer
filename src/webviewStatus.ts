@@ -28,7 +28,7 @@ const STATUS_JS = String.raw`
 let stOn=new Set(STATUS_KEYS);
 function stKeep(rs){if(stOn.size===STATUS_KEYS.length)return rs;const now=Date.now();
 return rs.filter(r=>statusesOf(r,pins.has(r.id),now,(dots[r.id]||{}).s).some(k=>stOn.has(k)));}
-function stNote(n,has){return n>0?(has?' · ':'')+n+' hidden by status filter <button type="button" class="lnk sfre" data-tip="Show sessions of every status again">Reset</button>':'';}
+function stNote(n,has){return n>0?(has?' · ':'')+esc(msgFill(L_SIDEBAR.hiddenByFilter,n))+' <button type="button" class="lnk sfre" data-tip="'+esc(L_SIDEBAR.resetTip)+'">'+esc(L_SIDEBAR.reset)+'</button>':'';}
 function stSave(){vs.postMessage({type:'status',checked:Array.from(stOn)});}
 function stReset(){stOn=new Set(STATUS_KEYS);stSave();rerender();}
 function stLoad(a){if(Array.isArray(a))stOn=new Set(a.filter(k=>STATUS_KEYS.includes(k)));}
@@ -40,11 +40,11 @@ const BOLT='<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="curr
 function fbFiltered(){return stOn.size<STATUS_KEYS.length;}
 function fbOnlyActive(){return stOn.size===1&&stOn.has('active');}
 function fbHtml(){const n=fbFiltered()?stOn.size:0,now=fbOpen;
-let m='<div class="fh">Status</div>'+STATUS_KEYS.map(k=>'<div class="fi2'+(stOn.has(k)?' on':'')+'" role="menuitemcheckbox" aria-checked="'+stOn.has(k)+'" tabindex="0" data-fs="'+k+'" data-tip="'+esc(STATUS_TIPS[k]||'')+'"><span class="fck">✓</span><span>'+esc(STATUS_LABELS[k])+' · '+(fbCnt[k]||0)+'</span></div>').join('');
-if(n)m+='<div class="fsep" role="separator"></div><div class="fi2" role="menuitem" tabindex="0" data-fs="*">Show all statuses</div>';
-return '<button type="button" class="fb'+(n?' on':'')+'" data-fa="menu" aria-haspopup="menu" aria-expanded="'+now+'" aria-label="Filter sessions'+(n?', '+n+' active':'')+'" data-tip="Filter sessions by status">'+FUNNEL+'<span class="fbn"'+(n?'':' hidden')+'>'+n+'</span>'+CHEVD+'</button>'
-+'<button type="button" class="fa'+(fbOnlyActive()?' on':'')+'" data-fa="active" aria-pressed="'+fbOnlyActive()+'" aria-label="Active sessions only, '+fbAct+'" data-tip="'+esc(STATUS_TIPS.active)+'">'+BOLT+'Active<span class="fas"><span class="dot running" aria-hidden="true"></span>'+fbAct+'</span></button>'
-+'<div class="fm" role="menu" aria-label="Filter sessions"'+(fbOpen?'':' hidden')+'>'+m+'</div>';}
+let m='<div class="fh">'+esc(L_SIDEBAR.status)+'</div>'+STATUS_KEYS.map(k=>'<div class="fi2'+(stOn.has(k)?' on':'')+'" role="menuitemcheckbox" aria-checked="'+stOn.has(k)+'" tabindex="0" data-fs="'+k+'" data-tip="'+esc(STATUS_TIPS[k]||'')+'"><span class="fck">✓</span><span>'+esc(STATUS_LABELS[k])+' · '+(fbCnt[k]||0)+'</span></div>').join('');
+if(n)m+='<div class="fsep" role="separator"></div><div class="fi2" role="menuitem" tabindex="0" data-fs="*">'+esc(L_SIDEBAR.showAllStatuses)+'</div>';
+return '<button type="button" class="fb'+(n?' on':'')+'" data-fa="menu" aria-haspopup="menu" aria-expanded="'+now+'" aria-label="'+esc(n?msgFill(L_SIDEBAR.filterSessionsActive,n):L_SIDEBAR.filterSessions)+'" data-tip="'+esc(L_SIDEBAR.filterByStatusTip)+'">'+FUNNEL+'<span class="fbn"'+(n?'':' hidden')+'>'+n+'</span>'+CHEVD+'</button>'
++'<button type="button" class="fa'+(fbOnlyActive()?' on':'')+'" data-fa="active" aria-pressed="'+fbOnlyActive()+'" aria-label="'+esc(msgFill(L_SIDEBAR.activeOnlyAria,fbAct))+'" data-tip="'+esc(STATUS_TIPS.active)+'">'+BOLT+esc(L_SIDEBAR.active)+'<span class="fas"><span class="dot running" aria-hidden="true"></span>'+fbAct+'</span></button>'
++'<div class="fm" role="menu" aria-label="'+esc(L_SIDEBAR.filterSessions)+'"'+(fbOpen?'':' hidden')+'>'+m+'</div>';}
 function fbSync(base){const now=Date.now();fbCnt={};fbAct=0;
 (base||[]).forEach(r=>statusesOf(r,pins.has(r.id),now,(dots[r.id]||{}).s).forEach(k=>{fbCnt[k]=(fbCnt[k]||0)+1;}));fbAct=fbCnt.active||0;
 frow.innerHTML=fbHtml();}

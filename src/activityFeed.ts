@@ -4,6 +4,8 @@ import { BgTracker } from './bgAgents';
 import * as path from 'path';
 import { ActivityEvent, Group, eventsOf, subEventsOf } from './activityMap';
 import { projectsRoot } from './files';
+import { fillPlain, Tr } from './l10nTable';
+import { ACTIVITY_STRINGS } from './stringsPanels';
 
 const MAX_CHUNK = 4 * 1024 * 1024; // bytes read per check; a bigger gap is read from its tail, since only new messages flash
 
@@ -26,7 +28,10 @@ export const refreshMsOf = (raw: unknown): number => typeof raw === 'number' && 
 
 /** The Slow / Medium / Fast choices of the Activity speed settings, in that order. The one place these values live: the host's quick picks
  *  and the Activity section's settings popover both read them, and the host only accepts a page write that names one of them. */
-export const SPEED_LABELS = ['Slow', 'Medium', 'Fast'] as const;
+// SPEED_KEYS name the ACTIVITY_STRINGS entries (the popover looks them up in its translated table); SPEED_LABELS are the English
+// entries, which the host passes to its translator.
+export const SPEED_KEYS = ['slow', 'medium', 'fast'] as const;
+export const SPEED_LABELS = SPEED_KEYS.map((k) => ACTIVITY_STRINGS[k]);
 export const SPEED_CHOICES: Readonly<Record<'refreshMs' | 'fadeMs', readonly number[]>> = { refreshMs: [1000, 250, 100], fadeMs: [8000, 4000, 2000] };
 
 export const FADE_MS = { def: 4000, min: 1000, max: 10000 };
@@ -50,8 +55,9 @@ export class ActivityFeed {
   /**
    * `lookGapMs`: the least time between searches of the projects folder for a log that does not exist yet.
    * `files`: the transcript locator; the all-chats mode shares one between its feeds so the projects folder is searched once, not once per chat.
+   * `tr`: translates the live captions (the host passes hostTr; default English).
    */
-  constructor(private readonly lookGapMs = 2000, private readonly scanGapMs = SUB_SCAN_MS, private readonly files: BgTracker = new BgTracker(projectsRoot())) {}
+  constructor(private readonly lookGapMs = 2000, private readonly scanGapMs = SUB_SCAN_MS, private readonly files: BgTracker = new BgTracker(projectsRoot()), private readonly tr: Tr = fillPlain) {}
 
   /** Forget the position: the next check only marks the end of the log, so nothing that arrived meanwhile flashes. */
   mark(): void { this.gen++; this.id = ''; this.size = 0; this.tail = Buffer.alloc(0); this.missing = undefined; this.pending.clear(); this.bgKey = NO_BG; }
@@ -151,7 +157,7 @@ export class ActivityFeed {
       const r = splitLines(from > this.size ? Buffer.alloc(0) : this.tail, buf);
       this.size = size;
       this.tail = r.tail; // an unfinished last line waits for the next read
-      return r.lines.flatMap((l) => eventsOf(l, this.pending));
+      return r.lines.flatMap((l) => eventsOf(l, this.pending, this.tr));
     } catch { return []; }
   }
 }

@@ -19,12 +19,27 @@ const FORWARDERS = [
   { file: 'activity.ts', arg: 'm', module: 'activityIdle.js', table: 'IDLE_STRINGS' },
   { file: 'digestRun.ts', arg: 'm', module: 'digestMd.js', table: 'DRIFT_STRINGS' },
   { file: 'digestRun.ts', arg: 'v', module: 'webviewDigest.js', table: 'DIGEST_TEXT' },
+  // The shared translator (hostTr): it forwards entries of the strings*.ts tables, which are discovered below, so it names
+  // no table of its own and a new table needs no entry here.
+  { file: 'l10nHost.ts', arg: 'message' },
   // Two calls: with and without placeholder values.
   { file: 'ratePromptUi.ts', arg: 'message', module: 'ratePrompt.js', table: 'RATE_STRINGS', sites: 2 },
 ];
 
 // Names given to injected translators. A string literal passed to one would never reach the bundle, so it is rejected.
-const ALIASES = ['tr'];
+const ALIASES = ['tr', 'hostTr'];
+
+// Modules that hold only string tables (stringsSidebar.ts, ...): every "export const NAME_STRINGS" in them is bundled.
+// Discovering them by file name means parallel work never has to edit a shared registry.
+const TABLE_FILE = /^strings[A-Z]\w*\.ts$/;
+
+// Helpers that translate a whole table. Their first argument must be a bundled table, or its text would stay English.
+const TABLE_HELPERS = ['localize', 'localizeHtml'];
+// The files that define and loop over those helpers pass a table held in a variable.
+const HELPER_HOMES = new Set(['l10nTable.ts', 'pageStrings.ts']);
+
+/** The table names FORWARDERS lists; extract() adds the ones the strings modules declare. */
+const forwarderTables = () => new Set(FORWARDERS.map((f) => f.table).filter(Boolean));
 
 // An identifier or number at a given position (sticky: no substring copy and no length limit).
 const WORD = /[A-Za-z_$\u0080-\uffff][\w$\u0080-\uffff]*|\d[\w.]*/y;
@@ -204,8 +219,7 @@ function sourceFiles(dir, base = dir) {
  * Checks the first argument of an injected translator call (tokens from `from`, just after its "(").
  * Such a call must forward an entry of a listed table; returns why it does not, or ''.
  */
-function aliasProblem(tk, from) {
-  const tables = new Set(FORWARDERS.map((f) => f.table));
+function aliasProblem(tk, from, tables) {
   const punct = (n, re) => !!tk[n] && tk[n].t === 'p' && re.test(tk[n].v);
   let depth = 0;
   for (let j = from; j < tk.length; j++) {
@@ -227,7 +241,7 @@ function aliasProblem(tk, from) {
  * Scans one source file (`file` relative to src/): adds literal keys to `keys`, counts forwarder sites in `used`
  * and appends to `errors`. Returns the number of l10n.t sites.
  */
-function scanSource(file, src, { keys, errors, used }) {
+function scanSource(file, src, { keys, errors, used, tables = forwarderTables() }) {
   const tk = tokenize(src, `src/${file}`);
   const siteLines = new Set();
   let calls = 0;
@@ -237,8 +251,15 @@ function scanSource(file, src, { keys, errors, used }) {
     const where = `src/${file}:${tk[i].line}`;
     if (tk[i].t !== 'id') { continue; }
     if (ALIASES.includes(tk[i].v) && is(i + 1, '(')) {
-      const why = aliasProblem(tk, i + 2);
-      if (why) { errors.push(`${where}: ${why} passed to ${tk[i].v}(); call vscode.l10n.t directly or list the table so it reaches the bundle`); }
+      const why = aliasProblem(tk, i + 2, tables);
+      if (why) { errors.push(`${where}: ${why} passed to ${tk[i].v}(); call vscode.l10n.t directly or put the text in a strings*.ts table`); }
+    }
+    if (TABLE_HELPERS.includes(tk[i].v) && is(i + 1, '(') && !HELPER_HOMES.has(file)) {
+      const first = tk[i + 2];
+      // Only a table named outright can be checked; an inline object or another variable would never reach the bundle.
+      if (!(first && first.t === 'id' && tables.has(first.v) && (is(i + 3, ',') || is(i + 3, ')')))) {
+        errors.push(`${where}: ${tk[i].v}() needs a table of a strings*.ts module (or one listed in FORWARDERS) as its first argument`);
+      }
     }
     if (tk[i].v !== 'l10n') { continue; }
     // Anything but l10n.t / .bundle / .uri could carry calls under another name, out of reach of this scan.
@@ -270,7 +291,35 @@ function scanSource(file, src, { keys, errors, used }) {
 }
 
 /**
- * Collects the strings of every l10n.t call plus the forwarded tables.
+ * The table names a strings*.ts module declares. Only "export const NAME_STRINGS" may be exported, so nothing in such a
+ * module can be missed or be mistaken for text.
+ */
+function declaredTables(file, src, errors) {
+  const tk = tokenize(src, `src/${file}`);
+  const names = [];
+  for (let i = 0; i < tk.length; i++) {
+    if (tk[i].t !== 'id' || tk[i].v !== 'export') { continue; }
+    const kind = tk[i + 1], name = tk[i + 2];
+    if (kind && kind.v === 'const' && name && /^[A-Z][A-Z0-9_]*_STRINGS$/.test(name.v)) { names.push(name.v); continue; }
+    errors.push(`src/${file}:${tk[i].line}: a strings module may only export "const NAME_STRINGS" tables`);
+  }
+  return names;
+}
+
+/** Adds the values of a compiled strings module to `keys`. `declared` are the table names its source exports. */
+function readTables(file, mod, declared, keys, errors) {
+  for (const name of declared) {
+    const table = mod[name];
+    // Declared in the source but absent from out/: the build is stale.
+    if (!table || typeof table !== 'object') { errors.push(`${name} of src/${file} is not in the compiled module; compile first`); continue; }
+    for (const [k, v] of Object.entries(table)) {
+      if (typeof v === 'string') { keys.add(v); } else { errors.push(`${name}.${k} is not a string`); }
+    }
+  }
+}
+
+/**
+ * Collects the strings of every l10n.t call plus the forwarded tables and the strings*.ts modules.
  * Returns { bundle: key -> English (keys sorted), calls: number of l10n.t sites, errors: why the bundle would be incomplete }.
  */
 function extract() {
@@ -278,13 +327,26 @@ function extract() {
   const errors = [];
   const used = new Map(FORWARDERS.map((f) => [f, 0]));
   let calls = 0;
-  for (const file of sourceFiles(SRC)) {
-    calls += scanSource(file, fs.readFileSync(path.join(SRC, file), 'utf8'), { keys, errors, used });
+  const read = (file) => fs.readFileSync(path.join(SRC, file), 'utf8');
+  const files = sourceFiles(SRC);
+  // Table names come first: scanning any file needs to know which tables are bundled.
+  const modules = files.filter((n) => TABLE_FILE.test(n)).map((file) => ({ file, declared: declaredTables(file, read(file), errors) }));
+  const tables = forwarderTables();
+  for (const m of modules) { m.declared.forEach((n) => tables.add(n)); }
+  for (const file of files) {
+    calls += scanSource(file, read(file), { keys, errors, used, tables });
+  }
+  for (const m of modules) {
+    const compiled = path.join(OUT, m.file.replace(/\.ts$/, '.js'));
+    if (!fs.existsSync(compiled)) { errors.push(`${compiled} not found; compile first`); continue; }
+    readTables(m.file, require(compiled), m.declared, keys, errors);
   }
   for (const [f, n] of used) {
     // An exact count per entry: fewer means the entry is stale, more means a second table may be going unread.
     const want = f.sites || 1;
-    if (n !== want) { errors.push(`forwarder src/${f.file} l10n.t(${f.arg}) for ${f.table}: expected ${want} site(s), found ${n}`); }
+    if (n !== want) { errors.push(`forwarder src/${f.file} l10n.t(${f.arg}) for ${f.table || 'the strings modules'}: expected ${want} site(s), found ${n}`); }
+    // The shared translator has no table of its own; its text comes from the strings modules below.
+    if (!f.table) { continue; }
     const mod = path.join(OUT, f.module);
     const table = fs.existsSync(mod) ? require(mod)[f.table] : undefined;
     if (!table) { errors.push(`${f.table} not found in ${mod}; compile first`); continue; }
@@ -294,22 +356,22 @@ function extract() {
   }
   // For vscode.l10n.t("text") the key is the English text itself.
   const bundle = Object.fromEntries([...keys].sort().map((k) => [k, k]));
-  return { bundle, calls, errors };
+  return { bundle, calls, errors, tableModules: modules.length };
 }
 
 /** The bundle file text: the one serialization the generator writes and the check compares against. */
 const render = (bundle) => JSON.stringify(bundle, null, 2) + '\n';
 
-module.exports = { ROOT, BUNDLE_DIR, BUNDLE_FILE, extract, render, tokenize, scanSource };
+module.exports = { ROOT, BUNDLE_DIR, BUNDLE_FILE, extract, render, tokenize, scanSource, declaredTables, readTables };
 
 // Run directly: write the bundle, unless the extraction is incomplete.
 if (require.main === module) {
-  const { bundle, calls, errors } = extract();
+  const { bundle, calls, errors, tableModules } = extract();
   if (errors.length) {
     console.error('l10n extraction FAILED:\n - ' + errors.join('\n - '));
     process.exit(1);
   }
   fs.mkdirSync(path.dirname(BUNDLE_FILE), { recursive: true });
   fs.writeFileSync(BUNDLE_FILE, render(bundle));
-  console.log(`Wrote ${path.relative(ROOT, BUNDLE_FILE)}: ${Object.keys(bundle).length} strings from ${calls} l10n.t sites and ${FORWARDERS.length} tables.`);
+  console.log(`Wrote ${path.relative(ROOT, BUNDLE_FILE)}: ${Object.keys(bundle).length} strings from ${calls} l10n.t sites, ${forwarderTables().size} listed tables and ${tableModules} strings modules.`);
 }

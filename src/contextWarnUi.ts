@@ -1,9 +1,9 @@
 /** Wires context warnings to VS Code: the setting, saved state, the toast and the worker lookup. */
 import * as vscode from 'vscode';
 import { ContextWarner, warnText, WarnState } from './contextWarn';
+import { hostTr } from './l10nHost';
 
 const STATE_KEY = 'saropaChats.contextWarned';
-const OPEN = 'Open session', COPY = 'Copy hand-over note', DISMISS = 'Dismiss';
 
 export interface WarnHost {
   request: (m: { [k: string]: any }, bg?: boolean) => Promise<any>;
@@ -22,9 +22,11 @@ export function createWarner(ctx: vscode.ExtensionContext, h: WarnHost): Context
     save: (s) => { void ctx.globalState.update(STATE_KEY, s); },
     log: h.log,
     show: (w) => {
-      const buttons = w.level >= 90 ? [OPEN, COPY, DISMISS] : [OPEN, DISMISS]; // the hand-over note is offered at 90 percent, when a new chat is near
-      void vscode.window.showInformationMessage(warnText(w.title, w.level), ...buttons)
-        .then((c) => (c === OPEN ? h.open(w.id) : c === COPY ? h.copyNote(w.id) : undefined), (e) => h.log('context toast: ' + String(e)));
+      // Translated here, not in module constants; the same values are shown and compared, so a translation still matches.
+      const open = vscode.l10n.t('Open session'), copy = vscode.l10n.t('Copy hand-over note'), dismiss = vscode.l10n.t('Dismiss');
+      const buttons = w.level >= 90 ? [open, copy, dismiss] : [open, dismiss]; // the hand-over note is offered at 90 percent, when a new chat is near
+      void vscode.window.showInformationMessage(warnText(w.title, w.level, hostTr), ...buttons)
+        .then((c) => (c === open ? h.open(w.id) : c === copy ? h.copyNote(w.id) : undefined), (e) => h.log('context toast: ' + String(e)));
     },
   });
 }

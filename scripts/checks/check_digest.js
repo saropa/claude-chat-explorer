@@ -559,7 +559,7 @@ function timelineTests() {
   const none = tl.timelineDoc(srcs, projects.find((p) => p.label === 'docs').key, 'docs');
   check('timeline: a project without decisions shows the empty state', none.count === 0 && none.text.includes('No digests of docs have decisions yet') && none.text.includes('Saropa: Build Session Digests') && none.links.length === 0);
   const zero = tl.timelineDoc([]);
-  check('timeline: no digests at all shows the empty state', zero.count === 0 && zero.text.includes(tl.DEFAULT_TIMELINE_TEXT.empty()) && tl.DEFAULT_TIMELINE_TEXT.empty().includes('"' + md.BUILD_TITLE + '"'));
+  check('timeline: no digests at all shows the empty state', zero.count === 0 && zero.text.includes(tl.DEFAULT_TIMELINE_TEXT.empty()) && tl.DEFAULT_TIMELINE_TEXT.empty().includes('"' + require(path.join(OUT, 'stringsCommands.js')).COMMAND_STRINGS.buildTitle + '"'));
   // Damaged stored decisions (non-string answer or question, non-finite time) are skipped; the rest of the document still builds.
   const bad = { d: Object.assign({}, shop.d, { decisions: [{ src: 'message', a: 42, i: 1, line: 2, at: at(2, 9, 0) }, { src: 'dialog', q: null, a: 'x', line: 3 }, { src: 'message', a: 'ok', i: 2, line: 4, at: 'soon' }, { src: 'message', a: 'Kept.', i: 3, line: 5, at: NaN }] }), file: shop.file };
   let damaged;

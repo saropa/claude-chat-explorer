@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { hostTr } from './l10nHost';
 import { readTabs, workspaceStorageOf } from './stateDb';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -146,7 +147,8 @@ class Provider implements vscode.WebviewViewProvider {
     void this.digests?.syncDrift();
     if (was?.first) {
       const n = was.total - was.subs;
-      void vscode.window.showInformationMessage(`Saropa Chats: indexed ${n} sessions and ${was.subs} subagent files.`);
+      // Placeholders instead of a template literal, so the sentence can be translated with its counts in any order.
+      void vscode.window.showInformationMessage(vscode.l10n.t('Saropa Chats: indexed {0} sessions and {1} subagent files.', n, was.subs));
     }
   }
 
@@ -168,7 +170,9 @@ class Provider implements vscode.WebviewViewProvider {
   private updateBadge(): void {
     if (!this.view) { return; }
     const n = Object.values(this.watcher?.dots ?? {}).filter((d) => d.s === 'waiting').length;
-    this.view.badge = n > 0 ? { value: n, tooltip: `${n} ${n === 1 ? 'session is' : 'sessions are'} waiting for you` } : undefined;
+    // Whole singular and plural sentences: a language cannot be inflected by swapping single words.
+    const tooltip = n === 1 ? vscode.l10n.t('{0} session is waiting for you', n) : vscode.l10n.t('{0} sessions are waiting for you', n);
+    this.view.badge = n > 0 ? { value: n, tooltip } : undefined;
   }
 
   /** The chat of this window: the focused Claude tab, else the last activated tab, else the only live session marked as this window. */
@@ -242,7 +246,7 @@ class Provider implements vscode.WebviewViewProvider {
     view.title = NAME;
     this.updateBadge();
     view.webview.options = { enableScripts: true, localResourceRoots: [] };
-    view.webview.html = html(fadeMsOf(vscode.workspace.getConfiguration('saropaChats').get('activity.fadeMs')));
+    view.webview.html = html(fadeMsOf(vscode.workspace.getConfiguration('saropaChats').get('activity.fadeMs')), hostTr); // hostTr: page text in the display language
     const sub = view.webview.onDidReceiveMessage((m) => { void this.onMessage(m); });
     view.onDidChangeVisibility(() => { if (view.visible) { this.watcher?.poke(); } this.activity?.setVisible(view.visible); });
     view.onDidDispose(() => { sub.dispose(); this.queue.setReady(false); this.activity?.setVisible(false); if (this.view === view) { this.view = undefined; } });
@@ -402,6 +406,7 @@ class Provider implements vscode.WebviewViewProvider {
       post(r.live, r.targets);
     } catch (e) {
       logErr('git section ' + part, e);
+      // Posted in English: the page translates it (msgKnown) where it is shown.
       post(timedOutLive('error', 'Could not read git state'));
     }
   }
@@ -414,9 +419,11 @@ class Provider implements vscode.WebviewViewProvider {
     this.relBusy.add(id);
     try {
       const r = await this.client.request({ t: 'related', chat: id }, true, true);
+      // The failure reason is posted in English (an ERROR_STRINGS entry): the page translates it where it is shown.
       if (Array.isArray(r)) { this.post({ type: 'related', id, related: r }); } else { this.post({ type: 'relatedFailed', id, reason: 'This session is not indexed yet' }); }
     } catch (e) {
       logErr('related chats', e);
+      // Posted in English: the page translates it where it is shown.
       this.post({ type: 'relatedFailed', id, reason: 'Could not load related sessions' });
     } finally { this.relBusy.delete(id); }
   }
@@ -427,7 +434,8 @@ class Provider implements vscode.WebviewViewProvider {
     if (!t || !f) { return; }
     const p = path.resolve(t.top, f.p);
     if (!p.startsWith(t.top + path.sep)) { return; }
-    try { await vscode.window.showTextDocument(vscode.Uri.file(p)); } catch { void vscode.window.showInformationMessage('That file is not available (it may be deleted).'); }
+    // A file that cannot be opened gets a translated notice, so the click is never silent.
+    try { await vscode.window.showTextDocument(vscode.Uri.file(p)); } catch { void vscode.window.showInformationMessage(vscode.l10n.t('That file is not available (it may be deleted).')); }
   }
 
   /** Open a pull request page from the Git section. */
@@ -479,7 +487,8 @@ class Provider implements vscode.WebviewViewProvider {
   /** Forward worker batches as they come (stamped with the search number); the final message saves state. */
   private onSearchMsg(w: any, base: Base, sn: number): void {
     if (w.t === 'batch') { this.post({ type: 'batch', sn, results: w.results, done: w.done, total: w.total, totals: pickTotals(w) }); }
-    else if (w.t === 'error') { logErr('search', w.message); this.post({ type: 'results', sn, results: [], searched: 'Search failed' }); }
+    // Display text only (unlike 'No matches', which the page compares and therefore stays English).
+    else if (w.t === 'error') { logErr('search', w.message); this.post({ type: 'results', sn, results: [], searched: vscode.l10n.t('Search failed') }); }
     else if (w.t === 'done') { void this.finish(w.results, base, sn, pickTotals(w)); }
   }
 
@@ -558,7 +567,7 @@ export function activate(ctx: vscode.ExtensionContext): ChatExplorerApi {
   ctx.subscriptions.push(channel, status,
     vscode.commands.registerCommand('saropaChats.clearHistory', () => {
       provider.clearHistory();
-      void vscode.window.showInformationMessage('Search history cleared');
+      void vscode.window.showInformationMessage(vscode.l10n.t('Search history cleared'));
     }),
     vscode.window.registerWebviewViewProvider('saropaChats.view', provider,
       { webviewOptions: { retainContextWhenHidden: true } }));
@@ -582,11 +591,16 @@ export function activate(ctx: vscode.ExtensionContext): ChatExplorerApi {
       const viaSettings = await setAutoTitle(on as boolean, (v) => autoCfg().update(AUTO_KEY, v, vscode.ConfigurationTarget.Global), (v) => ctx.globalState.update(AUTO_FALLBACK_KEY, v), (e) => logErr('autoTitle toggle', e));
       syncAuto();
       if (viaSettings) {
-        void vscode.window.showInformationMessage(on ? 'Auto-title sessions is on. New sessions get an emoji and a title after your first prompt.' : 'Auto-title sessions is off.');
+        // One literal per branch: the extractor only reads a literal first argument.
+        void vscode.window.showInformationMessage(on ? vscode.l10n.t('Auto-title sessions is on. New sessions get an emoji and a title after your first prompt.') : vscode.l10n.t('Auto-title sessions is off.'));
         return;
       }
-      const reload = 'Reload Window';
-      void vscode.window.showInformationMessage(`Auto-title sessions is ${on ? 'on' : 'off'}. Saved in the extension because VS Code settings could not be written; reload the window to use the Settings page.`, reload)
+      // The translated label is kept in a variable because the picked button is compared to it.
+      const reload = vscode.l10n.t('Reload Window');
+      // Whole sentences for on and off: "on"/"off" inserted into one sentence cannot be translated.
+      const saved = on ? vscode.l10n.t('Auto-title sessions is on. Saved in the extension because VS Code settings could not be written; reload the window to use the Settings page.')
+        : vscode.l10n.t('Auto-title sessions is off. Saved in the extension because VS Code settings could not be written; reload the window to use the Settings page.');
+      void vscode.window.showInformationMessage(saved, reload)
         .then((pick) => (pick === reload ? vscode.commands.executeCommand('workbench.action.reloadWindow') : undefined));
     })));
   const usageRows = async () => (await client!.request({ t: 'usage' }, true, true)) ?? [];

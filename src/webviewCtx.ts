@@ -54,10 +54,10 @@ let ringMax=300000;
 let ctxId='';
 /* The color step of a context meter for fraction f of the ring limit: one source for the ring and the popover bar. */
 function ringCls(f){return f>=1?' re':f>=0.8?' rw':'';}
-function ringTok(n){return n>=1e6?(+(n/1e6).toFixed(1))+'M':n>=1000?(+(n/1000).toFixed(1))+'k':String(n);}
+function ringTok(n){return n>=1e6?msgFill(L_SHARED.tokensMillions,+(n/1e6).toFixed(1)):n>=1000?msgFill(L_SHARED.tokensThousands,+(n/1000).toFixed(1)):String(n);}
 function ringHtml(r){const t=r.ctx?r.ctx.tokens:0;if(!(t>0)||!(ringMax>0))return '';
-const f=t/ringMax,cl=ringCls(f),tip=ringTok(t)+' of '+ringTok(ringMax)+' tokens',C=37.7,d=(Math.min(f,1)*C).toFixed(1);
-return '<span class="rg'+cl+'" role="img" aria-label="'+tip+'" data-tip="'+tip+(r.tok?esc('\nTotal used so far (not reset by /compact): '+tokTotalText(r.tok)):'')+'"><svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke-width="2.5"><circle class="rt" cx="8" cy="8" r="6"/><circle class="rf" cx="8" cy="8" r="6" transform="rotate(-90 8 8)" stroke-dasharray="'+d+' '+C+'"/></svg></span>';}
+const f=t/ringMax,cl=ringCls(f),tip=esc(msgFill(L_SIDEBAR.ringTokens,ringTok(t),ringTok(ringMax))),C=37.7,d=(Math.min(f,1)*C).toFixed(1);
+return '<span class="rg'+cl+'" role="img" aria-label="'+tip+'" data-tip="'+tip+(r.tok?esc('\n'+msgFill(L_SIDEBAR.ringTotal,tokTotalText(r.tok))):'')+'"><svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke-width="2.5"><circle class="rt" cx="8" cy="8" r="6"/><circle class="rf" cx="8" cy="8" r="6" transform="rotate(-90 8 8)" stroke-dasharray="'+d+' '+C+'"/></svg></span>';}
 /* The fixed-width slot at the right end of every row header: ring (when the chat has context data) with the status dot centered in its hole. The slot always renders, empty or dot-only, so the column stays aligned. The slot copies the dot's state classes (state, m2/m3, c1-..) so CSS can color the ring segment exactly like the dot; the replace turns the dot's 'dot' class into 'rs'. */
 /* A slot that shows a ring (the chat has context data) is also a keyboard-reachable button (role, tabindex, data-a="ctx") that opens the context popover; the shared click handler stops data-a clicks from opening the row. A slot without a ring stays inert: there is nothing to show. */
 /* Accessibility: a button's children are presentational, so the ring's and dot's own role=img names would be dropped or announced as nested images inside the button. When the slot is a button, its name carries both the status (the dot's words) and the context percent, and the ring and dot are hidden from assistive tech (aria-hidden replaces their role=img name; data-tip stays for mouse users). An inert slot (no ring) keeps the dot's role=img name untouched. */
@@ -65,27 +65,27 @@ function slotAh(h){return h.replace(/ role="img" aria-label="[^"]*"/,' aria-hidd
 function slotHtml(r){const dc=decorated(r),d=dots[r.id]||{s:'idle'},a=dc?dotAttrs(d).replace('class="dot ','class="rs '):'class="rs"',rg=ringHtml(r),dh=dc?dotHtml(r.id):'';
 if(!rg)return '<span '+a+'>'+dh+'</span>';
 /* the status words lead only when the row shows a dot; an undecorated row has no status to announce */
-const nm=(dc?dotText(d)+'. ':'')+'Context '+(r.ctx.pct!=null?r.ctx.pct+'% full':ringTok(r.ctx.tokens)+' tokens')+': show details';
+const nm=(dc?dotText(d)+'. ':'')+(r.ctx.pct!=null?msgFill(L_SIDEBAR.slotPct,r.ctx.pct):msgFill(L_SIDEBAR.slotTokens,ringTok(r.ctx.tokens)));
 return '<span '+a+' role="button" tabindex="0" data-a="ctx" aria-haspopup="dialog" aria-expanded="'+(ctxId===r.id)+'" aria-label="'+esc(nm)+'">'+slotAh(rg)+slotAh(dh)+'</span>';}
 /* Horizontal token bar for the popover: tokens used of the ring limit, filled and colored with the same steps as the ring (ringCls), plus the same "136.8k of 300k tokens" text. */
-function ctxBar(t){const f=t/ringMax,w=(Math.min(f,1)*100).toFixed(1),lab=ringTok(t)+' of '+ringTok(ringMax)+' tokens';
-return '<div class="cxb'+ringCls(f)+'" role="img" aria-label="'+lab+'"><svg viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect class="rt" width="100" height="6"/><rect class="rf" width="'+w+'" height="6"/></svg></div><p class="tsm">'+lab+' (ring limit)</p>';}
+function ctxBar(t){const f=t/ringMax,w=(Math.min(f,1)*100).toFixed(1),raw=msgFill(L_SIDEBAR.ringTokens,ringTok(t),ringTok(ringMax)),lab=esc(raw);
+return '<div class="cxb'+ringCls(f)+'" role="img" aria-label="'+lab+'"><svg viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true"><rect class="rt" width="100" height="6"/><rect class="rf" width="'+w+'" height="6"/></svg></div><p class="tsm">'+esc(msgFill(L_SIDEBAR.ringLimit,raw))+'</p>';}
 /* Popover details: the Context tooltip (tipCtx, the single source of the details) with the bar placed under its heading. Empty when the chat has no context data. Split from the actions so a live update can rewrite only this part. */
 /* The heading gets id="ctxh" here (not in tipCtx, which the tooltip also renders) so the dialog's aria-labelledby names it without a duplicate id in the tooltip. */
 function ctxDetails(r){const h=r&&r.ctx&&r.ctx.tokens>0?tipCtx(r):'';if(!h)return '';const i=h.indexOf('</b>')+4;
 return h.slice(0,i).replace('<b>','<b id="ctxh">')+ctxBar(r.ctx.tokens)+h.slice(i);}
 /* Shown when a slot is activated for a chat with no context data (stale slot): a visible outcome instead of a silent no-op. */
 /* id="ctxh": the message is the dialog's name too, so aria-labelledby never points at a missing element. */
-const CTX_EMPTY='<p class="nt" id="ctxh">No context data for this chat.</p>';
+const CTX_EMPTY='<p class="nt" id="ctxh">'+esc(L_SIDEBAR.ctxNone)+'</p>';
 /* Popover body: a details container (.cxd, rewritten in place on live updates) and a static action row (.cxa, written once so a focused Resume button is never destroyed by an update). Resume is the one existing safe action on a chat; the extension has no way to run /compact in a session, so none is offered. Empty when the chat has no context data. */
 function ctxPopHtml(r){const d=ctxDetails(r);if(!d)return '';
-return '<div class="cxd">'+d+'</div><div class="cxa"><button class="xb pri" data-a="resume" aria-label="Resume session">'+XI.play+'<span>Resume</span></button></div>';}
+return '<div class="cxd">'+d+'</div><div class="cxa"><button class="xb pri" data-a="resume" aria-label="'+esc(L_SIDEBAR.resumeAria)+'">'+XI.play+'<span>'+esc(L_SIDEBAR.resume)+'</span></button></div>';}
 function ctxKey(r){return r.ctx?r.ctx.pct*1e9+r.ctx.tokens:-1;}
-function tipCtx(r){const c=r.ctx;if(!c)return '';
-return '<b>Context '+c.pct+'% full</b>'+kv([['Used',tokText(c.tokens)+' of '+tokText(c.window)+' tokens'],['Model',esc(c.model)],['Compactions',c.comp>0?c.comp:'']])
-+(c.pend?'<p class="nt">Lags one turn: the latest reply is not counted yet.</p>':'')+(c.approx?'<p class="nt">approximate: model window inferred</p>':'');}
+function tipCtx(r){const c=r.ctx,s=L_SIDEBAR;if(!c)return '';
+return '<b>'+esc(msgFill(s.ctxFull,c.pct))+'</b>'+kv([[s.ctxUsed,esc(msgFill(s.ringTokens,tokText(c.tokens),tokText(c.window)))],[s.ctxModel,esc(c.model)],[s.ctxCompactions,c.comp>0?c.comp:'']])
++(c.pend?'<p class="nt">'+esc(s.ctxLags)+'</p>':'')+(c.approx?'<p class="nt">'+esc(s.ctxApprox)+'</p>':'');}
 function ctxPill(r){const c=r.ctx,l=c?ctxLevel(c.pct):0;if(!l)return '';
-return '<span class="cp l'+l+'" role="img" aria-label="Context '+c.pct+' percent full" data-tip="k:ctx">'+c.pct+'% full</span>';}
+return '<span class="cp l'+l+'" role="img" aria-label="'+esc(msgFill(L_SIDEBAR.ctxPillAria,c.pct))+'" data-tip="k:ctx">'+esc(msgFill(L_SIDEBAR.ctxPill,c.pct))+'</span>';}
 `;
 
 /**

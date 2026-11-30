@@ -23,7 +23,8 @@ export async function openChat(id: string, log: (msg: string) => void): Promise<
     // openExternal resolves false when VS Code did not hand the URI over; only true counts as opened.
     if (await vscode.env.openExternal(uri)) { return true; }
   } catch (e) { log('agent URI fallback failed: ' + String(e)); }
-  void vscode.window.showErrorMessage('Could not open session ' + id + '. Is the agent extension installed?');
+  // Both ways failed: one translated error that points at the usual cause.
+  void vscode.window.showErrorMessage(vscode.l10n.t('Could not open session {0}. Is the agent extension installed?', id));
   return false;
 }
 
@@ -34,7 +35,8 @@ export async function newSession(log: (msg: string) => void): Promise<void> {
     await vscode.commands.executeCommand('claude-vscode.editor.open');
   } catch (e) {
     log('claude-vscode.editor.open failed: ' + String(e));
-    void vscode.window.showErrorMessage('Could not start a new session. Is the agent extension installed?');
+    // The command only fails when the agent extension is unavailable; the click is never silent.
+    void vscode.window.showErrorMessage(vscode.l10n.t('Could not start a new session. Is the agent extension installed?'));
   }
 }
 
@@ -42,5 +44,5 @@ export async function newSession(log: (msg: string) => void): Promise<void> {
 export async function copyId(id: string, log: (msg: string) => void): Promise<void> {
   if (!isSessionId(id)) { log('Rejected copy for invalid session id'); return; }
   await vscode.env.clipboard.writeText(id);
-  void vscode.window.showInformationMessage('Copied session id');
+  void vscode.window.showInformationMessage(vscode.l10n.t('Copied session id'));
 }

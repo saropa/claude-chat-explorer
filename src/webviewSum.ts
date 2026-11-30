@@ -13,19 +13,19 @@ export const SUM_CSS = String.raw`
 /** Webview script: builds the line from the totals and posts the open-in-editor request. Loaded after the core script. */
 export const SUM_JS = String.raw`
 const sumEl=$('sum');
-function plu(n,w){return nf(n)+' '+w+(n===1?'':'s');}
 function sumCounts(){const rs=lastRs;
 const hits=tot?tot.totalHits:rs.reduce((a,r)=>a+(r.hits||0),0),chats=tot?tot.totalChats:rs.length;
-const x=tot&&tot.hitsCapped?nf(1000000)+'+ results':plu(hits,'result');
-return x+' in '+plu(chats,'session');}
+/* {0} of msgPlural is the raw count that picks the form; {1} is the same count with thousands separators, which the text shows */
+const x=tot&&tot.hitsCapped?msgFill(L_SIDEBAR.sumResultsCapped,nf(1000000)):msgPlural(hits,L_SIDEBAR.sumResultsOne,L_SIDEBAR.sumResultsMany,nf(hits));
+return msgFill(L_SIDEBAR.sumIn,x,msgPlural(chats,L_SIDEBAR.sumSessionsOne,L_SIDEBAR.sumSessionsMany,nf(chats)));}
 function fromNow(){const m=/(?:^|\s)from:(you|agent|claude|both)(?=\s|$)/i.exec(q.value);const v=m?m[1].toLowerCase():frm.value;return v==='claude'?'agent':v;}
-function fromNote(){const f=fromNow();return f==='you'?' · from you only':f==='agent'?' · from agent only':'';}
+function fromNote(){const f=fromNow();return f==='you'?' · '+L_SIDEBAR.fromYouOnly:f==='agent'?' · '+L_SIDEBAR.fromAgentOnly:'';}
 function sumHide(){sumEl.hidden=true;sumEl.textContent='';}
 function sumSync(){const has=!!q.value.trim()&&!!lastQ;
 if(!has||err.style.display==='block'){sumHide();return;}
 if(busy){sumEl.hidden=!lastMsg;sumEl.textContent=lastMsg;return;}
 if(!hasResults){sumHide();return;}
-sumEl.hidden=false;sumEl.innerHTML=esc(sumCounts())+fromNote()+' - <a id="oie" role="button" tabindex="0" title="Show every match in a read-only editor tab">Open in editor</a>';}
+sumEl.hidden=false;sumEl.innerHTML=esc(sumCounts())+esc(fromNote())+' - <a id="oie" role="button" tabindex="0" title="'+esc(L_SIDEBAR.openInEditorTip)+'">'+esc(L_SIDEBAR.openInEditor)+'</a>';}
 function openEd(){recordHist(true);vs.postMessage(Object.assign({type:'openEditor',statuses:Array.from(stOn)},cur()));}
 sumEl.addEventListener('click',e=>{if(e.target.closest('#oie')){e.preventDefault();openEd();}});
 q.addEventListener('input',sumSync);

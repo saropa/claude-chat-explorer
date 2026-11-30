@@ -1,14 +1,20 @@
 /** Collapsible Account & Usage section at the top of the sidebar. Closed by default; the numbers are fetched when it is opened. */
+import { fillPlain, localizeHtml, Tr } from './l10nTable';
+import { SIDEBAR_STRINGS } from './stringsSidebar';
+
 /**
  * The settings gear and its popover. They sit beside the <details>, not inside its <summary> (a button inside a summary is invalid and its
  * click would also toggle the section), and are positioned over the summary's right end by ACCT_CSS. The setting is a real checkbox.
  */
-const ACCT_SETTINGS = `<div class="pw"><button type="button" id="accts" title="Account &amp; Usage settings" aria-label="Account &amp; Usage settings" aria-haspopup="true" aria-expanded="false" aria-controls="acctm"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 5.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5zM6.9 1.5h2.2l.4 1.8 1.2.7 1.7-.6 1.1 1.9-1.3 1.2v1.4l1.3 1.2-1.1 1.9-1.7-.6-1.2.7-.4 1.8H6.9l-.4-1.8-1.2-.7-1.7.6-1.1-1.9 1.3-1.2V7.3L2.5 6.1l1.1-1.9 1.7.6 1.2-.7z" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/></svg></button>
-<div id="acctm" class="pop" role="group" aria-label="Account &amp; Usage settings" hidden><label class="acto" title="Do not show the email address in the Account block"><input type="checkbox" id="acthide"><span>Hide account email<span class="actd">Removes the email row; plan and usage stay</span></span></label>
-<label class="acto" title="Hide personal details while sharing the screen"><input type="checkbox" id="actss"><span>Screen-share mode<span class="actd">Hides email, name and organization</span></span></label></div></div>`;
+const acctSettings = (t: Record<keyof typeof SIDEBAR_STRINGS, string>): string => `<div class="pw"><button type="button" id="accts" title="${t.accountSettings}" aria-label="${t.accountSettings}" aria-haspopup="true" aria-expanded="false" aria-controls="acctm"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 5.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5zM6.9 1.5h2.2l.4 1.8 1.2.7 1.7-.6 1.1 1.9-1.3 1.2v1.4l1.3 1.2-1.1 1.9-1.7-.6-1.2.7-.4 1.8H6.9l-.4-1.8-1.2-.7-1.7.6-1.1-1.9 1.3-1.2V7.3L2.5 6.1l1.1-1.9 1.7.6 1.2-.7z" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/></svg></button>
+<div id="acctm" class="pop" role="group" aria-label="${t.accountSettings}" hidden><label class="acto" title="${t.hideEmailTip}"><input type="checkbox" id="acthide"><span>${t.hideEmail}<span class="actd">${t.hideEmailMore}</span></span></label>
+<label class="acto" title="${t.screenShareTip}"><input type="checkbox" id="actss"><span>${t.screenShare}<span class="actd">${t.screenShareMore}</span></span></label></div></div>`;
 
 /** Section markup: the collapsible block plus the settings gear, in a wrapper that anchors the gear to the header's right end. */
-export const ACCT_HTML = `<div id="acctw"><details id="acct"><summary title="Your account and the tokens you used, read from local files only"><svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Account &amp; Usage</summary><div id="acb" role="status" aria-live="polite"></div></details>${ACCT_SETTINGS}</div>`;
+export function acctHtml(tr: Tr = fillPlain): string { // tr: the page translator
+  const t = localizeHtml(SIDEBAR_STRINGS, tr);
+  return `<div id="acctw"><details id="acct"><summary title="${t.accountUsageTip}"><svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>${t.accountUsage}</summary><div id="acb" role="status" aria-live="polite"></div></details>${acctSettings(t)}</div>`;
+}
 
 export const ACCT_CSS = String.raw`
 /* The wrapper anchors the gear over the right end of the summary row; padding-right on the summary keeps its text clear of the gear (set in the summary rule below). */
@@ -51,24 +57,24 @@ export const ACCT_CSS = String.raw`
 export const ACCT_JS = String.raw`
 const acctEl=$('acct'),acb=$('acb');
 /* Summary windows always show; the rest appear only with details on. */
-const AC_WINS=[['h5','Last 5 hours',1],['today','Today',1],['yest','Yesterday',0],['d3','Last 3 days',0],['d5','Last 5 days',0],['d7','Last 7 days',1]];
+const AC_WINS=[['h5',L_SIDEBAR.winH5,1],['today',L_SIDEBAR.winToday,1],['yest',L_SIDEBAR.winYesterday,0],['d3',L_SIDEBAR.winD3,0],['d5',L_SIDEBAR.winD5,0],['d7',L_SIDEBAR.winD7,1]];
 let acHas=false,acData=null,acDetail=false,acHide=false,acSS=false; /* acHide: setting account.hideEmail; acSS: account.screenShare (implies acHide, also hides name and org). The host already strips these fields from the data; the flags are a second guard. */
 function acRow(k,v,c,tip){return '<div class="ar'+(c?' '+c:'')+'"'+(tip?' title="'+esc(tip)+'"':'')+'><span>'+esc(k)+'</span><span>'+esc(v)+'</span></div>';}
 /* One window: the total row, plus input/output/cache sub-rows when details are on. */
-function acWin(w,t){let h=acRow(w[1],nf(t.io),'','Input + output tokens');
-if(acDetail)h+=acRow('Input',nf(t.i),'sub')+acRow('Output',nf(t.o),'sub')+acRow('Cache write',nf(t.cw),'sub')+acRow('Cache read',nf(t.cr),'sub');return h;}
-function acSkel(){return ['w80','w60','w70','w50'].map(c=>'<div class="sk '+c+'" title="Loading usage"></div>').join('');}
+function acWin(w,t){let h=acRow(w[1],nf(t.io),'',L_SIDEBAR.inputOutput);
+if(acDetail)h+=acRow(L_SIDEBAR.tokInput,nf(t.i),'sub')+acRow(L_SIDEBAR.tokOutput,nf(t.o),'sub')+acRow(L_SIDEBAR.cacheWrite,nf(t.cw),'sub')+acRow(L_SIDEBAR.cacheRead,nf(t.cr),'sub');return h;}
+function acSkel(){return ['w80','w60','w70','w50'].map(c=>'<div class="sk '+c+'" title="'+esc(L_SIDEBAR.loadingUsage)+'"></div>').join('');}
 function acRender(){
 const d=acData;if(!d)return;
 acb.classList.remove('stale');
-if(d.failed){acb.innerHTML='<div title="The usage files could not be read; reopen the section to retry">Could not read usage</div>';return;}
+if(d.failed){acb.innerHTML='<div title="'+esc(L_SIDEBAR.usageUnreadableTip)+'">'+esc(L_SIDEBAR.usageUnreadable)+'</div>';return;}
 /* Hide-email: the Email row is left out entirely (not masked), so plan and the rest keep their place and nothing hints at the address. */
 const a=d.account,m=d.usage.models||[];
 /* Account block: email always; name, organization and plan are detail-only except plan, which is short. */
-let h='<div class="ah">Account</div><div class="rg">'+(a?(acHide||acSS||!a.email?'':acRow('Email',a.email))+(a.plan?acRow('Plan',a.plan):'')+(acDetail&&!acSS&&a.name?acRow('Name',a.name):'')+(acDetail&&!acSS&&a.org?acRow('Organization',a.org):''):acRow('Email','Not signed in'))+'</div>';
-h+='<div class="ah"><span>Usage (tokens)</span><button class="vd" type="button" aria-expanded="'+acDetail+'" title="Show or hide every window, the token split and the per-model split">'+(acDetail?'Hide details':'View details')+'</button></div><div class="rg">'+AC_WINS.filter(w=>acDetail||w[2]).map(w=>acWin(w,d.usage[w[0]])).join('')+'</div>';
+let h='<div class="ah">'+esc(L_SIDEBAR.account)+'</div><div class="rg">'+(a?(acHide||acSS||!a.email?'':acRow(L_SIDEBAR.email,a.email))+(a.plan?acRow(L_SIDEBAR.plan,a.plan):'')+(acDetail&&!acSS&&a.name?acRow(L_SIDEBAR.name,a.name):'')+(acDetail&&!acSS&&a.org?acRow(L_SIDEBAR.organization,a.org):''):acRow(L_SIDEBAR.email,L_SIDEBAR.notSignedIn))+'</div>';
+h+='<div class="ah"><span>'+esc(L_SIDEBAR.usageTokens)+'</span><button class="vd" type="button" aria-expanded="'+acDetail+'" title="'+esc(L_SIDEBAR.viewDetailsTip)+'">'+esc(acDetail?L_SIDEBAR.hideDetails:L_SIDEBAR.viewDetails)+'</button></div><div class="rg">'+AC_WINS.filter(w=>acDetail||w[2]).map(w=>acWin(w,d.usage[w[0]])).join('')+'</div>';
 /* Per-model split is detail-only; it covers the last 7 days. */
-if(acDetail&&m.length)h+='<div class="ah">By model (7 days)</div><div class="rg">'+m.map(x=>acRow(x.model,nf(x.io),'',x.id||x.model)).join('')+'</div>';
+if(acDetail&&m.length)h+='<div class="ah">'+esc(L_SIDEBAR.byModel)+'</div><div class="rg">'+m.map(x=>acRow(x.model,nf(x.io),'',x.id||x.model)).join('')+'</div>';
 acb.innerHTML=h;}
 function acctShow(d){acData=d;acHas=true;acRender();}
 /* Delegated click so the button survives each re-render. */

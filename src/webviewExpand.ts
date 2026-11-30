@@ -11,48 +11,52 @@ let tagIn=null;
 const hv={};
 function handoverState(d){if(d.state)hv[d.id]=d.state;else delete hv[d.id];rerender();
 if(d.state==='done')setTimeout(()=>{if(hv[d.id]==='done'){delete hv[d.id];rerender();}},2000);}
-function plur(n,w){return n+' '+w+(n===1?'':'s');}
 function pillBit(n){return n===''?'':n==='\u2026'?'<span class="pill w" aria-hidden="true">\u2026</span>':'<span class="pill'+(n===0?' z':'')+'" role="img" aria-label="'+n+'" data-tip="'+n+'">'+n+'</span>';}
 function xsec(key,label,n,body,k,pill,ov){const o=ov===undefined?!col.has(key):ov,c=n===''?'':pill?pillBit(n):'<span class="xc">'+n+'</span>',cn=n===''||n==='\u2026'?'':', '+n;
-return '<section class="'+k+'"><div class="xh'+(o?' open':'')+'" data-sec="'+esc(key)+'" role="button" tabindex="0" aria-expanded="'+o+'" aria-label="'+esc(label+cn)+'" data-tip="'+esc(label)+': click to '+(o?'collapse':'expand')+'">'+CHEV+'<span class="sn">'+esc(label)+'</span>'+c+'</div>'+(o?'<div class="xb2">'+body+'</div>':'')+'</section>';}
-function xbtn(a,ic,label,txt,cls,extra,tip){return '<button class="xb'+(cls||'')+'" data-a="'+a+'"'+(extra||'')+' aria-label="'+label+'" data-tip="'+(tip||label)+'">'+ic+'<span class="xl'+(a==='read'||a==='copyid'||a==='handover'?' xo':'')+'">'+txt+'</span></button>';}
-function actHtml(r){const p=pins.has(r.id),ia=arch.has(r.id);
-return '<div class="xa" role="toolbar" aria-label="Session actions"><button class="xb pri" data-a="resume" aria-label="Resume session" data-tip="Resume this session">'+XI.play+'<span>Resume</span></button>'
-+xbtn('pin',p?XI.starOn:XI.star,p?'Unpin':'Pin',p?'Pinned':'Pin',p?' on':'',' aria-pressed="'+p+'"')
-+xbtn('arch',ia?UNARCH_SVG:ARCH_SVG,ia?'Unarchive':'Archive',ia?'Unarchive':'Archive','')
-+((dots[r.id]||{}).s==='unread'?xbtn('read',XI.read,'Mark as read','Mark read',''):'')
-+'<span class="sp"></span>'+xbtn('handover',hv[r.id]==='done'?XI.read:XI.note,'Copy hand-over note',hv[r.id]==='busy'?'Copying...':hv[r.id]==='done'?'Copied':'Copy hand-over note',hv[r.id]==='busy'?' busy':'',hv[r.id]==='busy'?' aria-busy="true"':'')
-+xbtn('copyid',XI.copy,'Copy session ID','Copy ID','','','Copy session ID '+esc(r.id))+'</div>';}
-function statCell(l,v,tip,a){return '<div data-tip="'+esc(tip)+'"><dt>'+l+'</dt><dd'+(a?' aria-label="'+a+'"':'')+'>'+v+'</dd></div>';}
-function statsHtml(r){let h='';const now=Date.now();
-if(r.msgs)h+=statCell('Messages',r.msgs,plur(r.msgs,'message')+' in this session');
-h+=statCell('Last active',esc(agoLong(r.last,now)),'Last active '+agoLong(r.last,now)+'\n'+full(r.last));
-if(r.last>r.first)h+=statCell('Active for',esc(durText(r.first,r.last)),'Active for '+durText(r.first,r.last)+'\nFirst message to last message');
-if(r.edited>0)h+=statCell('Files edited',r.edited,plur(r.edited,'file')+' edited in this session');
-h+=statCell('Size',sizeText(r.size),'Transcript size on disk: '+sizeText(r.size));
-if(r.ctx)h+=statCell('Context',esc(ctxStat(r.ctx)),'Context window use\n'+ctxStat(r.ctx));
-if(r.tok)h+=statCell('Tokens',esc(tokText(r.tok.input+r.tok.output)+' in+out'),'Total tokens used by this session so far, not reset by /compact\n'+tokTotalText(r.tok));
-if(r.cost>0){const c=r.cost<0.01?'<$0.01':'$'+r.cost.toFixed(2);h+=statCell('Cost',esc(c),'Estimated cost of this session: '+c);}
-if(r.add||r.rem)h+=statCell('Lines','<span class="add">+'+(r.add||0)+'</span> <span class="rem">\u2212'+(r.rem||0)+'</span>','+'+plur(r.add||0,'line')+' added, -'+plur(r.rem||0,'line')+' removed in this session\'s edits',plur(r.add||0,'line')+' added, '+(r.rem||0)+' removed');
-if(r.models&&r.models.length)h+='<div class="wide" data-tip="'+esc('Models used\n'+r.models.join(', '))+'"><dt>Models</dt><dd>'+esc(r.models.join(', '))+'</dd></div>';
-return '<dl class="xs" aria-label="Session stats">'+h+'</dl>';}
+return '<section class="'+k+'"><div class="xh'+(o?' open':'')+'" data-sec="'+esc(key)+'" role="button" tabindex="0" aria-expanded="'+o+'" aria-label="'+esc(label+cn)+'" data-tip="'+esc(msgFill(o?L_SIDEBAR.secCollapse:L_SIDEBAR.secExpand,label))+'">'+CHEV+'<span class="sn">'+esc(label)+'</span>'+c+'</div>'+(o?'<div class="xb2">'+body+'</div>':'')+'</section>';}
+/* label, txt and tip are plain text, escaped here because translations may hold quotes */
+function xbtn(a,ic,label,txt,cls,extra,tip){return '<button class="xb'+(cls||'')+'" data-a="'+a+'"'+(extra||'')+' aria-label="'+esc(label)+'" data-tip="'+esc(tip||label)+'">'+ic+'<span class="xl'+(a==='read'||a==='copyid'||a==='handover'?' xo':'')+'">'+esc(txt)+'</span></button>';}
+function actHtml(r){const p=pins.has(r.id),ia=arch.has(r.id),s=L_SIDEBAR,al=ia?s.unarchive:s.archive;
+return '<div class="xa" role="toolbar" aria-label="'+esc(s.sessionActions)+'"><button class="xb pri" data-a="resume" aria-label="'+esc(s.resumeAria)+'" data-tip="'+esc(s.resumeTip)+'">'+XI.play+'<span>'+esc(s.resume)+'</span></button>'
++xbtn('pin',p?XI.starOn:XI.star,p?s.unpin:s.pin,p?s.pinnedState:s.pin,p?' on':'',' aria-pressed="'+p+'"')
++xbtn('arch',ia?UNARCH_SVG:ARCH_SVG,al,al,'')
++((dots[r.id]||{}).s==='unread'?xbtn('read',XI.read,s.markAsRead,s.markRead,''):'')
++'<span class="sp"></span>'+xbtn('handover',hv[r.id]==='done'?XI.read:XI.note,s.copyHandover,hv[r.id]==='busy'?s.copying:hv[r.id]==='done'?s.copied:s.copyHandover,hv[r.id]==='busy'?' busy':'',hv[r.id]==='busy'?' aria-busy="true"':'')
++xbtn('copyid',XI.copy,s.copySessionId,s.copyId,'','',msgFill(s.copySessionIdValue,r.id))+'</div>';}
+/* l, tip and a are plain text, escaped here; v is html built by the caller */
+function statCell(l,v,tip,a){return '<div data-tip="'+esc(tip)+'"><dt>'+esc(l)+'</dt><dd'+(a?' aria-label="'+esc(a)+'"':'')+'>'+v+'</dd></div>';}
+function statsHtml(r){let h='';const now=Date.now(),s=L_SIDEBAR;
+if(r.msgs)h+=statCell(s.statMessages,r.msgs,msgPlural(r.msgs,s.messagesInSessionOne,s.messagesInSessionMany));
+h+=statCell(s.statLastActive,esc(agoLong(r.last,now)),msgFill(s.lastActiveAgo,agoLong(r.last,now))+'\n'+full(r.last));
+if(r.last>r.first)h+=statCell(s.statActiveFor,esc(durText(r.first,r.last)),msgFill(s.activeForValue,durText(r.first,r.last))+'\n'+s.firstToLast);
+if(r.edited>0)h+=statCell(s.statFilesEdited,r.edited,msgPlural(r.edited,s.filesEditedOne,s.filesEditedMany));
+h+=statCell(s.statSize,esc(sizeText(r.size)),msgFill(s.sizeOnDisk,sizeText(r.size)));
+if(r.ctx)h+=statCell(s.statContext,esc(ctxStat(r.ctx)),s.contextUse+'\n'+ctxStat(r.ctx));
+if(r.tok)h+=statCell(s.statTokens,esc(msgFill(s.inOut,tokText(r.tok.input+r.tok.output))),s.tokensTotal+'\n'+tokTotalText(r.tok));
+if(r.cost>0){const c=r.cost<0.01?L_SHARED.costUnderCent:'$'+r.cost.toFixed(2);h+=statCell(s.statCost,esc(c),msgFill(s.costEstimate,c));}
+/* two counts in one sentence: each count is its own singular or plural phrase, placed into a whole template */
+if(r.add||r.rem){const added=msgPlural(r.add||0,s.linesAddedOne,s.linesAddedMany);
+h+=statCell(s.statLines,'<span class="add">+'+(r.add||0)+'</span> <span class="rem">\u2212'+(r.rem||0)+'</span>',msgFill(s.linesInEdits,added,msgPlural(r.rem||0,s.linesRemovedOne,s.linesRemovedMany)),msgFill(s.linesAddedRemoved,added,r.rem||0));}
+if(r.models&&r.models.length)h+='<div class="wide" data-tip="'+esc(s.modelsUsed+'\n'+r.models.join(', '))+'"><dt>'+esc(s.statModels)+'</dt><dd>'+esc(r.models.join(', '))+'</dd></div>';
+return '<dl class="xs" aria-label="'+esc(s.sessionStats)+'">'+h+'</dl>';}
 function tagInput(id){return tagIn&&tagIn.id===id
-?'<span class="xin"><input class="tin" list="tl" placeholder="Add tag" maxlength="40" aria-label="New tag. Enter adds, Escape cancels" aria-description="Enter to add, Escape to cancel" data-tip="Enter to add · Esc to cancel" value="'+esc(tagIn.v)+'"></span>':'';}
+?'<span class="xin"><input class="tin" list="tl" placeholder="'+esc(L_SIDEBAR.addTag)+'" maxlength="40" aria-label="'+esc(L_SIDEBAR.newTagAria)+'" aria-description="'+esc(L_SIDEBAR.newTagDescription)+'" data-tip="'+esc(L_SIDEBAR.newTagTip)+'" value="'+esc(tagIn.v)+'"></span>':'';}
 function tagLine(id){return chips(id)+tagInput(id);}
-function tagsHtml(r){return (tags[r.id]||[]).length||tagInput(r.id)?'<div class="xt" role="group" aria-label="Tags">'+tagLine(r.id)+'</div>':'';}
+function tagsHtml(r){return (tags[r.id]||[]).length||tagInput(r.id)?'<div class="xt" role="group" aria-label="'+esc(L_SIDEBAR.tags)+'">'+tagLine(r.id)+'</div>':'';}
 function filesHtml(r,e){let h='';
-if(e.files.length)h+=xsec('fil:'+r.id,'Matched files',e.files.length,'<div class="fps">'+e.files.map(fileChip).join('')+'</div>','xf');
-if(e.commands.length)h+=xsec('cmd:'+r.id,'Matched commands',e.commands.length,e.commands.map(c=>'<div class="fi">'+esc(c)+'</div>').join(''),'xf');
+if(e.files.length)h+=xsec('fil:'+r.id,L_SIDEBAR.matchedFiles,e.files.length,'<div class="fps">'+e.files.map(fileChip).join('')+'</div>','xf');
+if(e.commands.length)h+=xsec('cmd:'+r.id,L_SIDEBAR.matchedCommands,e.commands.length,e.commands.map(c=>'<div class="fi">'+esc(c)+'</div>').join(''),'xf');
 return h;}
-function relHtml(x){const n=plur(x.shared,'shared file'),now=Date.now();
-return '<div class="rr" data-id="'+esc(x.id)+'" tabindex="0" role="button" aria-label="'+esc(x.title+', '+n+', active '+agoLong(x.last,now)+'. Resume')+'" data-tip="'+esc(x.title+'\n'+full(x.last))+'">'+dotHtml(x.id)+'<span class="t">'+esc(x.title)+'</span><span class="sh">'+n+'</span>'+timeText(x.last,now)+'</div>';}
-function safeSec(name,fn){try{return fn();}catch(err){console.error('section '+name,err);return '<div class="none">Could not show this section ('+name+')</div>';}}
-function loadHtml(e){return e&&e.failed?'<div class="none">'+esc(e.reason||'Could not load details')+'. <span class="gp" data-a="xretry" role="button" tabindex="0" aria-label="Retry loading details" data-tip="Load the details again">Retry</span></div>':'<div class="m">Loading...</div>';}
+function relHtml(x){const n=msgPlural(x.shared,L_SIDEBAR.sharedFilesOne,L_SIDEBAR.sharedFilesMany),now=Date.now();
+return '<div class="rr" data-id="'+esc(x.id)+'" tabindex="0" role="button" aria-label="'+esc(msgFill(L_SIDEBAR.relatedAria,x.title,n,agoLong(x.last,now)))+'" data-tip="'+esc(x.title+'\n'+full(x.last))+'">'+dotHtml(x.id)+'<span class="t">'+esc(x.title)+'</span><span class="sh">'+esc(n)+'</span>'+timeText(x.last,now)+'</div>';}
+function safeSec(name,fn){try{return fn();}catch(err){console.error('section '+name,err);return '<div class="none">'+esc(msgFill(L_SIDEBAR.sectionFailed,name))+'</div>';}}
+/* e.reason is the English reason from the host or worker, translated here where it is shown */
+function loadHtml(e){return e&&e.failed?'<div class="none">'+esc(e.reason?msgKnown(e.reason):L_SIDEBAR.loadDetailsFailed)+'. <span class="gp" data-a="xretry" role="button" tabindex="0" aria-label="'+esc(L_SIDEBAR.retryDetailsAria)+'" data-tip="'+esc(L_SIDEBAR.retryDetailsTip)+'">'+esc(L_SIDEBAR.retry)+'</span></div>':'<div class="m">'+esc(L_SIDEBAR.loading)+'</div>';}
 function exHtml(r){const e=ex[r.id],f=e&&e.full,t=r.title;
 const left=safeSec('stats',()=>statsHtml(r))+safeSec('tags',()=>tagsHtml(r));
 /* the Digest section sits above the matched files and messages, as the first part of the card's main column */
 const mid=f?safeSec('digest',()=>digestHtml(r,e))+safeSec('files',()=>filesHtml(r,e)):loadHtml(e);
-return '<div class="ex" role="region" aria-label="Details: '+esc(t)+'">'+safeSec('actions',()=>actHtml(r))+'<div class="xca">'+mid+'</div><div class="xcl">'+left+'</div>'+'<div class="xcb">'+lazyHtml(r,e)+'</div></div>';}
+return '<div class="ex" role="region" aria-label="'+esc(msgFill(L_SIDEBAR.detailsOf,t))+'">'+safeSec('actions',()=>actHtml(r))+'<div class="xca">'+mid+'</div><div class="xcl">'+left+'</div>'+'<div class="xcb">'+lazyHtml(r,e)+'</div></div>';}
 function rowFocus(id,sel){const n=Array.from(document.querySelectorAll('.r')).find(x=>x.dataset.id===id);if(!n)return;n.focus();const f=n.querySelector(sel);if(f)f.focus();}
 function tagOpen(id){tagIn={id:id,v:''};rerender();rowFocus(id,'.tin');}
 function tagClose(id,back){tagIn=null;rerender();if(back)rowFocus(id,'[data-a=addtag]');}

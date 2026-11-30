@@ -2,12 +2,16 @@
 import { randomBytes } from 'crypto';
 import { ICONS } from './activityIcons';
 import { Group } from './activityMap';
+import { fillPlain, localizeHtml, Tr } from './l10nTable';
+import { pageStrings } from './pageStrings';
+import { ACTIVITY_STRINGS } from './stringsPanels';
 
-const NODES: { g: Group; name: string; icon: string }[] = [
-  { g: 'chat', name: 'Chat', icon: 'comment-discussion' }, { g: 'memory', name: 'Memory', icon: 'book' },
-  { g: 'files', name: 'Files', icon: 'files' }, { g: 'terminal', name: 'Terminal', icon: 'terminal' },
-  { g: 'web', name: 'Web', icon: 'globe' }, { g: 'agents', name: 'Agents', icon: 'hubot' },
-  { g: 'connect', name: 'Connect', icon: 'plug' }, { g: 'control', name: 'Control', icon: 'settings-gear' },
+// No label here: each node's label is the ACTIVITY_STRINGS entry named after its group, so the text lives in one place.
+const NODES: { g: Group; icon: string }[] = [
+  { g: 'chat', icon: 'comment-discussion' }, { g: 'memory', icon: 'book' },
+  { g: 'files', icon: 'files' }, { g: 'terminal', icon: 'terminal' },
+  { g: 'web', icon: 'globe' }, { g: 'agents', icon: 'hubot' },
+  { g: 'connect', icon: 'plug' }, { g: 'control', icon: 'settings-gear' },
 ];
 const C = 100, R = 68, NR = 15, CR = 28, ICON = 16; // view box center, ring radius, node radius, core radius, icon size (Codicons are drawn at 16, so they stay crisp); lines run edge to edge
 
@@ -37,23 +41,26 @@ function connectorsSvg(): string {
 }
 
 /** The diagram markup: per group a `<g data-g>` holding its line, node circle, icon and label. The view box is centered on the core so the layout is symmetric. */
-export function diagramSvg(): string {
+export function diagramSvg(tr: Tr = fillPlain): string { // tr: node labels and the diagram's accessible name
+  const t = localizeHtml(ACTIVITY_STRINGS, tr); // escaped: the values sit in element text and a double-quoted attribute
   const groups = NODES.map((n, k) => {
     const a = -Math.PI / 2 + (k * Math.PI) / 4, c = Math.cos(a), s = Math.sin(a), x = C + R * c, y = C + R * s, ly = y + (s < -0.3 ? -1 : 1) * (NR + 6) + (Math.abs(c) > 0.9 ? 2 : 0); // label above the node in the top half, below it elsewhere: no side labels, so the width never depends on label length
     return `<g class="grp" data-g="${n.g}"><line class="ln" x1="${(C + (R - NR) * c).toFixed(1)}" y1="${(C + (R - NR) * s).toFixed(1)}" x2="${(C + CR * c).toFixed(1)}" y2="${(C + CR * s).toFixed(1)}"/>`
       + `<circle class="bk" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${NR}"/><circle class="br" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${NR + 3}"/><circle class="nd" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${NR}"/><circle class="sh" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${NR}"/>${icon(n.icon, x, y, ICON)}`
-      + `<text x="${x.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle">${n.name}</text></g>`;
+      + `<text x="${x.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle">${t[n.g]}</text></g>`;
   }).join('');
-  return `<svg viewBox="0 0 200 200" role="img" aria-label="Claude activity: Chat, Memory, Files, Terminal, Web, Agents, Connect and Control"><defs><radialGradient id="sheen" cx=".3" cy=".25" r=".85"><stop offset="0" stop-color="#fff"/><stop offset=".6" stop-color="#fff"/><stop offset="1" stop-color="#fff"/></radialGradient></defs>${connectorsSvg()}${groups}`
+  return `<svg viewBox="0 0 200 200" role="img" aria-label="${t.diagramLabel}"><defs><radialGradient id="sheen" cx=".3" cy=".25" r=".85"><stop offset="0" stop-color="#fff"/><stop offset=".6" stop-color="#fff"/><stop offset="1" stop-color="#fff"/></radialGradient></defs>${connectorsSvg()}${groups}`
     + `<g class="grp" data-g="think"><circle class="rp" cx="${C}" cy="${C}" r="${CR}"/><circle class="core" cx="${C}" cy="${C}" r="${CR}"/><circle class="sh" cx="${C}" cy="${C}" r="${CR}"/>${icon('lightbulb', C, C - 6, 14)}<text x="${C}" y="${C + 8}" text-anchor="middle">Claude</text></g></svg>`;
 }
 
 /** Kinds of background task shown as pills: icon only (the tooltip names it), each hidden until a task of that kind runs. */
-const PILLS: { k: string; icon: string; label: string }[] = [{ k: 'shell', icon: 'terminal', label: 'Background shell' }, { k: 'agent', icon: 'hubot', label: 'Background agent' }];
+const PILLS: { k: string; icon: string; label: 'shellOne' | 'agentOne' }[] = [{ k: 'shell', icon: 'terminal', label: 'shellOne' }, { k: 'agent', icon: 'hubot', label: 'agentOne' }];
 
 /** The pill row under the diagram. Pills glow while their task runs, so a long quiet stretch does not read as a locked-up diagram. */
-export function pillsHtml(): string {
-  return '<div id="bg">' + PILLS.map((p) => `<span class="pill" data-k="${p.k}" title="${p.label}" data-l="${p.label}" hidden>${icon(p.icon, 8, 8, 12)}<b></b><i class="tm"></i></span>`).join('') + '</div>';
+export function pillsHtml(tr: Tr = fillPlain): string { // tr: pill labels
+  const t = localizeHtml(ACTIVITY_STRINGS, tr);
+  // The template carries the singular label only; the script rebuilds the title with the count for each live pill.
+  return '<div id="bg">' + PILLS.map((p) => `<span class="pill" data-k="${p.k}" title="${t[p.label]}" hidden>${icon(p.icon, 8, 8, 12)}<b></b><i class="tm"></i></span>`).join('') + '</div>';
 }
 
 /**
@@ -61,7 +68,7 @@ export function pillsHtml(): string {
  * The button is outside the live region so screen readers announce the text as status and the button as a control; its glyph (a plain arrow, not the emoji-class ↗, which the no-emoji page check rejects) is
  * decorative (aria-hidden), the accessible name comes from the host's translated label.
  */
-export function captionHtml(): string {
+export function captionHtml(tr: Tr = fillPlain): string { // tr: for any static text of the caption row
   return '<div id="caprow"><div id="cap" aria-live="polite"></div><button type="button" id="capgo" hidden aria-disabled="true"><span aria-hidden="true">→</span></button></div>';
 }
 
@@ -190,7 +197,8 @@ function drawPills() {
       const p = t.cloneNode(true);
       p.classList.add('live'); p.hidden = false;
       p.querySelector('b').textContent = n > 1 ? String(n) : '';
-      p.title = t.dataset.l + (n > 1 ? 's: ' + n : '');
+      // Whole singular and plural strings per kind: gluing "s" onto the label cannot be translated.
+      p.title = k === 'shell' ? msgPlural(n, L_ACT.shellOne, L_ACT.shellMany) : msgPlural(n, L_ACT.agentOne, L_ACT.agentMany);
       p.dataset.at = String(b[k + 'At'] || 0); // earliest launch of this kind, for the timer; 0 = unknown, no timer
       p.dataset.ch = key; // the chat it belongs to, so the browser view can reveal it on a click
       if (b.col) { p.style.setProperty('--hl', b.col); }
@@ -205,7 +213,8 @@ let tickTimer = 0;
 // Elapsed time of a background task as 45s, 4m 12s or 1h 5m. The launch time is the log's clock and this is the page's clock; they are the same machine except in a remote window, where a skew only shifts the number, and a negative value is shown as 0s.
 function elapsed(ms) {
   const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
-  return h ? h + 'h ' + m + 'm' : m ? m + 'm ' + (s % 60) + 's' : s + 's';
+  // Unit letters differ by language, so each shape is a template (L_ACT and msgFill come from the page's pageStrings).
+  return h ? msgFill(L_ACT.elapsedHours, h, m) : m ? msgFill(L_ACT.elapsedMinutes, m, s % 60) : msgFill(L_ACT.elapsedSeconds, s);
 }
 function tick() {
   document.querySelectorAll('.pill.live').forEach((p) => {
@@ -405,7 +414,8 @@ addEventListener('message', (e) => {
  * selectors (svg, text, .ic, #cap, .hot ...) cannot clash with the page's own styles, and so the page's CSS cannot reach it.
  * The standalone CSS and script above stay the single source: they are rewritten here for the shadow root instead of being copied.
  */
-export function activitySection(fadeMs: number): { css: string; script: string; hostId: string } {
+// `tr` is for host-built text of the section. Its script reads the L_ACT global, which the hosting page declares (pageStrings).
+export function activitySection(fadeMs: number, tr: Tr = fillPlain): { css: string; script: string; hostId: string } {
   const css = CSS
     .replace(':root{', ':host{') // custom properties on the host element, inherited by the diagram
     .replace('body{', ':host{display:block;') // the page background and padding of the old standalone page now style the host
@@ -423,11 +433,13 @@ export function activitySection(fadeMs: number): { css: string; script: string; 
 }
 
 /** `fadeMs`: how long a flash takes to fade (setting `activity.fadeMs`), used by the CSS animations and the timers that end a flash. */
-export function activityHtml(fadeMs = 4000): string {
+// `tr`: translates the page's strings; default English.
+export function activityHtml(fadeMs = 4000, tr: Tr = fillPlain): string {
   const nonce = randomBytes(18).toString('base64url');
-  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Activity</title>
+  const t = localizeHtml(ACTIVITY_STRINGS, tr); // the document title
+  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${t.pageTitle}</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';">
-<style nonce="${nonce}">:root{--fade:${fadeMs}ms;}${CSS}</style></head><body>${diagramSvg()}${pillsHtml()}${captionHtml()}<script nonce="${nonce}">${SCRIPT.replace('__FADE__', String(fadeMs))}</script></body></html>`;
+<style nonce="${nonce}">:root{--fade:${fadeMs}ms;}${CSS}</style></head><body>${diagramSvg(tr)}${pillsHtml(tr)}${captionHtml(tr)}<script nonce="${nonce}">${pageStrings('activity', tr)}${SCRIPT.replace('__FADE__', String(fadeMs))}</script></body></html>`;
 }
 
 /**
@@ -457,12 +469,16 @@ header p{margin:2px 0 0;font-size:12px;color:var(--vscode-descriptionForeground)
 /** Escapes text for HTML element content and attribute values: the project title comes from the user's folder name. */
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string);
 
+/** JSON for the inline script: "<" is escaped so a translation holding "</script>" cannot end the block. */
+const jsLiteral = (v: unknown): string => JSON.stringify(v).replace(/</g, '\\u003c');
+
 /**
  * The browser view: the standalone diagram under a project title, with a legend of live chats (filled by the live stream) and a connection line.
  * `connect-src 'self'` is the one addition to the CSP, needed for the EventSource; nothing else is loaded from anywhere.
  * `subtitle` and `lost` are the user-facing strings, passed in so they live with the other extension strings rather than in this file.
+ * `lang`: the display language of those strings, for the document's lang attribute (screen readers pick their voice from it).
  */
-export function browserPage(o: { title: string; fadeMs: number; subtitle: string; lost: string; focus: { sent: string; done: string; failed: string } }): string {
+export function browserPage(o: { title: string; fadeMs: number; subtitle: string; lost: string; focus: { sent: string; done: string; failed: string }; lang?: string }, tr: Tr = fillPlain): string {
   const nonce = randomBytes(18).toString('base64url');
   // The stream carries the same messages the webview gets; they are re-dispatched as window messages so the diagram script runs unchanged.
   // A 'legend' message is the page's own: the live chats with their colours and titles.
@@ -471,7 +487,7 @@ const mq = matchMedia('(prefers-color-scheme: light)');
 const theme = () => document.body.classList.toggle('vscode-light', mq.matches);
 theme(); mq.addEventListener('change', theme);
 const legend = document.getElementById('legend'), conn = document.getElementById('conn'), note = document.getElementById('note');
-const focusText = ${JSON.stringify(o.focus)};
+const focusText = ${jsLiteral(o.focus)};
 // Legend entries are buttons (keyboard and screen-reader reachable); each carries its chat id for the reveal request.
 function drawLegend(chats) {
   legend.textContent = '';
@@ -501,8 +517,8 @@ es.onmessage = (e) => {
   window.dispatchEvent(new MessageEvent('message', { data: m }));
 };
 es.onopen = () => { conn.textContent = ''; };
-es.onerror = () => { conn.textContent = ${JSON.stringify(o.lost)}; };`;
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(o.title)} - Activity</title>
+es.onerror = () => { conn.textContent = ${jsLiteral(o.lost)}; };`;
+  return `<!DOCTYPE html><html lang="${esc(o.lang || 'en')}"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(tr(ACTIVITY_STRINGS.browserTitle, o.title))}</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; connect-src 'self';">
-<style nonce="${nonce}">:root{--fade:${o.fadeMs}ms;}${CSS}${BROWSER_THEME}</style></head><body><header><h1>${esc(o.title)}</h1><p>${esc(o.subtitle)}</p></header>${diagramSvg()}${pillsHtml()}${captionHtml()}<div id="legend"></div><div id="note" role="status" aria-live="polite"></div><div id="conn" role="status"></div><script nonce="${nonce}">${SCRIPT.replace('__FADE__', String(o.fadeMs))}${shell}</script></body></html>`;
+<style nonce="${nonce}">:root{--fade:${o.fadeMs}ms;}${CSS}${BROWSER_THEME}</style></head><body><header><h1>${esc(o.title)}</h1><p>${esc(o.subtitle)}</p></header>${diagramSvg(tr)}${pillsHtml(tr)}${captionHtml(tr)}<div id="legend"></div><div id="note" role="status" aria-live="polite"></div><div id="conn" role="status"></div><script nonce="${nonce}">${pageStrings('activity', tr)}${SCRIPT.replace('__FADE__', String(o.fadeMs))}${shell}</script></body></html>`;
 }

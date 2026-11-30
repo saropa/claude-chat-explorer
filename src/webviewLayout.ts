@@ -69,25 +69,26 @@ export const LAYOUT_CSS = BASE + tier(T.compact, COMPACT) + tier(T.xwide, XWIDE)
 /** Webview script: relative time text, meta line and the active-query body flag. */
 export const LAYOUT_JS = String.raw`
 function agoLong(ms,now){const m=Math.floor(Math.max(0,now-ms)/60000);
-if(m<1)return 'just now';
-const u=m<60?[m,'minute']:m<1440?[Math.floor(m/60),'hour']:m<43200?[Math.floor(m/1440),'day']:m<525600?[Math.floor(m/43200),'month']:[Math.floor(m/525600),'year'];
-return u[0]+' '+u[1]+(u[0]===1?'':'s')+' ago';}
+const t=L_SIDEBAR;if(m<1)return t.justNow;
+/* each unit carries its own whole singular and plural sentence, so a language can inflect and reorder them */
+const u=m<60?[m,t.agoMinuteOne,t.agoMinuteMany]:m<1440?[Math.floor(m/60),t.agoHourOne,t.agoHourMany]:m<43200?[Math.floor(m/1440),t.agoDayOne,t.agoDayMany]:m<525600?[Math.floor(m/43200),t.agoMonthOne,t.agoMonthMany]:[Math.floor(m/525600),t.agoYearOne,t.agoYearMany];
+return msgPlural(u[0],u[1],u[2]);}
 function hitN(r){return r.hits>9999?nf(9999)+'+':nf(r.hits);}
-function msgTxt(r){return r.msgs?r.msgs+(r.msgs===1?' message':' messages'):'';}
-function agoShort(ms,now){const m=Math.floor(Math.max(0,now-ms)/60000);if(m<1)return 'now';const d=Math.floor(m/1440);
-const u=m<60?[m,'min']:m<1440?[Math.floor(m/60),'hr']:d<7?[d,'day']:d<30?[Math.floor(d/7),'wk']:d<365?[Math.floor(d/30),'mo']:[Math.floor(d/365),'yr'];
-return u[0]+' '+u[1]+(u[0]===1?'':'s');}
-function agoCompact(ms,now){const m=Math.floor(Math.max(0,now-ms)/60000);if(m<1)return 'now';const d=Math.floor(m/1440);
-return m<60?m+'m':m<1440?Math.floor(m/60)+'h':d<7?d+'d':d<30?Math.floor(d/7)+'w':d<365?Math.floor(d/30)+'mo':Math.floor(d/365)+'y';}
+function msgTxt(r){return r.msgs?msgPlural(r.msgs,L_SHARED.messagesOne,L_SHARED.messagesMany):'';}
+function agoShort(ms,now){const m=Math.floor(Math.max(0,now-ms)/60000),t=L_SIDEBAR;if(m<1)return L_SHARED.now;const d=Math.floor(m/1440);
+const u=m<60?[m,t.minOne,t.minMany]:m<1440?[Math.floor(m/60),t.hrOne,t.hrMany]:d<7?[d,t.dayOne,t.dayMany]:d<30?[Math.floor(d/7),t.wkOne,t.wkMany]:d<365?[Math.floor(d/30),t.moOne,t.moMany]:[Math.floor(d/365),t.yrOne,t.yrMany];
+return msgPlural(u[0],u[1],u[2]);}
+/* the compact form is the shared short age, so rows, the web list and the status page read alike */
+function agoCompact(ms,now){return shortAgo(ms,now);}
 function timeText(ms,now,latest){const a=agoLong(ms,now);
-return '<span class="tm" role="img" aria-label="'+(latest?'latest match ':'active ')+a+'" data-tip="'+(latest?'k:time':esc(a+'\n'+full(ms)))+'">'+agoCompact(ms,now)+'</span>';}
+return '<span class="tm" role="img" aria-label="'+esc(msgFill(latest?L_SIDEBAR.latestMatchAgo:L_SIDEBAR.activeAgo,a))+'" data-tip="'+(latest?'k:time':esc(a+'\n'+full(ms)))+'">'+esc(agoCompact(ms,now))+'</span>';}
 const CHART_SVG='<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M3 13V8M8 13V3M13 13V6"/></svg>';
-function hugeIcon(r){return statusesOf(r,pins.has(r.id),Date.now(),(dots[r.id]||{}).s).includes('huge')?'<span class="hg" role="img" aria-label="Huge session" data-tip="Huge session">'+CHART_SVG+'</span>':'';}
+function hugeIcon(r){const h=esc(L_SIDEBAR.hugeSession);return statusesOf(r,pins.has(r.id),Date.now(),(dots[r.id]||{}).s).includes('huge')?'<span class="hg" role="img" aria-label="'+h+'" data-tip="'+h+'">'+CHART_SVG+'</span>':'';}
 /* An open row hides the details (project, time, git) because the expanded panel shows them, but keeps the ring slot so the status dot stays visible now that it no longer sits at the row's left. */
 function rcHtml(r,op,now){if(op)return '<span class="rc">'+slotHtml(r)+'</span>';const q=r.hits>0,dc=decorated(r);
-return '<span class="rc">'+(all.checked&&r.project?'<span class="pj" data-tip="Project folder">'+esc(r.project)+'</span>':'')+pinStar(r)
+return '<span class="rc">'+(all.checked&&r.project?'<span class="pj" data-tip="'+esc(L_SIDEBAR.projectFolder)+'">'+esc(r.project)+'</span>':'')+pinStar(r)
 +(dc?ctxPill(r)+gitIcon(r)+hugeIcon(r):'')+dgMark(r)+timeText(stamp(r),now,q&&!!r.snipAt)+slotHtml(r)+'</span>';} /* slot last: a fixed-width column at the far right so rings and dots line up across rows; dgMark: the digest marker shows on every row that has a digest, decorated or not */
-function pinStar(r){return pins.has(r.id)?'<span class="pst" role="img" aria-label="Pinned" data-tip="Pinned">★</span>':'';}
+function pinStar(r){const p=esc(L_SIDEBAR.pinned);return pins.has(r.id)?'<span class="pst" role="img" aria-label="'+p+'" data-tip="'+p+'">★</span>':'';}
 function metaHtml(r,now){const q=r.hits>0,t=touchPill(r),sp=q&&r.snipSub!==undefined?saPill(r.snipSub,'k:snipsub'):'';
 if(!t&&!sp)return '';
 return '<div class="mt">'+t+sp+'</div>';}

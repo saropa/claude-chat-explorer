@@ -3,6 +3,8 @@ import { WorkerClient } from './client';
 import { buildDoc, Doc, DocMeta } from './editorDoc';
 import { EdOut } from './editorSearch';
 import { gitHint } from './gitMatch';
+import { hostTr } from './l10nHost';
+import { knownMessage } from './pageStrings';
 import { maxResults } from './maxResults';
 import { opts, sortOf } from './msgOpts';
 import { compile, isEmpty, MIN_QUERY_CHARS, parseQuery, queryChars } from './query';
@@ -24,7 +26,8 @@ export interface EditorDeps {
 const docs = new Map<string, Doc>();
 /** Per-document message shown when the document was dropped from memory (search results and timelines tell different next steps). Bounded like docs, with slack so a dropped document's message outlives it. */
 const gone = new Map<string, string>();
-const SEARCH_GONE = 'These results are no longer available. Run the search again.';
+/** Fallback text of a dropped search-results document; a function so it is translated when shown, not at import. */
+const searchGone = (): string => vscode.l10n.t('These results are no longer available. Run the search again.');
 /** Remember the fallback of one document and keep the map small: the oldest messages go first. */
 function setGone(uri: string, msg: string): void {
   gone.set(uri, msg);
@@ -46,7 +49,8 @@ function paint(ed: vscode.TextEditor): void {
 /** Open the finished results as a read-only "Search: <query>" document with highlights. */
 async function show(out: EdOut, m: DocMeta): Promise<void> {
   const doc = buildDoc(out, m), name = m.query.replace(/[\\/\s]+/g, ' ').slice(0, TITLE_MAX);
-  const uri = vscode.Uri.from({ scheme: SCHEME, path: `/Search: ${name}`, query: String(++seq) });
+  // The path is the tab title; slashes in a translation would add path segments, so they are replaced.
+  const uri = vscode.Uri.from({ scheme: SCHEME, path: '/' + vscode.l10n.t('Search: {0}', name).replace(/[\\/]+/g, ' '), query: String(++seq) });
   docs.set(uri.toString(), doc);
   for (const k of [...docs.keys()].slice(0, Math.max(0, docs.size - KEEP_DOCS))) { docs.delete(k); }
   const td = await vscode.workspace.openTextDocument(uri);
@@ -61,7 +65,7 @@ async function show(out: EdOut, m: DocMeta): Promise<void> {
  * file at their line; the title is the document's name in the tab. goneMsg is what the tab shows once the document was
  * dropped from memory.
  */
-export async function showReadOnly(title: string, doc: Doc, goneMsg: string = SEARCH_GONE): Promise<void> {
+export async function showReadOnly(title: string, doc: Doc, goneMsg: string = searchGone()): Promise<void> {
   const uri = vscode.Uri.from({ scheme: SCHEME, path: '/' + title.replace(/[\\/]+/g, ' ').slice(0, TITLE_MAX), query: String(++seq) });
   docs.set(uri.toString(), doc);
   // Per-document fallback: a dropped timeline must not tell the user to run a search.
@@ -77,15 +81,18 @@ export async function showReadOnly(title: string, doc: Doc, goneMsg: string = SE
 export async function openInEditor(m: any, d: EditorDeps): Promise<void> {
   const query = String(m.query ?? '').trim(), o = opts(m);
   const hint = gitHint(parseQuery(query).tokens);
-  try { if (hint || isEmpty(compile(query, o)) || queryChars(query, o) < MIN_QUERY_CHARS) { throw new Error(hint || 'Type a search in the panel first'); } }
-  catch (e) { void vscode.window.showInformationMessage('Open in editor: ' + (e as Error).message); return; }
+  // A query that cannot run (bad hint, empty or too short) is reported here instead of opening an empty document.
+  try { if (hint || isEmpty(compile(query, o)) || queryChars(query, o) < MIN_QUERY_CHARS) { throw new Error(hint || vscode.l10n.t('Type a search in the panel first')); } }
+  // Hints and compile errors are English from pure modules; knownMessage translates the listed ones.
+  catch (e) { void vscode.window.showInformationMessage(vscode.l10n.t('Open in editor: {0}', knownMessage((e as Error).message, hostTr))); return; }
   const statuses = Array.isArray(m.statuses) ? STATUS_KEYS.filter((k) => m.statuses.includes(k)) : [...STATUS_KEYS];
   const folders = (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath);
-  await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Building results for "${query}"`, cancellable: true }, (prog, tok) =>
+  await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: vscode.l10n.t('Building results for "{0}"', query), cancellable: true }, (prog, tok) =>
     new Promise<void>((resolve) => {
       tok.onCancellationRequested(() => d.client.cancel('editor'));
       let seen = 0;
-      const fail = (e: unknown) => { d.log('open in editor', e); void vscode.window.showErrorMessage('Open in editor failed: ' + (e as Error).message); };
+      // One failure path for worker errors and document errors; known worker messages are translated.
+      const fail = (e: unknown) => { d.log('open in editor', e); void vscode.window.showErrorMessage(vscode.l10n.t('Open in editor failed: {0}', knownMessage((e as Error).message, hostTr))); };
       d.client.search({ query, o, folders, max: maxResults(), x: { statuses, sort: sortOf(m) }, ...d.ctxMsg(), archived: d.archived() }, (w) => {
         if (w.t === 'tick') { const p = Math.floor((100 * w.done) / Math.max(1, w.total)); prog.report({ increment: Math.max(0, p - seen) }); seen = Math.max(seen, p); }
         else if (w.t === 'done') { show(w as unknown as EdOut, { query, flags: flagNames(o) }).catch(fail); }
@@ -98,13 +105,13 @@ export async function openInEditor(m: any, d: EditorDeps): Promise<void> {
 export function registerEditorView(ctx: vscode.ExtensionContext, d: EditorDeps, fallback: () => object): void {
   const sel: vscode.DocumentSelector = { scheme: SCHEME };
   ctx.subscriptions.push(
-    vscode.workspace.registerTextDocumentContentProvider(SCHEME, { provideTextDocumentContent: (u) => docs.get(u.toString())?.text ?? gone.get(u.toString()) ?? SEARCH_GONE }),
+    vscode.workspace.registerTextDocumentContentProvider(SCHEME, { provideTextDocumentContent: (u) => docs.get(u.toString())?.text ?? gone.get(u.toString()) ?? searchGone() }),
     vscode.languages.registerDocumentLinkProvider(sel, {
       provideDocumentLinks: (td) => {
         const doc = docs.get(td.uri.toString());
         const chats = (doc?.links ?? []).map((l) => {
           const k = new vscode.DocumentLink(new vscode.Range(l.line, 0, l.line, l.to), vscode.Uri.parse(`command:${RESUME_CHAT_CMD}?${encodeURIComponent(JSON.stringify([l.id]))}`));
-          k.tooltip = 'Resume this session in the agent panel';
+          k.tooltip = vscode.l10n.t('Resume this session in the agent panel');
           return k;
         });
         // File links: a link that names a command runs it (the digest opener, with its size check); any other is a file URI

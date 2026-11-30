@@ -1,26 +1,17 @@
 /** A digest as Markdown for "Export Session Digests to Project": file names, the per-chat file and INDEX.md. No vscode import. */
 import { Digest } from './digest';
 import { encodeDir, normPath } from './fileSessions';
+import { fillPlain, Tr } from './l10nTable';
+import { NOTE_STRINGS } from './stringsSidebar';
 
 /** Folder of the exported files, relative to the project root. */
 export const EXPORT_DIR = ['docs', 'history', 'chats'];
 export const INDEX_NAME = 'INDEX.md';
-/** Title of the Build command, named by messages that send the owner there; the one copy, shared by the host and the timeline text. */
-export const BUILD_TITLE = 'Saropa: Build Session Digests';
-/** Title of the timeline command (package.nls.json says the same in English), named in the timeline's "no longer available" fallback. */
-export const TIMELINE_TITLE = 'Saropa: Show Decisions Timeline';
 const SLUG_MAX = 60;
 
-/** Short labels for the digest notes; one place, shared by the Markdown and the card text the host builds. */
-export const NOTE_TEXT = {
-  noClose: 'Session ended without a close',
-  dialogUnread: 'Dialog answers could not be read',
-  inputTrimmed: 'Input trimmed: the middle of a very long session was not sent to the AI',
-  failed: 'AI parts not generated (they are retried on the next build)',
-  // Off is a deliberate choice (the useAi setting, or a call cap of 0): no retry is promised, unlike a failed run.
-  off: 'AI parts turned off (settings saropaChats.digest.useAi and saropaChats.digest.maxAiCallsPerRun)',
-  cap: 'Shortened to fit the 20 KB digest size',
-} as const;
+/** Short labels for the digest notes; the one source is NOTE_STRINGS (stringsSidebar.ts). */
+// The exported Markdown stays English; the card shows the same entries translated (page table L_NOTE).
+export const NOTE_TEXT = NOTE_STRINGS;
 
 /**
  * The strings of the panel's layout-drift line. The host fills them through vscode.l10n.t (this file has no vscode import,
@@ -48,10 +39,10 @@ export const DRIFT_STRINGS = {
 } as const;
 
 /** A translator: takes one English source string and its {0}-style arguments (vscode.l10n.t on the host). */
-export type DriftTr = (s: string, ...args: Array<string | number>) => string;
+export type DriftTr = Tr;
 
-/** Plain-English translator for the checks: fills {0}, {1} placeholders in order and changes no wording. */
-export const fillPlain: DriftTr = (s, ...args) => s.replace(/\{(\d+)\}/g, (m, k) => (args[Number(k)] === undefined ? m : String(args[Number(k)])));
+// Re-exported so existing importers keep working; the one implementation of the placeholder fill is in l10nTable.ts.
+export { fillPlain };
 
 /** Build the DriftText from DRIFT_STRINGS through a translator, so the host and the checks share one wording table. */
 export function driftTextWith(tr: DriftTr): DriftText {
