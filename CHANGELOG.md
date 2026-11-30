@@ -33,6 +33,14 @@ at the end of this file.
 
 ---
 
+## Unreleased
+
+A build check that could fail at random now gives the same result on a busy machine.
+
+### Internal
+
+- The pull request check (`check_prs`) holds its fake clock until real file system calls finish, so a busy disk no longer fails the sidebar lookup timing assertion during a build.
+
 ## 1.4.0
 
 Interface text is now translatable, and Activity and context warnings cover only the current project. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/#v1-4-0)

@@ -26,7 +26,22 @@ const clock = { t: 1e12, seq: 0, timers: new Map() };
 globalThis.setTimeout = (f, ms) => { const id = ++clock.seq; clock.timers.set(id, { f, at: clock.t + Math.max(0, Number(ms) || 0) }); return id; };
 globalThis.clearTimeout = (id) => { clock.timers.delete(id); };
 Date.now = () => clock.t;
-const flush = async () => { for (let i = 0; i < 5; i++) { await new Promise((r) => realImmediate(r)); } };
+// The modules under test also do REAL file system calls (folder checks, realpath, the worktree walk), which finish on their own
+// time whatever the fake clock says. Counting them lets flush() hold fake time still until they are done; without this a busy
+// disk let the clock run ahead of a pending stat, and a 5 s lookup was measured as late (an intermittent build failure).
+let realIo = 0;
+for (const name of ['stat', 'realpath', 'readdir', 'open']) { // every fs.promises function src/wip*.ts and src/work*.ts call
+  const real = fs.promises[name].bind(fs.promises);
+  // The modules look the function up on fs.promises at call time, so replacing the property here is enough to see each call.
+  fs.promises[name] = (...args) => { realIo++; return real(...args).finally(() => { realIo--; }); };
+}
+// Ends only after 5 turns in a row with no real call pending: the code that resumes after one call may start the next.
+const flush = async () => {
+  for (let quiet = 0; quiet < 5;) {
+    await new Promise((r) => realImmediate(r));
+    quiet = realIo ? 0 : quiet + 1; // any pending call restarts the count
+  }
+};
 async function advance(ms) {
   const end = clock.t + ms;
   await flush();
