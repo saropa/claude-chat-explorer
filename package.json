@@ -19,7 +19,7 @@
     "theme": "dark"
   },
   "engines": {
-    "vscode": "^1.90.0"
+    "vscode": "^1.146.0"
   },
   "categories": [
     "Other"
@@ -601,8 +601,8 @@
     "package": "npx --yes @vscode/vsce package --allow-missing-repository --skip-license"
   },
   "devDependencies": {
-    "@types/node": "^26.6.6",
-    "@types/vscode": "^1.90.0",
+    "@types/node": "^26.6.11",
+    "@types/vscode": "^1.146.0",
     "typescript": "^7.0.2"
   }
 }

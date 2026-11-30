@@ -3,6 +3,7 @@
 Release notes for Saropa Chats, newest first. Dates are the git dates of each release.
 
 ## Unreleased
+- Changed: the minimum supported VS Code version is now 1.146.0 (was 1.90.0), matching the @types/vscode 1.146.0 development dependency; @types/node is updated to 26.6.11.
 - Fixed: check_ring no longer requires postRing() to sit directly before postMeta() in restore(); it checks that restore() calls it.
 - Fixed: the packaging check (`scripts/checks/check_webview.js`) now allows the product-name wording of the Session Manager "Keep Claude sessions warm" menu item (label and tooltip: "Claude sessions", "Claude settings"), so `npm run package` no longer fails the neutral-wording check.
 
