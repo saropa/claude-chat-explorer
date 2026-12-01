@@ -8,6 +8,7 @@ external command is faked, so nothing in the repo or in git is touched.
 import argparse
 import contextlib
 import io
+import os
 import subprocess
 import sys
 import tempfile
@@ -356,8 +357,77 @@ def refusals() -> None:
     check(f"refusal: main stops first (exit {status})", status == publish.EXIT["INTRO_MISSING"] and not reached)
 
 
+def ci_modes() -> None:
+    """The Open VSX release path: argument validation, the tag check, and the token handling."""
+    def exit_of(argv: list) -> object:
+        """main() with these arguments and no terminal; returns its exit status."""
+        saved = (sys.argv, sys.stdin)
+        sys.argv, sys.stdin = ["publish.py", *argv], io.StringIO()
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                publish.main()
+            return 0
+        except SystemExit as stop:
+            return stop.code
+        finally:
+            sys.argv, sys.stdin = saved
+
+    with sandbox("# C\n", "1.3.0"):
+        # Tag push publishes to Open VSX, so skipping that store while tagging must be refused.
+        check("ci: --skip-openvsx without --skip-tag is refused",
+              exit_of(["--skip-openvsx"]) == publish.EXIT["PREREQUISITE"])
+        # Without --ci-build the source directory would be ignored and a real publish would start.
+        check("ci: --ci-source alone is refused", exit_of(["--ci-source", "x"]) == 2)
+        check("ci: the two CI modes are exclusive", exit_of(["--ci-build", "v1.3.0", "--ci-openvsx", "x.vsix"]) == 2)
+        # An empty tag must fail the version check, not fall through to the real release flow.
+        check("ci: an empty tag fails the version check",
+              exit_of(["--ci-build", ""]) == publish.EXIT["VERSION_MISMATCH"])
+        check("ci: a tag that is not the package.json version fails",
+              exit_of(["--ci-build", "v9.9.9"]) == publish.EXIT["VERSION_MISMATCH"])
+
+        # A matching tag reaches packaging, with the CI log length.
+        packaged = []
+        saved_package = publish.step_package
+        publish.step_package = lambda version, lines=12: packaged.append((version, lines))
+        try:
+            check("ci: a matching tag packages", exit_of(["--ci-build", "v1.3.0"]) == 0 and packaged == [("1.3.0", publish.CI_LOG_LINES)])
+        finally:
+            publish.step_package = saved_package
+
+        # A source directory with no package.json is refused before anything is built.
+        with tempfile.TemporaryDirectory() as empty:
+            check("ci: a source without package.json fails",
+                  exit_of(["--ci-build", "v1.3.0", "--ci-source", empty]) == publish.EXIT["PREREQUISITE"])
+
+        # Open VSX publish: a missing file fails; a stored token is removed so OIDC is used.
+        check("ci: a missing .vsix fails", exit_of(["--ci-openvsx", "nope.vsix"]) == publish.EXIT["PACKAGE_FAILED"])
+        seen = []
+        saved_run = publish.run
+        publish.run = lambda cmd, env=None: seen.append((cmd, env)) or subprocess.CompletedProcess(cmd, 0, "", "")
+        os.environ["OVSX_PAT"] = "secret"
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                vsix = Path(tmp) / "a.vsix"
+                vsix.write_bytes(b"x")
+                status = exit_of(["--ci-openvsx", str(vsix)])
+        finally:
+            publish.run = saved_run
+            os.environ.pop("OVSX_PAT", None)
+        cmd, env = seen[0] if seen else ([], {})
+        check("ci: publishes with trusted publishing and no stored token",
+              status == 0 and "--trusted-publishing" in cmd and "--skip-duplicate" in cmd
+              and publish.OVSX_PACKAGE in cmd and "OVSX_PAT" not in env)
+
+    # Local output that vsce would pick up from the working tree stays out of the package.
+    ignored = (publish.ROOT / ".vscodeignore").read_text(encoding="utf-8").splitlines()
+    check("package: .saropa and reports are excluded and checked",
+          {".saropa/**", "reports/**"} <= set(ignored)
+          and {"extension/.saropa/", "extension/reports/"} <= set(publish.FORBIDDEN_IN_VSIX))
+
+
 pure_functions()
 refusals()
+ci_modes()
 history_split()
 release_steps()
 section_rules()
