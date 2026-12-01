@@ -24,3 +24,8 @@ SECURITY.md
 ABOUT_SAROPA.md
 # Older release notes: the packaged changelog links to the GitHub copy.
 CHANGELOG_HISTORY.md
+# Local generated output: .saropa/ (extension working data) and reports/ (Saropa Capture output).
+# Both are untracked (.gitignore) but vsce packages the working tree, not git, so a local
+# build leaked them into the released VSIX. A CI build from a clean checkout never had them.
+.saropa/**
+reports/**

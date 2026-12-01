@@ -39,6 +39,7 @@ Open VSX releases are now published by GitHub Actions without a stored access to
 
 ### Internal
 
+- Fixed: `.vscodeignore` now excludes the untracked local `.saropa/` and `reports/` folders, which a local build had packaged into the released VSIX; `scripts/publish.py` fails the package step if either appears.
 - Added: `.github/workflows/release.yml` publishes a pushed version tag to Open VSX with trusted publishing (OIDC), and can be run by hand for an existing tag, including tags made before the workflow.
 - Changed: `scripts/publish.py` leaves Open VSX to that workflow; `--openvsx-local` publishes with `OVSX_PAT` as a fallback, and `--skip-openvsx` now needs `--skip-tag`.
 

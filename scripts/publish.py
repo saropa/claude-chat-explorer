@@ -115,7 +115,9 @@ REQUIRED_IN_VSIX = {
     "extension/l10n/bundle.l10n.json": "l10n/bundle.l10n.json",
 }
 # changelog_history.md: older release notes stay on GitHub (.vscodeignore). Names are lower-cased.
-FORBIDDEN_IN_VSIX = ("extension/plans/", "extension/scripts/", "extension/src/", "extension/changelog_history.md")
+# .saropa/ and reports/ are untracked local output that vsce would otherwise pick up from the working tree.
+FORBIDDEN_IN_VSIX = ("extension/plans/", "extension/scripts/", "extension/src/", "extension/changelog_history.md",
+                     "extension/.saropa/", "extension/reports/")
 # Seconds a failed-step prompt waits for an answer before retrying on its own, so an
 # unattended run recovers from a transient failure (network blip, locked file).
 AUTO_RETRY_SECONDS = 20
