@@ -33,9 +33,9 @@ at the end of this file.
 
 ---
 
-## Unreleased
+## 1.6.0
 
-Open VSX releases are now published by GitHub Actions without a stored access token.
+Open VSX releases are now published by GitHub Actions without a stored access token. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/#v1-6-0)
 
 ### Updated
 
