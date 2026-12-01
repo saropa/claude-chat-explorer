@@ -16,7 +16,11 @@ const failures = [];
 const bad = (m) => failures.push(m);
 const check = (what, cond) => { if (!cond) { bad(what); } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const base = fs.realpathSync(fs.mkdtempSync(path.join(process.env.CCS_TMP || os.tmpdir(), 'ccs-scan-'))); // link-free: the scan resolves links
+// link-free: the scan resolves links. realpathSync.native, not realpathSync: on the GitHub Windows runner the temp dir is
+// C:\Users\RUNNER~1\... (8.3 short name); the JS realpathSync keeps the short name while git reports the long one
+// (runneradmin), so every path comparison against git output failed there (worktree rows "missing", aliveRow undefined).
+// The native call expands short names, making the test paths match what git prints.
+const base = fs.realpathSync.native(fs.mkdtempSync(path.join(process.env.CCS_TMP || os.tmpdir(), 'ccs-scan-')));
 const OKRES = (stdout) => ({ code: 0, stdout, stderr: '', timedOut: false, aborted: false });
 const ABORTED = { code: null, stdout: '', stderr: '', timedOut: false, aborted: true };
 
@@ -706,7 +710,8 @@ async function chatWorkTests() {
   const { CardCounts } = require(path.join(OUT, 'cardCounts.js'));
   const { gatherLive } = require(path.join(OUT, 'handoverLive.js'));
   const run = (cwd, ...a) => cp.execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', ...a], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-  const home = fs.realpathSync(fs.mkdtempSync(path.join(base, 'cw-')));
+  // Native for the same 8.3 short-name reason as `base` above.
+  const home = fs.realpathSync.native(fs.mkdtempSync(path.join(base, 'cw-')));
   const repo = path.join(home, 'src', 'proj');
   fs.mkdirSync(repo, { recursive: true });
   run(repo, 'init', '-q', '-b', 'main'); fs.writeFileSync(path.join(repo, 'a'), '1'); run(repo, 'add', '.'); run(repo, 'commit', '-q', '-m', 'one');
