@@ -39,7 +39,7 @@ publish, tag and release exit at once. Without a terminal every failure exits at
 Flags: --dry-run, --skip-marketplace, --skip-openvsx, --skip-tag, --skip-release,
        --openvsx-local, --allow-dirty (dry run only), --no-color.
        --skip-openvsx needs --skip-tag, because the tag push is what publishes to Open VSX.
-CI only (release.yml): --ci-build TAG, --ci-openvsx VSIX.
+CI only (release.yml): --ci-build TAG [--ci-source DIR], --ci-openvsx VSIX.
 Environment: VSCE_PAT (Marketplace), OVSX_PAT (--openvsx-local only). Values are never printed.
 
 Exit codes:
@@ -1076,11 +1076,21 @@ def workflow_url() -> str:
     return f"{repo}/actions/workflows/{CI_WORKFLOW}"
 
 
-def ci_build(tag: str) -> None:
+def ci_build(tag: str, source: str | None = None) -> None:
     """CI only: package the .vsix from the checked-out tag. Publishes nothing.
+
+    `source` is a separate checkout of the tag, so this script can be newer than the tagged
+    one (a tag made before the CI modes, or before a fix to them). Everything that goes into
+    the .vsix, including the npm scripts that build and check it, comes from that checkout.
 
     The tag must name the package.json version: a hand-made or moved tag would otherwise
     publish a version other than the one the tag promises."""
+    global ROOT
+    if source is not None:
+        # read_pkg, run and step_package all work from ROOT, so repointing it moves the build.
+        ROOT = Path(source).resolve()
+        if not (ROOT / "package.json").is_file():
+            die("PREREQUISITE", f"no package.json in {ROOT}")
     version = read_pkg().get("version", "")
     if tag != f"v{version}":
         die("VERSION_MISMATCH", f"tag '{tag}' does not match package.json version '{version}'")
@@ -1124,16 +1134,20 @@ def main() -> None:
     ci = ap.add_mutually_exclusive_group()
     ci.add_argument("--ci-build", metavar="TAG", help=f"{CI_WORKFLOW} only: package the .vsix for TAG.")
     ci.add_argument("--ci-openvsx", metavar="VSIX", help=f"{CI_WORKFLOW} only: publish VSIX with trusted publishing.")
+    ap.add_argument("--ci-source", metavar="DIR", help="With --ci-build: the checkout of the tag to package.")
     args = ap.parse_args()
     args.publish = not args.dry_run
     if args.no_color:
         _color = False
+    # Without --ci-build the flag would be ignored and a real publish would start.
+    if args.ci_source is not None and args.ci_build is None:
+        ap.error("--ci-source needs --ci-build")
     # CI modes return before the release flow: they must never commit, push, tag or release.
     # "is not None": an empty value must fail its check, not fall through to a real publish.
     if args.ci_build is not None or args.ci_openvsx is not None:
         try:
             if args.ci_build is not None:
-                ci_build(args.ci_build)
+                ci_build(args.ci_build, args.ci_source)
             else:
                 ci_openvsx(args.ci_openvsx)
         except StepFailed as err:

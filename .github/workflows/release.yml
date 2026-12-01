@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing version tag to publish, for example v1.6.0"
+        description: "Existing version tag to publish, for example v1.5.1"
         required: true
         type: string
 
@@ -42,8 +42,16 @@ jobs:
     # Releases are developed on Windows, so the packaging checks run on the same OS here.
     runs-on: windows-latest
     steps:
+      # Two checkouts: "tooling" is the workflow's own ref and supplies only the release script,
+      # so a tag whose script is older (or lacks the CI modes) can still be published.
       - uses: actions/checkout@v7
         with:
+          path: tooling
+          persist-credentials: false
+      # "source" is what gets packaged.
+      - uses: actions/checkout@v7
+        with:
+          path: source
           # The tag, not the dispatching branch: the package must come from the tagged commit.
           ref: refs/tags/${{ env.RELEASE_TAG }}
           # Full history and tags: the packaging checks read git tags.
@@ -52,17 +60,18 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
-      # Exactly the locked dependencies.
+      # Exactly the dependencies locked in the tag.
       - run: npm ci
+        working-directory: source
       # Verifies the tag against package.json, then packages and checks the .vsix.
       # The tag is passed through the environment so typed input is never parsed as shell code.
-      - run: python scripts/publish.py --ci-build "$RELEASE_TAG"
+      - run: python tooling/scripts/publish.py --ci-build "$RELEASE_TAG" --ci-source source
         shell: bash
       # Hands the file to the publish job.
       - uses: actions/upload-artifact@v7
         with:
           name: vsix
-          path: "*.vsix"
+          path: "source/*.vsix"
           if-no-files-found: error
 
   publish:

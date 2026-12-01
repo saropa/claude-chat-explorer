@@ -65,7 +65,11 @@ A normal release needs only `VSCE_PAT`: GitHub Actions publishes to Open VSX wit
   (no stored token). The Marketplace gets the locally built `.vsix`; CI builds its own from the same commit.
 - Check the result on the repository's Actions page. A successful local run does not mean Open VSX has the version.
 - Retry: on the Actions page open "Release", choose "Run workflow" and enter the tag (for example `v1.6.0`).
-  An already published version is skipped. Tags up to `v1.5.1` predate the workflow and cannot be run.
+  An already published version is skipped.
+- The `.vsix` is always built from the tag's files. The release script (`publish.py`) comes from the branch the
+  workflow is run on, so tags made before the workflow, such as `v1.5.1`, can be run too.
+- Test the setup without releasing anything: `gh workflow run release.yml --repo saropa/claude-chat-explorer -f tag=v1.5.1`.
+  The log should show a "Trusted publishing token issued" line, then that the version is already published.
 - Trusted publisher on open-vsx.org (Settings, Trusted Publishers): namespace `saropa`, extension
   `claude-chat-explorer`, repository `saropa/claude-chat-explorer`, workflow `release.yml`, no environment.
   Renaming the workflow file breaks it. Any branch or tag that runs the file is trusted.
