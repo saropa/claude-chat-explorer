@@ -84,10 +84,14 @@ function timeText(ms,now,latest){const a=agoLong(ms,now);
 return '<span class="tm" role="img" aria-label="'+esc(msgFill(latest?L_SIDEBAR.latestMatchAgo:L_SIDEBAR.activeAgo,a))+'" data-tip="'+(latest?'k:time':esc(a+'\n'+full(ms)))+'">'+esc(agoCompact(ms,now))+'</span>';}
 const CHART_SVG='<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M3 13V8M8 13V3M13 13V6"/></svg>';
 function hugeIcon(r){const h=esc(L_SIDEBAR.hugeSession);return statusesOf(r,pins.has(r.id),Date.now(),(dots[r.id]||{}).s).includes('huge')?'<span class="hg" role="img" aria-label="'+h+'" data-tip="'+h+'">'+CHART_SVG+'</span>':'';}
+/* Folder glyph for the project marker, same 16px stroke style as the other row icons. */
+const FOLDER_SVG='<svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><path d="M2 4.5a1 1 0 0 1 1-1h3l1.5 1.5H13a1 1 0 0 1 1 1V11.5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/></svg>';
+/* The project name used to render as text, which the 25% max-width squeezed into unreadable stubs ("tr...", "li..."). An icon never truncates; the full name moves into the tooltip (label, then the folder name on its own line) and into aria-label so screen readers still get it. */
+function projectIcon(r){const n=esc(r.project);return '<span class="pj" role="img" aria-label="'+esc(L_SIDEBAR.projectFolder)+': '+n+'" data-tip="'+esc(L_SIDEBAR.projectFolder)+'\n'+n+'">'+FOLDER_SVG+'</span>';}
 /* An open row hides the details (project, time, git) because the expanded panel shows them, but keeps the ring slot so the status dot stays visible now that it no longer sits at the row's left. */
 /* The file icon sits just before the slot, on open rows too, so what a file search matched is never hidden. */
 function rcHtml(r,op,now){if(op)return '<span class="rc">'+touchIcon(r)+slotHtml(r)+'</span>';const q=r.hits>0,dc=decorated(r);
-return '<span class="rc">'+(all.checked&&r.project?'<span class="pj" data-tip="'+esc(L_SIDEBAR.projectFolder)+'">'+esc(r.project)+'</span>':'')+pinStar(r)
+return '<span class="rc">'+(all.checked&&r.project?projectIcon(r):'')+pinStar(r)
 +(dc?gitIcon(r)+hugeIcon(r):'')+dgMark(r)+timeText(stamp(r),now,q&&!!r.snipAt)+touchIcon(r)+slotHtml(r)+'</span>';} /* slot last: a fixed-width column at the far right so rings and dots line up across rows; dgMark: the digest marker shows on every row that has a digest, decorated or not */
 function pinStar(r){const p=esc(L_SIDEBAR.pinned);return pins.has(r.id)?'<span class="pst" role="img" aria-label="'+p+'" data-tip="'+p+'">★</span>':'';}
 /* the meta line holds only the subagent pill, so a row without one gets no extra line */

@@ -75,7 +75,9 @@ html:not(.nf) .r.cur>.rh{background:var(--vscode-list-activeSelectionBackground)
 .dot.unread{--dc:var(--k-unread)}
 .dot.background{--dc:var(--k-background)}
 .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.pj{flex:none;max-width:25%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--vscode-descriptionForeground)}
+/* .pj is now a folder icon (full name in the tooltip), so it needs a fixed icon box instead of an ellipsis width */
+.pj{display:inline-flex;align-items:center;flex:none;opacity:.75;color:var(--vscode-descriptionForeground)}
+.pj svg{width:12px;height:12px}
 .tm{flex:none;min-width:22px;text-align:right;font-size:calc(var(--vscode-font-size) - 2px);color:var(--vscode-descriptionForeground)}
 .r:focus-visible>.rh .tm,.r:focus-visible>.rh .s,.r:focus-visible>.rh .pj,.rr:focus-visible .tm{color:inherit;opacity:.85}
 /* Ring slot geometry, defined once: --rs is the slot size (the ring svg and the .rs box), --rg the gap between .rc items. Every offset that depends on the slot derives from these two, so changing either keeps the hover actions, chevron and open-row alignment correct. */

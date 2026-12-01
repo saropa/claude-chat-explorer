@@ -37,6 +37,10 @@ at the end of this file.
 
 Open VSX releases are now published by GitHub Actions without a stored access token.
 
+### Updated
+
+- The project name beside each chat (shown when searching all projects) is now a folder icon instead of truncated text such as `tr...`; hover it for the full folder name.
+
 ### Internal
 
 - Fixed: `scripts/checks/check_scan.js` expands Windows 8.3 short temp paths (`RUNNER~1`) before comparing them with git's output, which made the chat work check crash on the GitHub runner and blocked the CI package step.
