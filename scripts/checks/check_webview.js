@@ -230,6 +230,30 @@ function drive() {
   step('all open', () => deliver({ type: 'dots', map: { [id(5)]: { s: 'idle' }, [id(6)]: { s: 'idle' }, [id(7)]: { s: 'idle' } } }));
   check('no divider when every session is open', at('class="osep"') < 0);
   step('reset dots', () => deliver({ type: 'dots', map: {} }));
+  // Project marker: in the all-projects list the row shows a folder icon, never the name as text. The full (escaped) name lives in aria-label and the tooltip.
+  {
+    const hostile = 'my<proj>&"x', escaped = 'my&lt;proj&gt;&amp;&quot;x';
+    const rcFor = (on) => { run('all.checked=' + on + ';', 'all toggle'); return run('rcHtml(' + JSON.stringify(row(9, { project: hostile })) + ',false,Date.now())', 'rcHtml'); };
+    const withAll = rcFor(true), without = rcFor(false);
+    run('all.checked=false;', 'all reset');
+    const pj = /<span class="pj"[^>]*>[\s\S]*?<\/span>/.exec(withAll);
+    check('all-projects row shows a project folder icon', !!pj && pj[0].includes('<svg'));
+    check('folder icon carries the escaped full name in aria-label and the tooltip', !!pj && pj[0].includes('aria-label="Project folder: ' + escaped + '"') && pj[0].includes('data-tip="Project folder\n' + escaped + '"'));
+    check('folder icon never prints the project name as text or unescaped', !!pj && !pj[0].includes(hostile) && !/<\/svg>[^<]*[a-z]/i.test(pj[0]));
+    check('no project icon when all-projects is off', !without.includes('class="pj"'));
+  }
+  // Project marker: in the all-projects list the row shows a folder icon, never the name as text. The full (escaped) name lives in aria-label and the tooltip.
+  {
+    const hostile = 'my<proj>&"x', escaped = 'my&lt;proj&gt;&amp;&quot;x';
+    const rcFor = (on) => { run('all.checked=' + on + ';', 'all toggle'); return run('rcHtml(' + JSON.stringify(row(9, { project: hostile })) + ',false,Date.now())', 'rcHtml'); };
+    const withAll = rcFor(true), without = rcFor(false);
+    run('all.checked=false;', 'all reset');
+    const pj = /<span class="pj"[^>]*>[\s\S]*?<\/span>/.exec(withAll);
+    check('all-projects row shows a project folder icon', !!pj && pj[0].includes('<svg'));
+    check('folder icon carries the escaped full name in aria-label and the tooltip', !!pj && pj[0].includes('aria-label="Project folder: ' + escaped + '"') && pj[0].includes('data-tip="Project folder\n' + escaped + '"'));
+    check('folder icon never prints the project name as text or unescaped', !!pj && !pj[0].includes(hostile) && !/<\/svg>[^<]*[a-z]/i.test(pj[0]));
+    check('no project icon when all-projects is off', !without.includes('class="pj"'));
+  }
 
   // Sort, status filter and search tips live in the view title bar; the host posts setSort, setStatuses and setQuery.
   const KNOWN = ['file:', 'edited:', 'cmd:', 'tag:', 'sha:', 'pr:', 'branch:', 'last:', 'from:', 'digest:'];
