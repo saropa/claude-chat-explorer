@@ -7,6 +7,11 @@ Running with no flags PUBLISHES: stores, tag push and GitHub release.
 GitHub is treated as safe: a dirty tree is committed and pushed, and local
 commits ahead of origin/main are pushed, without prompting.
 
+Open VSX is published by GitHub Actions, not by this machine: pushing the release tag starts
+.github/workflows/release.yml, which calls this script (--ci-build, then --ci-openvsx) and
+publishes with Open VSX trusted publishing (OIDC, no stored token). --openvsx-local also
+publishes from this machine with OVSX_PAT, as a fallback when the workflow cannot run.
+
 Release intro: every release section reads heading, blank, intro ending in the saropa.com
 link (same line), blank, "### " groups. The intro is one very short plain paragraph saying what is in the
 release, written by hand under "## Unreleased" above the groups. A real run refuses to
@@ -15,7 +20,7 @@ A version whose tag already exists is released only through a new "## Unreleased
 if that holds just the intro, the entries come from the commit subjects since the tag.
 
 Usage:
-  python3 scripts/publish.py              # real publish (needs tokens)
+  python3 scripts/publish.py              # real publish (needs VSCE_PAT)
   python3 scripts/publish.py --dry-run    # preflight + build + package only
 
 Prompts (interactive terminal only): tsc missing offers `npm ci` (default yes).
@@ -32,8 +37,10 @@ forever. Failures during
 publish, tag and release exit at once. Without a terminal every failure exits at once.
 
 Flags: --dry-run, --skip-marketplace, --skip-openvsx, --skip-tag, --skip-release,
-       --allow-dirty (dry run only), --no-color.
-Environment: VSCE_PAT (Marketplace), OVSX_PAT (Open VSX). Values are never printed.
+       --openvsx-local, --allow-dirty (dry run only), --no-color.
+       --skip-openvsx needs --skip-tag, because the tag push is what publishes to Open VSX.
+CI only (release.yml): --ci-build TAG, --ci-openvsx VSIX.
+Environment: VSCE_PAT (Marketplace), OVSX_PAT (--openvsx-local only). Values are never printed.
 
 Exit codes:
   0 success            6 STORE_CHECK_FAILED   11 GIT_FAILED
@@ -59,6 +66,17 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 BRANCH = "main"
+# The Open VSX trusted publisher registered on open-vsx.org names this exact workflow file, so
+# renaming the file breaks publishing until the registration is recreated.
+CI_WORKFLOW = "release.yml"
+# Pinned so a new ovsx release cannot change what a release run does. Trusted publishing needs
+# 1.1.0 or later; ovsx itself needs Node 22 or later (release.yml sets the Node version).
+OVSX_PACKAGE = "ovsx@1.4.0"
+# --skip-duplicate makes a retried workflow, or a run after --openvsx-local, succeed instead of
+# failing on a version that is already there.
+OVSX_PUBLISH = ["npx", "--yes", OVSX_PACKAGE, "publish", "--skip-duplicate"]
+# Lines of output shown in CI, where the log is all there is to diagnose a failed run.
+CI_LOG_LINES = 200
 # saropa.com is the original of the changelog: every released heading links back to it, so the
 # GitHub and Marketplace copies point search engines at the saropa.com page.
 CHANGELOG_URL = "https://saropa.com/developers/saropa-chats/changelog/"
@@ -333,6 +351,7 @@ def check_tsc() -> None:
 def step_tokens(args) -> dict:
     """Return which stores will run. Missing token: skip (dry run) or fail (--publish)."""
     heading("Step 2: Store tokens")
+    # plan[store] means "publish from this machine"; Open VSX normally does not.
     plan = {}
     for key, var, skipped in (
         ("marketplace", "VSCE_PAT", args.skip_marketplace),
@@ -340,6 +359,13 @@ def step_tokens(args) -> dict:
     ):
         if skipped:
             info(f"{key}: skipped by flag")
+            plan[key] = False
+        elif key == "openvsx" and not args.openvsx_local:
+            # No token is wanted here: CI publishes with OIDC once the tag reaches GitHub.
+            if args.skip_tag:
+                warn(f"openvsx: not published, because {CI_WORKFLOW} only runs for a pushed tag")
+            else:
+                info(f"openvsx: published by {CI_WORKFLOW} after the tag push")
             plan[key] = False
         elif os.environ.get(var, "").strip():
             ok(f"{var} is set ({key})")
@@ -936,12 +962,12 @@ def step_build() -> None:
         ok(f"{label} passed")
 
 
-def step_package(version: str) -> Path:
+def step_package(version: str, log_lines: int = 12) -> Path:
     heading("Step 8: Package .vsix")
     res = run(["npm", "run", "package"])
     vsix = ROOT / f"claude-chat-explorer-{version}.vsix"
     if res.returncode != 0 or not vsix.is_file():
-        print(tail(res))
+        print(tail(res, log_lines))
         die("PACKAGE_FAILED", "npm run package did not produce the .vsix")
     ok(f"created {vsix.name} ({vsix.stat().st_size / 1024:.0f} KB)")
     names = [n.lower() for n in zipfile.ZipFile(vsix).namelist()]
@@ -985,7 +1011,8 @@ def manual_urls(plan: dict, args, vsix: Path) -> None:
     pub = read_pkg().get("publisher", "")
     pages = (
         ("marketplace", args.skip_marketplace, f"https://marketplace.visualstudio.com/manage/publishers/{pub}"),
-        ("openvsx", args.skip_openvsx, "https://open-vsx.org/user-settings/extensions"),
+        # Without --openvsx-local, CI does the upload, so asking for a manual one would be wrong.
+        ("openvsx", args.skip_openvsx or not args.openvsx_local, "https://open-vsx.org/user-settings/extensions"),
     )
     for key, skipped, url in pages:
         if not plan[key] and not skipped:
@@ -1000,8 +1027,9 @@ def step_publish(args, plan: dict, version: str, vsix: Path) -> None:
     manual_urls(plan, args, vsix)
     if plan["marketplace"] or not args.publish:
         cmds.append(("VS Code Marketplace", not args.skip_marketplace, ["npx", "@vscode/vsce", "publish", "--packagePath", str(vsix)], plan["marketplace"]))
-    if plan["openvsx"] or not args.publish:
-        cmds.append(("Open VSX", not args.skip_openvsx, ["npx", "ovsx", "publish", str(vsix)], plan["openvsx"]))
+    # The local upload is the fallback only; a dry run lists it only when it was asked for.
+    if plan["openvsx"] or (not args.publish and args.openvsx_local):
+        cmds.append(("Open VSX", not args.skip_openvsx, [*OVSX_PUBLISH, str(vsix)], plan["openvsx"]))
     for label, wanted, cmd, has_token in cmds:
         if not args.publish:
             note = "" if has_token else " (token not set: would be skipped)"
@@ -1018,6 +1046,9 @@ def step_publish(args, plan: dict, version: str, vsix: Path) -> None:
                 die("GIT_FAILED", f"'{' '.join(cmd)}' failed")
         if args.publish:
             ok(f"tag {tag} created and pushed")
+        # --skip-openvsx cannot reach this branch: main() requires --skip-tag with it.
+        verb = "started" if args.publish else "would start"
+        info(f"the tag push {verb} the Open VSX publish; check it at {workflow_url()}")
     if args.skip_release or args.skip_tag:
         info("GitHub release: skipped" + (" (needs the tag)" if args.skip_tag and not args.skip_release else ""))
         return
@@ -1039,20 +1070,81 @@ def step_publish(args, plan: dict, version: str, vsix: Path) -> None:
     ok(f"GitHub release {tag} created")
 
 
+def workflow_url() -> str:
+    """The release workflow's page, derived from package.json so the repo is named only there."""
+    repo = read_pkg()["repository"]["url"].removesuffix(".git")
+    return f"{repo}/actions/workflows/{CI_WORKFLOW}"
+
+
+def ci_build(tag: str) -> None:
+    """CI only: package the .vsix from the checked-out tag. Publishes nothing.
+
+    The tag must name the package.json version: a hand-made or moved tag would otherwise
+    publish a version other than the one the tag promises."""
+    version = read_pkg().get("version", "")
+    if tag != f"v{version}":
+        die("VERSION_MISMATCH", f"tag '{tag}' does not match package.json version '{version}'")
+    ok(f"tag {tag} matches package.json")
+    # Same packaging and content checks as a local release.
+    step_package(version, CI_LOG_LINES)
+
+
+def ci_openvsx(vsix: str) -> None:
+    """CI only: publish an already built .vsix to Open VSX with trusted publishing.
+
+    Needs the job permission "id-token: write"; ovsx exchanges the workflow's OIDC ID token
+    for a short-lived publishing token."""
+    # Absolute, because run() executes in the repo root whatever the caller's directory was.
+    path = Path(vsix).resolve()
+    if not path.is_file():
+        die("PACKAGE_FAILED", f"no .vsix at {path}")
+    # A stored token takes precedence over OIDC in ovsx, so any inherited one is removed.
+    env = {k: v for k, v in os.environ.items() if k != "OVSX_PAT"}
+    # --trusted-publishing makes a missing ID token an error instead of a token prompt.
+    res = run([*OVSX_PUBLISH, "--trusted-publishing", str(path)], env)
+    # Printed on success too: the log is the only record of "published" versus "skipped".
+    print(tail(res, CI_LOG_LINES))
+    if res.returncode != 0:
+        die("PUBLISH_FAILED", "Open VSX publish failed")
+    ok("Open VSX publish finished")
+
+
 def main() -> None:
     global _color
     ap = argparse.ArgumentParser(description="Preflight, build, package and (with --publish) publish.")
     ap.add_argument("--dry-run", action="store_true", help="Preflight, build and package only; send nothing.")
     ap.add_argument("--skip-marketplace", action="store_true", help="Skip the VS Code Marketplace.")
-    ap.add_argument("--skip-openvsx", action="store_true", help="Skip Open VSX.")
+    ap.add_argument("--skip-openvsx", action="store_true", help="Skip Open VSX (needs --skip-tag).")
+    ap.add_argument("--openvsx-local", action="store_true", help="Also publish to Open VSX from here with OVSX_PAT (fallback).")
     ap.add_argument("--skip-tag", action="store_true", help="Do not create or push the git tag (also skips the release).")
     ap.add_argument("--skip-release", action="store_true", help="Do not create the GitHub release.")
     ap.add_argument("--allow-dirty", action="store_true", help="Dry run only: tolerate a dirty or unsynced tree.")
     ap.add_argument("--no-color", action="store_true", help="Plain output.")
+    # The two CI modes run in separate jobs with different permissions, so never together.
+    ci = ap.add_mutually_exclusive_group()
+    ci.add_argument("--ci-build", metavar="TAG", help=f"{CI_WORKFLOW} only: package the .vsix for TAG.")
+    ci.add_argument("--ci-openvsx", metavar="VSIX", help=f"{CI_WORKFLOW} only: publish VSIX with trusted publishing.")
     args = ap.parse_args()
     args.publish = not args.dry_run
     if args.no_color:
         _color = False
+    # CI modes return before the release flow: they must never commit, push, tag or release.
+    # "is not None": an empty value must fail its check, not fall through to a real publish.
+    if args.ci_build is not None or args.ci_openvsx is not None:
+        try:
+            if args.ci_build is not None:
+                ci_build(args.ci_build)
+            else:
+                ci_openvsx(args.ci_openvsx)
+        except StepFailed as err:
+            finish(err)
+        return
+    # Refused rather than ignored: pushing the tag would publish to Open VSX anyway.
+    if args.skip_openvsx and not args.skip_tag:
+        try:
+            die("PREREQUISITE", f"--skip-openvsx needs --skip-tag: the tag push starts {CI_WORKFLOW}, which publishes to Open VSX")
+        except StepFailed as err:
+            finish(err)
     if args.allow_dirty and not args.dry_run:
         try:
             die("PREREQUISITE", "--allow-dirty only works with --dry-run")

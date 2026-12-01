@@ -33,6 +33,17 @@ at the end of this file.
 
 ---
 
+## Unreleased
+
+Open VSX releases are now published by GitHub Actions without a stored access token.
+
+### Internal
+
+- Added: `.github/workflows/release.yml` publishes a pushed version tag to Open VSX with trusted publishing (OIDC), and can be re-run by hand for a tag.
+- Changed: `scripts/publish.py` leaves Open VSX to that workflow; `--openvsx-local` publishes with `OVSX_PAT` as a fallback, and `--skip-openvsx` now needs `--skip-tag`.
+
+---
+
 ## 1.5.1
 
 Session rows keep their color bar for as long as the Activity view colors the session. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/#v1-5-1)
