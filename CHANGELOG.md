@@ -33,7 +33,7 @@ at the end of this file.
 
 ---
 
-## Unreleased
+## 1.7.0
 
 A new Background Tasks tab lists shells, agents, monitors and scheduled jobs that no session log records as ended, and the session list points out the ones that are dead or probably dead. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/#v1-7-0)
 

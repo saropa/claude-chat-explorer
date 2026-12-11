@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "WebFetch(domain:devblogs.microsoft.com)",
+      "WebFetch(domain:oxc.rs)",
+      "mcp__claude-vscode__getDiagnostics"
+    ]
+  }
+}
