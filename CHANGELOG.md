@@ -39,11 +39,15 @@ The dead task button and the Background Tasks tab now default to the current pro
 
 ### Added
 
+- Added: "Kill task" for a shell task in the Background Tasks tab. It appears only when the session process is verified and exactly one process tree below it carries the task's command text and started at or just before the task's launch; a modal confirmation names the task, process, PID and full command line, then `taskkill /PID <n> /T /F` ends the tree, the end is re-checked and the list rescans. The target is matched again right before the kill. The Claude process itself and anything outside its descendants is never a target. With zero or several matches the row says why and keeps "Copy stop instruction"; agents, monitors and scheduled jobs say they cannot be killed from outside.
+- Added: the Details fold shows the evidence for a verdict: "Task launched <time>; session process started <time>", whether the PID's start time was verified, a PID now held by a different process, a shell's found OS PID, and an output file that is missing on disk.
+- Added: "Dismiss all orphaned" and any other multi-task dismiss ask first in a modal dialog with the count, like the bulk archive. The two share one confirmation helper (`confirmModal`).
 - Added: each task in the Background Tasks tab has a "Details" fold with its task id, session id, session PID (running, or no longer running), subagent ids, output or agent log file and transcript path, plus a "Copy details" button. A shell's own operating system PID is stated as unknown because no log records it.
 - Added: an "All projects" switch in the tab, and the tab says which scope it shows. It opens on the current project.
 
 ### Fixed
 
+- Fixed: a task whose session was resumed or whose session file outlived a restart showed "Session PID: <n> (running)" and was not called dead. The PID is now checked against the start time the session file recorded (a different start means the PID was reused), and a task launched before its session process started is dead, because a task cannot outlive its process. Badges now read "Dead" (with evidence, tooltip gives the reason) or "Probably dead" (no session file, or stale).
 - Fixed: the sidebar button and the session row counts counted dead tasks of every project (for example 58 with rows from other projects). They now count the current project only, and the button reads "N dead or probably dead tasks in <project>"; the tab heading shows the same number for the same scope.
 - Fixed: "Open session" in the tab opened blank sessions with no explanation. A session whose transcript file is missing (only its subagent logs remain) or empty is no longer opened; a message states the reason and the transcript path. A session of another project asks first, because it can open blank in this window.
 - Fixed: the dead task button, and the row counts, no longer show while a search or any filter is active, and return when it is cleared.

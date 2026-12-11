@@ -1,5 +1,6 @@
 /** Bulk archive of Empty and Tiny chats, behind a modal count confirmation. */
 import * as vscode from 'vscode';
+import { confirmModal } from './confirmModal';
 import { statusesOf } from './status';
 import { UsageRow } from './usageRows';
 
@@ -35,10 +36,10 @@ export async function archiveClosed(d: TinyDeps): Promise<void> {
   if (!ids.length) { void vscode.window.showInformationMessage(vscode.l10n.t('Nothing to clean up: every session is open, pinned or already archived.')); return; }
   // The translated button label is stored, so the comparison below holds in every display language.
   const go = vscode.l10n.t('Archive');
-  const ok = await vscode.window.showWarningMessage(vscode.l10n.t('Archive {0} sessions?', ids.length),
-    { modal: true, detail: vscode.l10n.t('Every session that is not open now moves to the Archived section. Pinned sessions and sessions open now are skipped. Nothing is deleted: Unarchive brings a session back.') }, go);
+  const ok = await confirmModal(vscode.l10n.t('Archive {0} sessions?', ids.length),
+    vscode.l10n.t('Every session that is not open now moves to the Archived section. Pinned sessions and sessions open now are skipped. Nothing is deleted: Unarchive brings a session back.'), go);
   // Anything but the Archive button (Cancel, Escape) leaves every session as it is.
-  if (ok !== go) { return; }
+  if (!ok) { return; }
   const n = await d.archive(ids);
   void vscode.window.showInformationMessage(vscode.l10n.t('Archived {0} sessions', n));
 }
@@ -50,10 +51,10 @@ export async function archiveTiny(d: TinyDeps): Promise<void> {
   if (!ids.length) { void vscode.window.showInformationMessage(vscode.l10n.t('No empty or tiny sessions to archive.')); return; }
   // Same stored-label comparison as archiveClosed: a translated button never equals the English word.
   const go = vscode.l10n.t('Archive');
-  const ok = await vscode.window.showWarningMessage(vscode.l10n.t('Archive {0} empty and tiny sessions?', ids.length),
-    { modal: true, detail: vscode.l10n.t('Sessions with no messages or 1 to 3 messages move to the Archived section. Pinned sessions and sessions open now are skipped. Nothing is deleted: Unarchive brings a session back.') }, go);
+  const ok = await confirmModal(vscode.l10n.t('Archive {0} empty and tiny sessions?', ids.length),
+    vscode.l10n.t('Sessions with no messages or 1 to 3 messages move to the Archived section. Pinned sessions and sessions open now are skipped. Nothing is deleted: Unarchive brings a session back.'), go);
   // Only the Archive button proceeds.
-  if (ok !== go) { return; }
+  if (!ok) { return; }
   const n = await d.archive(ids);
   void vscode.window.showInformationMessage(vscode.l10n.t('Archived {0} sessions', n));
 }

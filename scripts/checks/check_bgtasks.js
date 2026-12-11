@@ -196,12 +196,12 @@ function pageChecks(rows) {
   button.listeners.click();
   check('page: Open session posts the chat id and shows it', posted.at(-1).type === 'open' && posted.at(-1).id === SID && button.disabled === true);
   // Identifiers: shown as selectable text lines, and a Copy details action posts the task's key.
-  check('ids: the row shows task id, session id, PID state, subagent id and output path', ['Task id: abusy', 'Session id: ' + SID, 'Session PID: 4242 (running)', 'Subagent id: abusy', 'Agent log: '].every((t) => text.includes(t)));
-  check('ids: a shell says its own OS PID is unknown, and an exited session PID reads "no longer running"', text.includes('Shell OS PID: unknown') && text.includes('Output file: ' + outPath('boldshell')) && text.includes('Session PID: 4242 (running)'));
+  check('ids: the row shows task id, session id, PID state, subagent id and output path', ['Task id: abusy', 'Session id: ' + SID, 'Session PID: 4242 (running, start time not verified)', 'Subagent id: abusy', 'Agent log: '].every((t) => text.includes(t)));
+  check('ids: a shell says its own OS PID is unknown, and an exited session PID reads "no longer running"', text.includes('Shell OS PID: unknown') && text.includes('Output file: ' + outPath('boldshell')) && text.includes('Session PID: 4242 (running, but it started after this task'));
   const T = JSON.parse(JSON.stringify(require(path.join(OUT, 'stringsBgTasks.js')).BG_TASK_STRINGS)), fill = require(path.join(OUT, 'l10nTable.js')).msgFill, ids = require(path.join(OUT, 'bgTaskIds.js')).idLines;
-  const base = { id: 't1', kind: 'agent', session: SID, pid: 0, pidState: 'none', agentId: 't1', ownerId: '', outFile: '', transcript: '' };
+  const base = { id: 't1', kind: 'agent', session: SID, pid: 0, pidState: 'none', pidIdentity: 'none', process: 'dead', startedAt: 0, recordedStartAt: 0, actualStartAt: 0, procStartAt: 0, outMissing: false, agentId: 't1', ownerId: '', outFile: '', transcript: '' };
   check('ids: an exited session PID reads "no longer running"; none known is said, not invented', ids({ ...base, pid: 99, pidState: 'exited' }, T, fill).includes('Session PID: 99 (no longer running)') && ids(base, T, fill).includes('Session PID: not recorded (no session file names one)'));
-  check('ids: only a shell mentions its own unknown OS PID; an agent shows its subagent id', !ids(base, T, fill).some((l) => l.includes('Shell OS PID')) && ids(base, T, fill).includes('Subagent id: t1') && ids({ ...base, kind: 'shell', agentId: '' }, T, fill).includes(T.idsShellPid));
+  check('ids: only a shell mentions its own unknown OS PID; an agent shows its subagent id', !ids(base, T, fill).some((l) => l.includes('Shell OS PID')) && ids(base, T, fill).includes('Subagent id: t1') && ids({ ...base, kind: 'shell', agentId: '' }, T, fill).includes(T.idsShellPidNone));
   const dbtn = (e) => (e.tag === 'button' && e.textContent === 'Copy details' ? e : e.kids.map(dbtn).find(Boolean));
   const copyBtn = dbtn(els.list);
   copyBtn.listeners.click();
@@ -243,6 +243,18 @@ function pageChecks(rows) {
   result([running]);
   const stopButton = press('Copy stop instruction');
   check('page: a task of a running process offers the stop instruction', posted.at(-1).type === 'stop' && posted.at(-1).key === 'k3' && stopButton.disabled === true);
+  // Kill: only a task with exactly one verified process offers it; the others say why, and agents say they cannot be killed from outside.
+  result([{ ...running, kill: { state: 'ready', pids: [200] } }]);
+  const killBtn = press('Kill task');
+  check('page: a shell with one verified process offers Kill, which posts the task key and disables itself', posted.at(-1).type === 'kill' && posted.at(-1).key === 'k3' && killBtn.disabled === true && killBtn.className === 'warn');
+  win.message({ data: { type: 'killDone', key: 'k3' } });
+  result([{ ...running, kill: { state: 'notShell', pids: [] } }]);
+  check('page: an agent says it cannot be killed from outside and keeps Copy stop instruction', !buttons(els.list).some((x) => x.textContent === 'Kill task') && els.list.textContent.includes('cannot be killed from here') && buttons(els.list).some((x) => x.textContent === 'Copy stop instruction'));
+  result([{ ...running, kill: { state: 'ambiguous', pids: [1, 2] } }]);
+  check('page: two matching processes: no Kill button, the reason names the count', !buttons(els.list).some((x) => x.textContent === 'Kill task') && els.list.textContent.includes('2 different processes match'));
+  result([{ ...dead, deadness: 'dead', why: 'earlier', kill: { state: 'ready', pids: [200] }, process: 'earlier' }]);
+  check('page: a dead task shows Dead with its reason, and no Kill button', els.list.textContent.includes('Dead') && !buttons(els.list).some((x) => x.textContent === 'Kill task'));
+  check('page: the Kill button uses the warning tokens, not the error ones', /button\.warn\{[^}]*statusBarItem-warningBackground/.test(bgTasksHtml()) && !/button\.warn\{[^}]*error/i.test(bgTasksHtml()));
   result([elsewhere]);
   check('page: an orphaned task offers no stop instruction', !buttons(els.list).some((x) => x.textContent === 'Copy stop instruction'));
   press('Dismiss');
@@ -364,6 +376,13 @@ async function hostChecks() {
     await onMessage({ type: 'restore', keys: ['a:1'] });
     check('host: restoring raises it again', toSidebar.at(-1).total === 4 && toPage.at(-1).type === 'restored');
 
+    // Bulk dismiss asks first (modal, like the bulk archive); the stand-in answers nothing, which is Cancel.
+    const before = state['saropaChats.dismissedBgTasks'].join();
+    await onMessage({ type: 'dismiss', keys: ['a:1', 'b:1'] });
+    check('host: dismissing several tasks asks first, and Cancel dismisses nothing', state['saropaChats.dismissedBgTasks'].join() === before && toPage.at(-1).type === 'result');
+    await onMessage({ type: 'kill', key: 'a:1' });
+    check('host: a task without a kill target is refused with a message, and the button is put back', shown.at(-1).includes('no longer has a kill target') && toPage.at(-1).type === 'killDone');
+
     // Opening a session: only one whose transcript has content opens; every refusal says why and names the file.
     opened.length = 0;
     await onMessage({ type: 'open', id: SID, key: 'a:1' });
@@ -426,10 +445,143 @@ function sidebarChecks() {
   H.errors.forEach((e) => failures.push('sidebar: ' + e));
 }
 
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Liveness against the real process list, and the kill target. Everything here uses stand-ins: no process is read from
+// the machine and none is ended. The scenarios mirror the reported case: a task launched days ago, a session file whose
+// PID is alive today in a process that started after the task.
+
+const { filetimeToMs, parseSnapshot, takeSnapshot, descendants, identityOf } = require(path.join(OUT, 'procInfo.js'));
+const { findTarget, killConfirmed, killArgs, queryOf } = require(path.join(OUT, 'bgTaskKill.js'));
+const toFiletime = (ms) => String((BigInt(ms) + 11644473600000n) * 10000n);
+const proc = (pid, ppid, name, cmd, startMs) => ({ pid, ppid, name, cmd, startMs });
+const snapOf = (...ps) => new Map(ps.map((p) => [p.pid, p]));
+
+function procInfoChecks() {
+  // The value from the user's real session file: procStart 134414925469852871 is 1797018946985 ms (the file's startedAt is 1797018947634).
+  check('procinfo: a FILETIME procStart converts to Unix ms', filetimeToMs('134414925469852871') === 1797018946985);
+  check('procinfo: anything that is not a plausible FILETIME is not a time', filetimeToMs('abc') === undefined && filetimeToMs('12') === undefined && filetimeToMs(undefined) === undefined);
+  check('procinfo: the process list is read from the script output, one process or many', parseSnapshot('{"p":4,"pp":0,"n":"a","c":"x","s":"0"}')?.size === 1 && parseSnapshot('[{"p":4,"pp":0,"n":"a","c":"x","s":"0"},{"p":5,"pp":4,"n":"b","c":null,"s":"0"}]')?.size === 2 && parseSnapshot('nonsense') === undefined && parseSnapshot('[]') === undefined);
+  const ran = [];
+  return Promise.all([takeSnapshot(async (f, a) => { ran.push(f); return '[]'; }, 'linux'), takeSnapshot(async (f, a) => { ran.push([f, ...a]); return '[{"p":9,"pp":1,"n":"claude.exe","c":"c","s":"' + toFiletime(1797018946985) + '"}]'; }, 'win32'), takeSnapshot(async () => { throw new Error('boom'); }, 'win32')]).then(([off, win, bad]) => {
+    check('procinfo: off Windows nothing is read, and a failed read means unavailable (never dead)', off === undefined && bad === undefined && ran.length === 1);
+    check('procinfo: the Windows read runs PowerShell without a shell and parses the start time', ran[0][0] === 'powershell.exe' && win?.get(9)?.startMs === 1797018946985);
+    const s = snapOf(proc(10, 1, 'claude.exe', '', 1000000), proc(11, 10, 'bash.exe', '', 1100000), proc(12, 11, 'sleep', '', 1200000), proc(13, 12, 'tail', '', 1300000));
+    check('procinfo: descendants walk the parent chain, nearest first, never including the root', descendants(s, 10).map((p) => p.pid).join() === '11,12,13');
+    const cyc = snapOf(proc(10, 12, 'a', '', 1), proc(11, 10, 'b', '', 2), proc(12, 11, 'c', '', 3));
+    check('procinfo: a parent cycle ends instead of looping', descendants(cyc, 10).length <= 2);
+    // PID reuse: process 11's parent PID 10 now belongs to a process that started LATER than 11, so it is not really its parent.
+    const reuse = snapOf(proc(10, 1, 'claude.exe', '', 9000000), proc(11, 10, 'bash.exe', '', 1100000));
+    check('procinfo: a child older than its recorded parent is not below it (PID reuse)', descendants(reuse, 10).length === 0);
+    check('procinfo: identity says verified, reused, gone or unverified', identityOf(s, 10, 1000000).identity === 'verified' && identityOf(s, 10, 5000000).identity === 'reused' && identityOf(s, 99, 1).identity === 'gone' && identityOf(undefined, 10, 1).identity === 'unverified' && identityOf(s, 10, undefined).identity === 'unverified');
+  });
+}
+
+async function liveChecks(tmp) {
+  const root = path.join(tmp, 'p2'), proj = path.join(root, 'd--work-live'), sessions = path.join(tmp, 's2');
+  fs.mkdirSync(proj, { recursive: true });
+  fs.mkdirSync(sessions);
+  const S = (n) => '00000000-0000-4000-8000-00000000010' + n;
+  const DAY = 24 * HOUR;
+  const procAt = NOW - 2 * HOUR;
+  const CMD = 'node server.js --port 4040';
+  const file = (sid, rows) => fs.writeFileSync(path.join(proj, sid + '.jsonl'), lines([{ type: 'user', timestamp: iso(NOW - 9 * DAY), cwd: 'd:\\work\\live', message: { content: 'hi' } }, ...rows]));
+  const sh = (at, id, cmd, sid) => call(at, 'Bash', { command: cmd, run_in_background: true }, 'Command running in background with ID: ' + id + '. Output is being written to: ' + outPath(id, sid), { backgroundTaskId: id, backgroundOutputPath: outPath(id, sid) });
+  const session = (pid, sid, start, procStart) => fs.writeFileSync(path.join(sessions, pid + '.json'), JSON.stringify({ pid, sessionId: sid, startedAt: start, ...(procStart ? { procStart: toFiletime(procStart) } : {}) }));
+  const scan = async (snap, alivePids, at) => Object.fromEntries((await new BgTaskScanner({ root, sessions }, (pid) => alivePids.includes(pid), async () => snap).scan(undefined, at)).rows.map((x) => [x.id, x]));
+
+  // 1. The reported case: launched 8 days ago; the PID is alive, its start time matches the session file, but it started 2 hours ago.
+  file(S(1), sh(NOW - 8 * DAY, 'bold', CMD, S(1)));
+  session(15600, S(1), procAt, procAt);
+  let r = await scan(snapOf(proc(15600, 1, 'claude.exe', 'claude', procAt)), [15600]);
+  let t = r.bold;
+  check('live: a task launched before its live, verified process started is dead, with the reason', t.process === 'earlier' && t.deadness === 'dead' && t.why === 'earlier' && t.dead === true && t.pidIdentity === 'verified' && t.pidState === 'running');
+  check('live: both times are kept as evidence, and the missing output file is flagged', t.startedAt === NOW - 8 * DAY && t.procStartAt === procAt && t.recordedStartAt === procAt && t.outMissing === true && t.outFile === outPath('bold', S(1)));
+  const T = require(path.join(OUT, 'stringsBgTasks.js')).BG_TASK_STRINGS, fill = require(path.join(OUT, 'l10nTable.js')).msgFill, ids = require(path.join(OUT, 'bgTaskIds.js')).idLines;
+  const lines1 = ids(t, T, fill);
+  check('live: Details shows the launch time against the process start, and says the PID did not launch it', lines1.some((l) => l.startsWith('Task launched ') && l.includes(new Date(NOW - 8 * DAY).toLocaleString()) && l.includes(new Date(procAt).toLocaleString()) && l.includes('orphaned')) && lines1.some((l) => l.includes('Session PID: 15600 (running, but it started after this task')) && lines1.some((l) => l.includes('(missing on disk)')));
+  check('live: a dead task has no kill target', t.kill.state === 'notVerified' && !t.killTarget);
+
+  // 2. PID reuse: the session file recorded another start time than the process holding the PID has now (a restart in between).
+  file(S(2), sh(NOW - 5 * HOUR, 'breuse', CMD, S(2)));
+  session(15601, S(2), NOW - 6 * HOUR, NOW - 6 * HOUR);
+  r = await scan(snapOf(proc(15601, 1, 'chrome.exe', 'chrome', procAt)), [15601]);
+  t = r.breuse;
+  check('live: a PID now held by a different process is dead (PID reuse), and says so', t.pidState === 'reused' && t.why === 'reused' && t.deadness === 'dead' && t.process === 'dead' && t.actualStartAt === procAt && t.recordedStartAt === NOW - 6 * HOUR);
+  check('live: the reuse line names both start times', ids(t, T, fill).some((l) => l.includes('now a different process') && l.includes(new Date(procAt).toLocaleString()) && l.includes(new Date(NOW - 6 * HOUR).toLocaleString())));
+
+  // 3. A PID that no longer exists is dead with evidence; no session file at all is only probably dead.
+  file(S(3), sh(NOW - 5 * HOUR, 'bgone', CMD, S(3)));
+  session(15602, S(3), NOW - 6 * HOUR, NOW - 6 * HOUR);
+  r = await scan(snapOf(proc(1, 0, 'x', '', 1)), []);
+  check('live: an exited process makes the task dead; with no session file it is only probably dead', r.bgone.deadness === 'dead' && r.bgone.why === 'exited' && (await scan(snapOf(proc(1, 0, 'x', '', 1)), [], NOW)).bgone.pidState === 'exited');
+  fs.rmSync(path.join(sessions, '15602.json'));
+  r = await scan(undefined, []);
+  check('live: no session file for the chat: probably dead, not dead', r.bgone.deadness === 'probably' && r.bgone.why === 'noFile');
+
+  // 4. A genuinely live shell: owner verified, task launched after it, one process tree carries its command.
+  const launch = NOW - HOUR;
+  file(S(4), sh(launch, 'blive', CMD, S(4)));
+  session(15603, S(4), procAt, procAt);
+  const live = snapOf(proc(15603, 1, 'claude.exe', 'claude', procAt), proc(200, 15603, 'bash.exe', 'bash -c "eval \'' + CMD + '\'"', launch - 800), proc(201, 200, 'node.exe', CMD, launch - 700), proc(300, 15603, 'bash.exe', 'bash -c "ls"', launch - 500));
+  r = await scan(live, [15603]);
+  t = r.blive;
+  check('live: a task of a verified, earlier-started process is alive and not dead', t.process === 'alive' && t.pidIdentity === 'verified' && t.dead === false && t.deadness === '');
+  check('live: exactly one process tree matches: its root is the target, the child rides along', t.kill.state === 'ready' && t.killTarget.pid === 200 && t.kill.pids.join() === '200,201' && t.killTarget.name === 'bash.exe');
+  check('live: Details names the process found below the session', ids(t, T, fill).some((l) => l.includes('Shell OS PID: 200 (bash.exe)')));
+  // A silent task whose process is found is still alive: finding the process is proof, so stale does not flag it dead.
+  r = await scan(live, [15603], NOW + 8 * HOUR);
+  check('live: a stale task whose process is found is not called dead', r.blive.stale === true && r.blive.dead === false && r.blive.kill.state === 'ready');
+  // The same task with no process list (not Windows, or the read failed): alive as before, never killable.
+  r = await scan(undefined, [15603]);
+  check('live: without a process list the PID is trusted but unverified, and nothing can be killed', r.blive.process === 'alive' && r.blive.pidIdentity === 'unverified' && r.blive.kill.state === 'noSnapshot' && r.blive.dead === false);
+
+  // 5. The matcher's refusals.
+  const q = (o = {}) => ({ kind: 'shell', pid: 15603, recordedStartMs: procAt, verified: true, alive: true, cmd: CMD, startedAt: launch, ...o });
+  const refuse = (what, snap, state, qo) => check('kill: ' + what, findTarget(snap, q(qo)).info.state === state);
+  refuse('two unrelated trees with the command are ambiguous', snapOf(...live.values(), proc(400, 15603, 'bash.exe', CMD, launch + 5000)), 'ambiguous');
+  refuse('no matching process: no target', snapOf(proc(15603, 1, 'claude.exe', '', procAt), proc(300, 15603, 'bash.exe', 'ls -la', launch)), 'noMatch');
+  refuse('a match that started long before the launch is not the task', snapOf(proc(15603, 1, 'claude.exe', '', procAt), proc(200, 15603, 'bash.exe', CMD, launch - HOUR)), 'noMatch');
+  refuse('a match outside the session process tree is never a target', snapOf(proc(15603, 1, 'claude.exe', '', procAt), proc(500, 1, 'bash.exe', CMD, launch)), 'noMatch');
+  refuse('a command too short to be evidence is refused', live, 'noCommand', { cmd: 'ls' });
+  refuse('an agent, monitor or job cannot be killed from outside', live, 'notShell', { kind: 'agent' });
+  refuse('an unverified or dead owner means no target', live, 'notVerified', { verified: false });
+  refuse('a session whose PID now holds another process means no target', snapOf(...live.values()), 'notVerified', { recordedStartMs: procAt - HOUR });
+  refuse('no process list means no target', undefined, 'noSnapshot');
+  // Quoting: the shell re-quotes the command, so quotes, spaces and backslashes are ignored when comparing.
+  check('kill: re-quoted command text still matches', findTarget(snapOf(proc(15603, 1, 'claude.exe', '', procAt), proc(200, 15603, 'bash.exe', 'bash -c "node  server.js --port \'4040\'"', launch)), q()).info.state === 'ready');
+  check('kill: the Claude process itself is never in the target list', !findTarget(live, q()).matched.some((p) => p.pid === 15603) && findTarget(live, q()).root.pid !== 15603);
+  check('kill: the kill command is taskkill on one PID with its tree, forced, no shell syntax', killArgs(200).join(' ') === '/PID 200 /T /F' && killArgs(200.9).join(' ') === '/PID 200 /T /F');
+  check('kill: the query of a scanned row is built from the same facts', queryOf({ ...r.blive, process: 'alive', pidIdentity: 'verified' }).verified === true && queryOf({ ...r.blive, process: 'earlier', pidIdentity: 'verified' }).alive === false);
+
+  // 6. The kill itself, against stand-ins. The runner records what it would run; nothing real is ended.
+  const kq = q();
+  const gone = snapOf(proc(15603, 1, 'claude.exe', 'claude', procAt));
+  const calls = [];
+  let snaps = [live, gone];
+  const deps = (list) => { snaps = list.slice(); return { run: async (f, a) => { calls.push([f, ...a]); return ''; }, snapshot: async () => (snaps.length > 1 ? snaps.shift() : snaps[0]), wait: async () => {} }; };
+  let res = await killConfirmed(kq, { pid: 200, startMs: launch - 800 }, deps([live, gone]));
+  check('kill: a confirmed tree is ended with taskkill /PID n /T /F, then checked gone', res.ok === true && calls.length === 1 && calls[0].join(' ') === 'taskkill /PID 200 /T /F');
+  calls.length = 0;
+  res = await killConfirmed(kq, { pid: 200, startMs: launch - 800 }, deps([live, live, live, live, live]));
+  check('kill: a process that survives the command is reported as still running', res.ok === false && res.reason === 'stillRunning');
+  calls.length = 0;
+  res = await killConfirmed(kq, { pid: 200, startMs: launch - 9999 }, deps([live]));
+  check('kill: a process whose start time differs from the confirmed one is not killed', res.ok === false && res.reason === 'changed' && calls.length === 0);
+  res = await killConfirmed(kq, { pid: 15603, startMs: procAt }, deps([live]));
+  check('kill: the Claude process itself is never killed, even if asked for by PID', res.ok === false && calls.length === 0);
+  res = await killConfirmed(kq, { pid: 200, startMs: launch - 800 }, deps([snapOf(...live.values(), proc(400, 15603, 'bash.exe', CMD, launch + 5000))]));
+  check('kill: a second match appearing after the confirmation cancels the kill', res.ok === false && res.reason === 'changed' && calls.length === 0);
+  res = await killConfirmed(kq, { pid: 200, startMs: launch - 800 }, { run: async () => { throw new Error('Access is denied'); }, snapshot: async () => live, wait: async () => {} });
+  check('kill: a failing taskkill is a failure with its reason', res.ok === false && res.reason === 'failed' && res.detail.includes('Access is denied'));
+  res = await killConfirmed(kq, { pid: 200, startMs: launch - 800 }, { run: async () => '', snapshot: async () => undefined });
+  check('kill: no process list means nothing is killed', res.ok === false && res.reason === 'noSnapshot');
+}
+
 async function main() {
   parserChecks();
   const tmp = fs.mkdtempSync(path.join(process.env.CCS_TMP || os.tmpdir(), 'ccs-bgtasks-'));
-  try { pageChecks(await scannerChecks(tmp)); }
+  try { pageChecks(await scannerChecks(tmp)); await procInfoChecks(); await liveChecks(tmp); }
   finally { fs.rmSync(tmp, { recursive: true, force: true }); }
   await feedChecks();
   await hostChecks();

@@ -10,8 +10,9 @@ export const DEAD_MSG = { counts: 'deadTasks', show: 'showDeadTasks' } as const;
 
 /* Dead tasks are a warning, not an error: the logs cannot prove a task ended. The status bar warning pair is the theme's
    own warning color with a foreground chosen for contrast in dark, light and high contrast themes; the border keeps the
-   shape visible in high contrast themes, where the background can be transparent. */
-const WARN = 'background:var(--vscode-statusBarItem-warningBackground,var(--vscode-editorWarning-foreground));color:var(--vscode-statusBarItem-warningForeground,var(--vscode-editor-background));border:1px solid var(--vscode-contrastBorder,transparent);cursor:pointer;font:inherit';
+   shape visible in high contrast themes, where the background can be transparent. Exported: the Kill button of the
+   Background Tasks tab uses the same pair, so every caution control in the extension looks the same. */
+export const WARN = 'background:var(--vscode-statusBarItem-warningBackground,var(--vscode-editorWarning-foreground));color:var(--vscode-statusBarItem-warningForeground,var(--vscode-editor-background));border:1px solid var(--vscode-contrastBorder,transparent);cursor:pointer;font:inherit';
 
 export const DEAD_CSS = `
 #deadw{flex:none;padding:0 8px 6px}

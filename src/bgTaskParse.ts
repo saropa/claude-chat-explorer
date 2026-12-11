@@ -15,6 +15,7 @@ export interface Start {
   at: number;
   desc: string;
   out?: string; // the output file, when the launch record named it
+  cmd?: string; // shell: the command text (cut and with spaces collapsed), kept so a running process can be matched to the task
   timeoutMs?: number; // monitor: when the watch ends by itself
   persistent?: boolean; // monitor: no timeout
   fireAt?: number; // cron: next run
@@ -227,6 +228,7 @@ function takeResult(f: FileFacts, o: any, b: any, at: number): void {
   const shell = typeof r.backgroundTaskId === 'string' ? r.backgroundTaskId : said?.[0];
   if (shell) {
     const out = typeof r.backgroundOutputPath === 'string' ? r.backgroundOutputPath : said?.[1];
-    start(f, shell, { kind: 'shell', at, desc: label, out: out ? own(out) : undefined });
+    // The command is kept apart from the description (which wins when both exist) for matching the task to an OS process.
+    start(f, shell, { kind: 'shell', at, desc: label, out: out ? own(out) : undefined, cmd: clip(input.command) || undefined });
   }
 }

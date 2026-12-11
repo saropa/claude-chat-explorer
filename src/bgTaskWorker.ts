@@ -4,8 +4,11 @@
  */
 import { parentPort, workerData } from 'worker_threads';
 import { BgTaskScanner, ScanPaths } from './bgTaskScan';
+import { pidAlive } from './liveState';
+import { takeSnapshot } from './procInfo';
 
-const scanner = new BgTaskScanner(workerData as ScanPaths);
+// The real process list is what lets the scan tell a reused PID, or a process that started after the task, from the owner.
+const scanner = new BgTaskScanner(workerData as ScanPaths, pidAlive, () => takeSnapshot());
 let busy = false; // one scan at a time: two would read the same new bytes twice
 
 /** Runs one scan and reports it. Never rejects: a failure is a message to the page. */

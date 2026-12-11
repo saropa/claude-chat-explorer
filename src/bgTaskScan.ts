@@ -7,12 +7,14 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { dedupe, Ev } from './accountUsage';
 import { BG_STALE_MS } from './bgAgents';
+import { findTarget, KillInfo } from './bgTaskKill';
 import { FileFacts, feedLine, newFacts, Start, TaskKind } from './bgTaskParse';
 import { pidAlive } from './liveState';
+import { filetimeToMs, Identity, identityOf, ProcSnapshot } from './procInfo';
 
 /** "Recently": the window for token use. One place, so the label, the tooltip and the sum agree. */
 export const RECENT_MS = 15 * 60 * 1000;
-const CACHE_VERSION = 1; // raise when the parser learns something new, so old files are read again
+const CACHE_VERSION = 2; // raise when the parser learns something new, so old files are read again
 const CHUNK = 4 * 1024 * 1024; // bytes held per read, whatever the file size
 const MAX_LINE = 8 * 1024 * 1024; // a longer line is skipped: no launch or notice is that large
 const PENDING_MS = 24 * 60 * 60 * 1000; // a file silent this long keeps no tool calls waiting for a result
@@ -20,8 +22,20 @@ const EXPIRY_GRACE_MS = 60 * 1000; // a monitor or one-shot job is given a minut
 const PROGRESS_EVERY = 50; // files between progress reports
 const MAX_DEPTH = 3; // folders below a session folder searched for subagent logs
 
+/** A process start may be this much later than the task record and still be the task's owner (the two clocks are read at slightly different moments). */
+const START_SLACK_MS = 2000;
+
 /** Is the process that started the task still there? `earlier`: the session runs, but in a process started after the task. */
 export type ProcState = 'alive' | 'earlier' | 'dead';
+/**
+ * Why a task is judged as it is, in the order of certainty. `exited`: a session file named a process and it is gone.
+ * `reused`: the PID is alive but belongs to a different process than the session file recorded. `earlier`: the session
+ * runs in a process that started after the task. `earlierUnverified`: the same, but that process's identity could not be
+ * checked. `noFile`: no session file names this session. `stale`: the owner runs but nothing was heard for the stale limit.
+ */
+export type DeadWhy = '' | 'exited' | 'reused' | 'earlier' | 'earlierUnverified' | 'noFile' | 'stale';
+/** `dead`: positive evidence the task cannot be running. `probably`: no sign of life and no proof. Empty: not dead. */
+export type Deadness = '' | 'dead' | 'probably';
 /** `burning`: replies attributable to the task used tokens recently. `unknown`: nothing in the logs can be attributed. */
 export type CostState = 'burning' | 'idle' | 'unknown';
 
@@ -43,7 +57,10 @@ export interface TaskRow {
   cost: CostState;
   tokens: { io: number; cache: number } | null; // null: tokens cannot be attributed to this kind of task
   stale: boolean;
-  dead: boolean; // dead or probably dead, see probablyDead()
+  dead: boolean; // dead or probably dead (deadness is not empty)
+  /** How sure the "dead" is: `dead` has positive evidence, `probably` only the lack of any sign of life. */
+  deadness: Deadness;
+  why: DeadWhy;
   durable: boolean;
   schedule: string;
   fireAt?: number;
@@ -57,8 +74,23 @@ export interface TaskRow {
   ownerId: string;
   /** PID of the owning session's Claude process; 0 when no session file names one (never guessed). */
   pid: number;
-  /** `running`: that PID is alive. `exited`: a session file named it and it is gone. `none`: no PID is known. */
-  pidState: 'running' | 'exited' | 'none';
+  /** `running`: that PID is alive and is the process the session file recorded (or could not be compared). `reused`: the PID is alive but is another process now. `exited`: gone. `none`: no PID is known. */
+  pidState: 'running' | 'reused' | 'exited' | 'none';
+  /** Was the PID checked against the start time the session file recorded? `unverified`: nothing to compare. */
+  pidIdentity: Identity | 'none';
+  /** Start of the session process as the session file recorded it (0 unknown), and as the system reports it now (0 unknown). Shown as evidence. */
+  recordedStartAt: number;
+  actualStartAt: number;
+  /** The best known start of that process (real, else recorded, else the session file's), 0 when unknown: the one the task is compared with. */
+  procStartAt: number;
+  /** A shell whose output file the launch named, and that file does not exist on disk. Evidence only: it does not decide anything alone. */
+  outMissing: boolean;
+  /** The command of a shell task (cut), for matching an operating system process. */
+  cmd: string;
+  /** Whether and why a kill target exists. `ready`: exactly one process tree matched. */
+  kill: KillInfo;
+  /** Start and name of the matched process tree root; only set when `kill.state` is `ready`. */
+  killTarget?: { pid: number; startMs: number; name: string; cmd: string };
   /** Output file of a shell, or the log file of an agent; '' when the logs name none. */
   outFile: string;
 }
@@ -74,7 +106,12 @@ export class BgTaskScanner {
   private loaded = false;
   private dirty = false;
 
-  constructor(private readonly paths: ScanPaths, private readonly alive: (pid: number) => boolean = pidAlive) {}
+  /**
+   * `snapshot`: reads the running processes (procInfo.takeSnapshot in the worker). Left out in the checks and off Windows,
+   * which means "cannot verify": a PID is then trusted as before, but nothing is ever offered to kill.
+   */
+  constructor(private readonly paths: ScanPaths, private readonly alive: (pid: number) => boolean = pidAlive,
+    private readonly snapshot?: () => Promise<ProcSnapshot | undefined>) {}
 
   /** Brings every transcript up to date and returns the open tasks. */
   async scan(onProgress?: (done: number, total: number) => void, now = Date.now()): Promise<ScanResult> {
@@ -153,6 +190,11 @@ export class BgTaskScanner {
       }
     }
     const procs = await readProcesses(this.paths.sessions, this.alive);
+    // The process list is read once per scan, and only when some session file names a PID that answers: that is the only
+    // case where PID reuse or a later start can change the verdict, and the only case a kill target can exist.
+    const anyLive = [...procs.values()].some((l) => l.some((p) => p.alive));
+    const snap = anyLive ? await this.snapshot?.().catch(() => undefined) : undefined;
+    for (const list of procs.values()) { for (const p of list) { judge(p, snap); } }
     const rows: TaskRow[] = [];
     for (const [id, { s, file, desc }] of starts) {
       const ended = ends.get(id);
@@ -171,10 +213,16 @@ export class BgTaskScanner {
       else if (s.kind === 'monitor') { tokens = sum(wakes.get(id) ?? [], now); }
       const burning = !!tokens && tokens.io + tokens.cache > 0;
       const known = procs.get(file.session) ?? [];
-      // Only live processes decide the state; exited ones are kept just so the row can still name the PID.
-      const proc = procState(known.filter((p) => p.alive).map((p) => p.startedAt), s.at);
+      // Only live processes decide the state; exited and reused ones are kept just so the row can still name the PID.
+      const proc = procState(known.filter((p) => p.alive).map((p) => p.startMs), s.at);
       const who = pickProc(known, s.at);
       const stale = now - lastAt > BG_STALE_MS;
+      const outMissing = s.kind === 'shell' && !!s.out && (await mtimeOf(s.out)) === 0;
+      const why = whyOf(proc, who, known.length > 0, stale);
+      const sureAlive = proc === 'alive' && !!who && who.identity === 'verified';
+      // A shell's process is found among the descendants of the verified session process; finding it is itself proof the task runs.
+      const found = findTarget(snap, { kind: s.kind, pid: who?.pid ?? 0, recordedStartMs: who?.recordedStartMs ?? 0, verified: sureAlive, alive: sureAlive, cmd: s.cmd ?? '', startedAt: s.at });
+      const dead = deadnessOf(found.info.state === 'ready' ? '' : why, burning, lastAt, signs.length > 0, now);
       rows.push({
         id, kind: s.kind, desc: desc || meta?.description || '', session: file.session,
         title: main?.facts.customTitle || main?.facts.aiTitle || main?.facts.lastPrompt || '',
@@ -191,10 +239,13 @@ export class BgTaskScanner {
         // The main transcript sits in the project folder as <session>.jsonl, also for a task found in a subagent log.
         transcript: path.join(file.dir, file.session + '.jsonl'),
         agentId: s.kind === 'agent' ? id : '', ownerId: file.agent,
-        pid: who?.pid ?? 0, pidState: !who ? 'none' : who.alive ? 'running' : 'exited',
+        pid: who?.pid ?? 0, pidState: !who ? 'none' : who.identity === 'reused' ? 'reused' : who.alive ? 'running' : 'exited',
+        pidIdentity: who?.identity ?? 'none', recordedStartAt: who?.recordedStartMs ?? 0, actualStartAt: who?.actualStartMs ?? 0, procStartAt: who?.startMs ?? 0,
+        outMissing, cmd: s.cmd ?? '', kill: found.info,
+        killTarget: found.root ? { pid: found.root.pid, startMs: found.root.startMs, name: found.root.name, cmd: found.root.cmd } : undefined,
         // A shell's output file when the launch named it, else the log of the agent itself.
         outFile: s.out ?? own?.path ?? '',
-        dead: probablyDead({ process: proc, stale, burning, lastAt, lastKnown: signs.length > 0 }, now),
+        dead: dead !== '', deadness: dead, why: found.info.state === 'ready' ? '' : why,
       });
     }
     // What costs money first, then what can still be running, then the oldest.
@@ -270,13 +321,27 @@ function prune(s: FileState, now: number): void {
 }
 
 /**
- * Dead or probably dead: the process that started the task is gone, or nothing was heard from it for the stale limit.
- * A task that is using tokens, or showed a sign of life recently, is demonstrably active and never counts. The start
- * record alone is not a sign of life, so a task orphaned right after its launch counts at once.
+ * Why the task is thought dead, from the owner process found for it (see DeadWhy). Order matters: a live owner that
+ * started before the task wins over everything else, because a task of a running owner is not orphaned.
  */
-function probablyDead(t: { process: ProcState; stale: boolean; burning: boolean; lastAt: number; lastKnown: boolean }, now: number): boolean {
-  if (t.burning || (t.lastKnown && now - t.lastAt <= RECENT_MS)) { return false; }
-  return t.process !== 'alive' || t.stale;
+function whyOf(proc: ProcState, who: SessionProc | undefined, hasFile: boolean, stale: boolean): DeadWhy {
+  if (!hasFile || !who) { return 'noFile'; }
+  if (proc === 'alive') { return stale ? 'stale' : ''; }
+  if (proc === 'earlier') { return who.identity === 'verified' ? 'earlier' : 'earlierUnverified'; }
+  // No live owner: either the process is gone, or its PID now belongs to a different process.
+  return who.identity === 'reused' ? 'reused' : 'exited';
+}
+
+/**
+ * Dead or probably dead. A task that is using tokens, or showed a sign of life recently, is demonstrably active and
+ * never counts. The start record alone is not a sign of life, so a task orphaned right after its launch counts at once.
+ * `dead` needs positive evidence the owner cannot be running the task (gone, PID reused, or started later and verified);
+ * everything else that is flagged is only `probably`.
+ */
+function deadnessOf(why: DeadWhy, burning: boolean, lastAt: number, lastKnown: boolean, now: number): Deadness {
+  if (burning || (lastKnown && now - lastAt <= RECENT_MS)) { return ''; }
+  if (why === 'exited' || why === 'reused' || why === 'earlier') { return 'dead'; }
+  return why === '' ? '' : 'probably';
 }
 
 /** True when the record itself says the task is over: a timed monitor past its time, or a one-shot job past its run. */
@@ -286,8 +351,16 @@ function expired(s: Start, now: number): boolean {
   return false;
 }
 
-/** One process named by a ~/.claude/sessions/<pid>.json file. */
-export interface SessionProc { pid: number; startedAt: number; alive: boolean; }
+/**
+ * One process named by a ~/.claude/sessions/<pid>.json file. `recordedStartMs`: its `procStart` (0 when absent or not
+ * understood). The fields after `alive` are filled by judge(): what the system says about that PID now.
+ */
+export interface SessionProc {
+  pid: number; startedAt: number; recordedStartMs: number; alive: boolean;
+  identity: Identity; actualStartMs: number;
+  /** The best known start of this process: the real one, else the recorded one, else the session file's `startedAt`. 0 when nothing is known. */
+  startMs: number;
+}
 
 /** The processes of each session from ~/.claude/sessions/<pid>.json, live or not (an exited one still names its PID). */
 async function readProcesses(dir: string, alive: (pid: number) => boolean): Promise<Map<string, SessionProc[]>> {
@@ -300,22 +373,37 @@ async function readProcesses(dir: string, alive: (pid: number) => boolean): Prom
       const j = JSON.parse(await fs.promises.readFile(path.join(dir, n), 'utf8'));
       if (typeof j.sessionId !== 'string') { continue; }
       const pid = typeof j.pid === 'number' ? j.pid : parseInt(n, 10);
-      out.set(j.sessionId, [...(out.get(j.sessionId) ?? []), { pid, startedAt: typeof j.startedAt === 'number' ? j.startedAt : 0, alive: alive(pid) }]);
+      const startedAt = typeof j.startedAt === 'number' ? j.startedAt : 0, recordedStartMs = filetimeToMs(j.procStart) ?? 0;
+      out.set(j.sessionId, [...(out.get(j.sessionId) ?? []), { pid, startedAt, recordedStartMs, alive: alive(pid), identity: 'unverified', actualStartMs: 0, startMs: recordedStartMs || startedAt }]);
     } catch { /* being rewritten */ }
   }
   return out;
 }
 
+/**
+ * Checks one named process against the process list. A PID that answers but belongs to another process (its start time
+ * differs from the recorded one) is not the session's process: PIDs are reused, and a session file survives a restart.
+ * With no list, or no recorded start, the PID is trusted as before and marked unverified.
+ */
+function judge(p: SessionProc, snap: ProcSnapshot | undefined): void {
+  if (!p.alive) { p.identity = 'gone'; return; }
+  const r = identityOf(snap, p.pid, p.recordedStartMs || undefined);
+  p.identity = r.identity;
+  p.actualStartMs = r.actualStartMs;
+  if (r.identity === 'gone' || r.identity === 'reused') { p.alive = false; return; } // answers to the PID check, but is not the session's process
+  p.startMs = r.actualStartMs || p.recordedStartMs || p.startedAt;
+}
+
 /** The process to name on a row: a live one that could own the task, else any live one, else the newest exited one; undefined when none is known. */
 function pickProc(procs: SessionProc[], taskAt: number): SessionProc | undefined {
   const live = procs.filter((p) => p.alive);
-  return live.find((p) => p.startedAt <= taskAt) ?? live[0] ?? [...procs].sort((a, b) => b.startedAt - a.startedAt)[0];
+  return live.find((p) => !p.startMs || p.startMs <= taskAt + START_SLACK_MS) ?? live[0] ?? [...procs].sort((a, b) => (b.actualStartMs || b.startedAt) - (a.actualStartMs || a.startedAt))[0];
 }
 
-/** A task cannot outlive its process, so a live process that started after the task is not the one running it. */
+/** A task cannot outlive its process, so a live process that started after the task is not the one running it. An unknown start cannot be judged, so it counts as the owner. */
 function procState(starts: number[] | undefined, taskAt: number): ProcState {
   if (!starts?.length) { return 'dead'; }
-  return starts.some((s) => s <= taskAt) ? 'alive' : 'earlier';
+  return starts.some((s) => !s || s <= taskAt + START_SLACK_MS) ? 'alive' : 'earlier';
 }
 
 /** The .meta.json beside a subagent log; undefined when there is none. */

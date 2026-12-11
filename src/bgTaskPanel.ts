@@ -1,11 +1,15 @@
 /**
  * Host side of background tasks: the Background Tasks editor tab, the counts shown in the sidebar, their refresh timer
- * and the actions of the tab (open the session, copy a stop instruction, dismiss, restore). Nothing here stops a task.
+ * and the actions of the tab (open the session, copy a stop instruction, kill a shell task, dismiss, restore).
+ * Kill is the only action that ends anything, and only after a modal confirmation naming the process (see bgTaskKill.ts).
  */
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { Worker } from 'worker_threads';
 import { BgTaskFeed, deadCounts, FeedMessage, ScanWorker, ViewRow } from './bgTaskFeed';
+import { findTarget, killConfirmed, queryOf } from './bgTaskKill';
+import { confirmModal } from './confirmModal';
+import { runProgram, takeSnapshot } from './procInfo';
 import { bgTasksHtml } from './bgTaskHtml';
 import { idLines } from './bgTaskIds';
 import { checkOpen } from './bgTaskOpen';
@@ -126,6 +130,40 @@ export function registerBgTasks(ctx: vscode.ExtensionContext, d: BgTaskDeps): Bg
     }
   };
 
+  /** Longest command line shown whole in the confirmation; a longer one is cut and says so, so the dialog stays readable. */
+  const CMD_SHOWN = 1500;
+
+  /**
+   * Kill one shell task. Steps: find the row in the scan (never trust the page), read the process list NOW and find the
+   * target again with the same rules that offered the button, ask in a modal naming everything that will happen, then
+   * kill, re-check that it ended, and rescan. Every outcome shows a message: nothing happens silently.
+   */
+  const killTask = async (key: string) => {
+    const row = feed.result()?.rows.find((r) => r.key === key);
+    if (!row || row.kill?.state !== 'ready') { void vscode.window.showWarningMessage(hostTr(BG_TASK_STRINGS.killGone)); feed.scan(); return; }
+    const q = queryOf(row);
+    const snap = await takeSnapshot();
+    if (!snap) { void vscode.window.showWarningMessage(hostTr(BG_TASK_STRINGS.killNoSnapshot)); return; }
+    const f = findTarget(snap, q);
+    // The processes changed since the scan (ended, restarted, or a second match appeared): refuse and refresh.
+    if (f.info.state !== 'ready' || !f.root || f.root.pid !== row.killTarget?.pid || f.root.startMs !== row.killTarget?.startMs) {
+      void vscode.window.showWarningMessage(hostTr(BG_TASK_STRINGS.killChanged, f.info.state)); feed.scan(); return;
+    }
+    const root = f.root;
+    const cmd = root.cmd.length > CMD_SHOWN ? root.cmd.slice(0, CMD_SHOWN) + '…' : root.cmd;
+    const others = f.matched.filter((p) => p.pid !== root.pid).map((p) => p.pid);
+    const detail = others.length ? hostTr(BG_TASK_STRINGS.killConfirmDetail, root.name, root.pid, cmd, others.join(', ')) : hostTr(BG_TASK_STRINGS.killConfirmDetailSingle, root.name, root.pid, cmd);
+    if (!await confirmModal(hostTr(BG_TASK_STRINGS.killConfirmTitle, row.desc || row.id), detail, hostTr(BG_TASK_STRINGS.killButton))) { return; }
+    const res = await killConfirmed(q, { pid: root.pid, startMs: root.startMs }, { run: runProgram, snapshot: () => takeSnapshot() });
+    if (res.ok) { void vscode.window.showInformationMessage(hostTr(BG_TASK_STRINGS.killDone, row.id, root.name, root.pid)); }
+    else if (res.reason === 'noSnapshot') { void vscode.window.showWarningMessage(hostTr(BG_TASK_STRINGS.killNoSnapshot)); }
+    else if (res.reason === 'changed') { void vscode.window.showWarningMessage(hostTr(BG_TASK_STRINGS.killChanged, res.detail)); }
+    // Caution, not failure of this extension: the command ran but the process is still there.
+    else if (res.reason === 'stillRunning') { void vscode.window.showWarningMessage(hostTr(BG_TASK_STRINGS.killStillRunning, row.id, root.name)); }
+    else { d.log('background tasks kill', new Error(res.reason)); void vscode.window.showErrorMessage(hostTr(BG_TASK_STRINGS.killFailed, row.id, res.detail)); }
+    feed.scan(); // the task and the counts update from a fresh scan
+  };
+
   /** Dismisses or restores, and tells the page how many so it can confirm and offer the way back. */
   const setDismissed = async (keys: string[], dismiss: boolean) => {
     try {
@@ -164,8 +202,19 @@ export function registerBgTasks(ctx: vscode.ExtensionContext, d: BgTaskDeps): Bg
     } else if (m?.type === 'stop' && typeof m.key === 'string') {
       await copyStop(m.key);
       post({ type: 'stopDone', key: m.key }); // puts the button back, whether or not it worked
+    } else if (m?.type === 'kill' && typeof m.key === 'string') {
+      try { await killTask(m.key); }
+      catch (e) { d.log('background tasks kill', e); void vscode.window.showErrorMessage(hostTr(BG_TASK_STRINGS.killFailed, m.key, (e as Error).message)); }
+      post({ type: 'killDone', key: m.key }); // puts the button back, whether or not anything was killed
     } else if ((m?.type === 'dismiss' || m?.type === 'restore') && Array.isArray(m.keys)) {
-      await setDismissed(m.keys.filter((k): k is string => typeof k === 'string'), m.type === 'dismiss');
+      const keys = m.keys.filter((k): k is string => typeof k === 'string');
+      // Dismissing several at once asks first, like the bulk archive; one task is reversible with Undo and needs no dialog.
+      if (m.type === 'dismiss' && keys.length > 1 && !await confirmModal(hostTr(BG_TASK_STRINGS.dismissBulkTitle, keys.length), hostTr(BG_TASK_STRINGS.dismissBulkDetail), hostTr(BG_TASK_STRINGS.dismiss))) {
+        const r = feed.result();
+        if (r) { post({ ...r, scope: scopeName() }); } // redraws, which re-enables the button that was clicked
+        return;
+      }
+      await setDismissed(keys, m.type === 'dismiss');
     }
   };
 
