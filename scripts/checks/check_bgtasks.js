@@ -191,7 +191,8 @@ function pageChecks(rows) {
   check('page: draws both rows under their groups', text.includes('Using tokens now (1 task)') && text.includes('Session process gone (orphaned) (1 task)'));
   check('page: labels cost, process and age', text.includes('Burning tokens') && text.includes('Orphaned') && text.includes('Stale') && text.includes('A shell command uses no tokens itself'));
   check('page: command text stays text', text.includes('<img src=x>'));
-  const find = (e) => (e.tag === 'button' ? e : e.kids.map(find).find(Boolean));
+  // The Open session button is the one that carries the session id (the row also holds a Refresh usage button).
+  const find = (e) => (e.tag === 'button' && e.dataset.id ? e : e.kids.map(find).find(Boolean));
   const button = find(els.list);
   button.listeners.click();
   check('page: Open session posts the chat id and shows it', posted.at(-1).type === 'open' && posted.at(-1).id === SID && button.disabled === true);
@@ -397,6 +398,16 @@ async function hostChecks() {
     check('open: the stop instruction is still copied when the session cannot be opened', clipboard === 'Stop background task f.' && opened.length === 1 && shown.some((m) => m.includes('does not exist')));
     await onMessage({ type: 'copyDetails', key: 'a:1' });
     check('ids: Copy details copies the identifier lines', clipboard.includes('Task id: a') && clipboard.includes('Session id: ' + SID) && clipboard.includes('Shell OS PID: unknown') && toPage.at(-1).type === 'detailsDone');
+    check('usage: Copy details also carries the usage lines, with the reason when nothing can be read', clipboard.includes('Session process: usage unavailable.') && clipboard.includes('Task: '));
+    // On demand only: nothing so far (scans, refresh, stop, copy) posted a usage state; the request posts "sampling", then the result.
+    check('usage: no usage message was sent unasked by scans, refreshes or other actions', !toPage.some((m) => m.type === 'usageState'));
+    await onMessage({ type: 'usage', key: 'a:1' });
+    const us = toPage.filter((m) => m.type === 'usageState');
+    check('usage: a request answers "sampling" and then the result, for that task only', us.length === 2 && us[0].state === 'sampling' && us[1].state === 'done' && us[1].key === 'a:1' && us[1].view.sessionWhy.length > 0);
+    await onMessage({ type: 'usage', key: 'nope' });
+    check('usage: a task that is not in the list is a visible failure, not silence', toPage.at(-1).type === 'usageState' && toPage.at(-1).state === 'failed' && toPage.at(-1).message.includes('no longer in the list'));
+    await onMessage({ type: 'usage', key: 7 });
+    check('usage: a request without a text key is ignored', toPage.filter((m) => m.type === 'usageState').length === 4);
   } finally { subscriptions.forEach((x) => x.dispose()); fs.rmSync(tdir, { recursive: true, force: true }); } // clears the refresh timer, so the check can exit
 }
 
@@ -578,6 +589,150 @@ async function liveChecks(tmp) {
   check('kill: no process list means nothing is killed', res.ok === false && res.reason === 'noSnapshot');
 }
 
+// CPU, RAM and network usage of a task: parsing, the CPU delta math, unavailable states, the words, the page and the
+// on-demand (never polled) behavior. Every reading comes from stand-in data: no real process is read or touched.
+async function usageChecks() {
+  const U = require(path.join(OUT, 'procUsage.js')), P = require(path.join(OUT, 'bgTaskUsage.js')), L = require(path.join(OUT, 'bgTaskUsageLines.js'));
+  const T = JSON.parse(JSON.stringify(require(path.join(OUT, 'stringsBgTasks.js')).BG_TASK_STRINGS)), fill = require(path.join(OUT, 'l10nTable.js')).msgFill;
+  const ft = (ms) => String((BigInt(ms) + 11644473600000n) * 10000n); // Unix ms to the FILETIME text the script prints
+  const T0 = Date.UTC(2026, 5, 1, 12, 0, 0);
+  const rawProc = (p, pp, n, startMs, k0, u0, k1, u1, ws = 1048576, pv = 524288, th = 4) => ({ p, pp, n, s: ft(startMs), k0, u0, k1, u1, ws, pv, th });
+
+  // CPU math: change in kernel+user ticks (100 ns) over the real elapsed time, of one core.
+  check('usage: 500 ms of CPU in a 1000 ms window is 50.0% of one core', U.cpuPercent(1000000, 1000000, 3500000, 3500000, 1000) === 50);
+  check('usage: two cores fully busy read 200.0%, so the value can pass 100', U.cpuPercent(0, 0, 10000000, 10000000, 1000) === 200);
+  check('usage: an idle process is 0.0%', U.cpuPercent(5, 5, 5, 5, 600) === 0);
+  check('usage: a process gone at the second reading has no CPU percent, not zero', U.cpuPercent(5, 5, -1, -1, 600) === undefined);
+  check('usage: counters that went backwards or no elapsed time give no number', U.cpuPercent(9, 9, 1, 1, 600) === undefined && U.cpuPercent(1, 1, 5, 5, 0) === undefined);
+
+  // The script: integer PIDs only (nothing else can enter it), read-only cmdlets only, bounded.
+  const sc = U.usageScript(100, 200);
+  check('usage: the script carries both PIDs and reads two samples with a pause', sc.includes('$owner=100') && sc.includes('$root=200') && sc.includes('Start-Sleep') && (sc.match(/Get-CimInstance Win32_Process/g) || []).length === 2);
+  check('usage: a PID that is not a plain integer becomes 0 and no text reaches the script', U.usageScript('1;calc', 2.5).includes('$owner=0;$root=0') && !U.usageScript('1;calc', 2.5).includes('calc') && U.usageScript(NaN, -4).includes('$owner=0;$root=0'));
+  check('usage: the script only reads (no kill, set, remove or invoke) and needs no elevation', !/Stop-Process|Remove-|Set-|Invoke-|taskkill|Start-Process|RunAs/i.test(sc) && sc.includes('Get-NetTCPConnection') && sc.includes('Get-NetUDPEndpoint'));
+  check('usage: the script bounds the tree and the connection lists', sc.includes('-lt ' + U.MAX_TREE_PROCS) && sc.includes('-First ' + U.MAX_CONNS));
+
+  // Parsing.
+  check('usage parse: garbage, a missing elapsed time and non-objects are rejected', U.parseUsage('nope') === undefined && U.parseUsage('{"procs":[]}') === undefined && U.parseUsage('[1]') === undefined && U.parseUsage('null') === undefined);
+  const one = U.parseUsage(JSON.stringify({ ms: 600, cores: 8, ne: '', procs: rawProc(10, 1, 'a.exe', T0, 0, 0, 0, 0), tcp: { p: 10, st: 'Established', la: '10.0.0.2', lp: 5000, ra: '1.2.3.4', rp: 443 }, udp: [] }));
+  check('usage parse: a single item printed as a bare object is read as a one-item list', one.procs.length === 1 && one.tcp.length === 1 && one.tcp[0].rp === 443 && one.cores === 8);
+  check('usage parse: missing fields become zero or empty, never NaN', U.parseUsage('{"ms":600,"procs":[{"p":5}]}').procs[0].ws === 0 && U.parseUsage('{"ms":600,"procs":[{"p":5}]}').cores === 1);
+
+  // The view: session, task tree, connections.
+  const OWN = 100, ROOT = 200, KID = 201, OLD = 202;
+  const raw = U.parseUsage(JSON.stringify({ ms: 1000, cores: 4, ne: '', procs: [
+    rawProc(OWN, 1, 'claude.exe', T0, 0, 0, 2000000, 1000000, 300 * 1048576, 200 * 1048576, 40),
+    rawProc(ROOT, OWN, 'bash.exe', T0 + 5000, 0, 0, 1000000, 1000000, 8 * 1048576, 4 * 1048576, 3),
+    rawProc(KID, ROOT, 'node.exe', T0 + 6000, 0, 0, 5000000, 5000000, 90 * 1048576, 60 * 1048576, 12),
+    rawProc(OLD, ROOT, 'old.exe', T0 - 60000, 0, 0, 0, 0), // started before its "parent": a reused PID link, not a child
+  ], tcp: [
+    { p: KID, st: 'Established', la: '10.0.0.2', lp: 50000, ra: '93.184.216.34', rp: 443 }, { p: KID, st: 'Listen', la: '127.0.0.1', lp: 4040, ra: '0.0.0.0', rp: 0 },
+    { p: OWN, st: 'Established', la: '10.0.0.2', lp: 50001, ra: '160.79.104.10', rp: 443 }, { p: OWN, st: 'Established', la: '10.0.0.2', lp: 50002, ra: '160.79.104.10', rp: 443 }, { p: OWN, st: 'Established', la: '10.0.0.2', lp: 50003, ra: '34.1.1.1', rp: 443 },
+  ], udp: [{ p: KID, la: '0.0.0.0', lp: 5353 }, { p: OWN, la: '0.0.0.0', lp: 5355 }] }));
+  const req = { ownerPid: OWN, ownerStartMs: T0, rootPid: ROOT, rootStartMs: T0 + 5000 };
+  const v = U.buildView(raw, req, T0 + 9999, '', '');
+  check('usage view: the session process gets CPU (30.0% of one core over 1 s), RAM and threads', v.session.proc.cpuPct === 30 && v.session.proc.workingSet === 300 * 1048576 && v.session.proc.threads === 40 && v.windowMs === 1000 && v.cores === 4);
+  check('usage view: the task tree is the root and its real children; a process older than its parent is left out', v.task.procs.map((p) => p.pid).join() === ROOT + ',' + KID && !v.task.procs.some((p) => p.pid === OWN || p.pid === OLD));
+  check('usage view: tree totals add CPU (20.0 + 100.0 -> 120.0), RAM and threads', v.task.totals.cpuPct === 120 && v.task.totals.workingSet === 98 * 1048576 && v.task.totals.threads === 15 && v.task.totals.cpuTimeMs === 1200);
+  check('usage view: connections are matched by PID across the tree, the session connections are summarized', v.task.tcp.length === 2 && v.task.udp.length === 1 && v.task.tcp[0].pid === KID && v.session.tcpCount === 3 && v.session.udpCount === 1 && v.session.hosts.join() === '160.79.104.10,34.1.1.1' && v.session.hostsMore === 0);
+  const hostsMany = U.buildView({ ...raw, tcp: Array.from({ length: 12 }, (_, i) => ({ p: OWN, st: 'Established', la: 'a', lp: i, ra: '8.8.8.' + i, rp: 443 })) }, req, 0, '', '');
+  check('usage view: the session names at most ' + U.MAX_HOSTS + ' remote hosts and counts the rest', hostsMany.session.hosts.length === U.MAX_HOSTS && hostsMany.session.hostsMore === 4);
+  check('usage view: a cut connection list is flagged', U.buildView({ ...raw, tcp: Array.from({ length: U.MAX_CONNS }, () => ({ p: KID, st: 'x', la: 'a', lp: 1, ra: 'b', rp: 2 })) }, req, 0, '', '').task.truncated === true);
+  // Identity: a PID now held by another process is never given numbers.
+  const swapped = U.buildView(raw, { ...req, rootStartMs: T0 + 99999, ownerStartMs: T0 + 99999 }, 0, '', '');
+  check('usage view: a root whose start time differs is "changed", a session whose start differs is "reused": no numbers', !swapped.task && swapped.taskWhy === 'changed' && !swapped.session && swapped.sessionWhy === 'reused');
+  const vanished = U.buildView({ ...raw, procs: [] }, req, 0, '', '');
+  check('usage view: processes missing from the reading are "gone"', vanished.taskWhy === 'gone' && vanished.sessionWhy === 'gone' && !vanished.task && !vanished.session);
+  const ended = U.buildView({ ...raw, procs: raw.procs.map((p) => (p.p === KID ? { ...p, k1: -1, u1: -1 } : p)) }, req, 0, '', '');
+  check('usage view: a process that ended mid-sample has no CPU percent and the total counts only the measured ones', ended.task.procs.find((p) => p.pid === KID).cpuPct === undefined && ended.task.totals.cpuPct === 20);
+  check('usage view: a connection read failure keeps CPU and RAM and records the error', U.buildView({ ...raw, ne: 'Access denied' }, req, 0, '', '').netError === 'Access denied' && U.buildView({ ...raw, ne: 'Access denied' }, req, 0, '', '').task.totals.workingSet > 0);
+
+  // The plan: what is sampled for each kind of row, and why a part is not.
+  const alive = { kind: 'shell', process: 'alive', pid: OWN, pidState: 'running', pidIdentity: 'verified', recordedStartAt: T0, kill: { state: 'ready' }, killTarget: { pid: ROOT, startMs: T0 + 5000 } };
+  const pl = P.planUsage(alive);
+  check('usage plan: a matched shell samples its tree root and its verified session', pl.req.rootPid === ROOT && pl.req.rootStartMs === T0 + 5000 && pl.req.ownerPid === OWN && pl.taskWhy === '' && pl.sessionWhy === '' && P.needsSample(pl));
+  check('usage plan: an unmatched shell shows the Kill reason and samples only the session', ['noMatch', 'ambiguous', 'noCommand', 'noSnapshot'].every((st) => { const x = P.planUsage({ ...alive, kill: { state: st }, killTarget: undefined }); return x.req.rootPid === 0 && x.taskWhy === st && x.req.ownerPid === OWN; }));
+  check('usage plan: an agent, monitor or job is labelled shared and samples the session', ['agent', 'monitor', 'cron'].every((k) => { const x = P.planUsage({ ...alive, kind: k, kill: { state: 'notShell' } }); return x.taskWhy === 'shared' && x.req.rootPid === 0 && x.req.ownerPid === OWN; }));
+  const unverified = P.planUsage({ ...alive, pidIdentity: 'unverified', kill: { state: 'notVerified' }, killTarget: undefined });
+  check('usage plan: an unverified session is not sampled and nothing starts', unverified.req.ownerPid === 0 && unverified.req.rootPid === 0 && unverified.sessionWhy === 'notVerified' && unverified.taskWhy === 'notVerified' && !P.needsSample(unverified));
+  check('usage plan: an exited or taken-over session PID is named as such', P.planUsage({ ...alive, process: 'dead', pidState: 'exited', pidIdentity: 'gone', kill: { state: 'notVerified' } }).sessionWhy === 'gone' && P.planUsage({ ...alive, process: 'dead', pidState: 'reused', pidIdentity: 'reused', kill: { state: 'notVerified' } }).sessionWhy === 'reused');
+  check('usage plan: a ready state without a verified session or target is never sampled for the task', P.planUsage({ ...alive, killTarget: undefined }).req.rootPid === 0 && P.planUsage({ ...alive, process: 'earlier' }).req.rootPid === 0);
+
+  // Sampling: one bounded PowerShell run, failures reported, never thrown.
+  const calls = [];
+  const good = JSON.stringify({ ms: 1000, cores: 4, ne: '', procs: raw.procs.map((p) => ({ ...p })), tcp: [], udp: [] });
+  let r = await U.sampleUsage(req, '', '', async (f, a) => { calls.push([f, a]); return good; }, 'win32', () => 42);
+  check('usage sample: exactly one powershell run with no profile and the script text', r.ok && r.view.at === 42 && calls.length === 1 && calls[0][0] === 'powershell.exe' && calls[0][1].includes('-NoProfile') && calls[0][1].includes('-NonInteractive') && calls[0][1].at(-1).includes('$owner=' + OWN));
+  r = await U.sampleUsage(req, '', '', async () => { calls.push(1); return good; }, 'linux');
+  check('usage sample: another platform is a visible failure and starts nothing', !r.ok && r.reason === 'platform' && calls.length === 1);
+  r = await U.sampleUsage(req, '', '', async () => { throw new Error('timed out'); }, 'win32');
+  check('usage sample: a failing run is a failure with its reason, not a throw', !r.ok && r.reason === 'error' && r.detail.includes('timed out'));
+  r = await U.sampleUsage(req, '', '', async () => 'garbage', 'win32');
+  check('usage sample: unreadable output is a failure, not zeros', !r.ok && r.reason === 'parse');
+  const sv = U.staticView('noMatch', 'notVerified', 7);
+  check('usage: a task with nothing to read gets a static view with no numbers', !sv.task && !sv.session && sv.taskWhy === 'noMatch' && sv.at === 7 && sv.windowMs === 0);
+
+  // The words: shown in Details, copied, and put into the Kill dialog.
+  const lines = (u) => L.usageLines(u, T, fill);
+  const done = lines({ state: 'done', view: v }).join('\n');
+  check('usage text: CPU shows percent of one core, of the machine and the cumulative time', done.includes('CPU: 120.0% of one core (30.0% of the machine, 4 logical processors); CPU time since start 0:00:01.2'));
+  check('usage text: RAM, threads, a per-process line and the connection lines are shown', done.includes('RAM: working set 98.0 MB, private 64.0 MB; threads: 15') && done.includes('node.exe (PID 201): CPU 100.0%') && done.includes('TCP Established 10.0.0.2:50000 -> 93.184.216.34:443 (PID 201)') && done.includes('UDP 0.0.0.0:5353 (PID 201)') && done.includes('2 TCP, 1 UDP'));
+  check('usage text: the session shows CPU, RAM and a count with its remote hosts', done.includes('Session process claude.exe (PID 100)') && done.includes('3 TCP, 1 UDP endpoints, 2 remote hosts') && done.includes('Remote hosts: 160.79.104.10, 34.1.1.1'));
+  check('usage text: the byte count limit is said once, plainly, and no byte counts appear', (done.match(/Byte counts sent and received are unavailable without administrator rights\./g) || []).length === 1 && !/bytes (sent|received)/i.test(done.replace('Byte counts sent and received', '')));
+  const none = lines({ state: 'done', view: U.staticView('noMatch', 'notVerified', 0) }).join('\n');
+  check('usage text: no process matched says so with the reason and shows no numbers', none.includes('Task: no process matched: usage unavailable.') && none.includes('No running process below the session process matches this task.') && none.includes('Session process: usage unavailable.') && !/%|MB|KB/.test(none) && !none.includes('Byte counts'));
+  const shared = lines({ state: 'done', view: { ...v, task: undefined, taskWhy: 'shared' } }).join('\n');
+  check('usage text: an agent shows the session numbers labelled as shared by the whole session', shared.includes('shared by the whole session') && shared.includes('shared by every task and agent of the session') && shared.includes('CPU: 30.0% of one core'));
+  check('usage text: sampling and failure are visible lines', lines({ state: 'sampling' }).join() === 'Sampling usage…' && lines({ state: 'failed', message: 'boom' }).join() === 'Usage could not be sampled: boom');
+  check('usage text: a connection read failure is said, not shown as "none"', lines({ state: 'done', view: { ...v, netError: 'denied' } }).join('\n').includes('Network connections: unavailable (denied)') && !lines({ state: 'done', view: { ...v, netError: 'denied' } }).join('\n').includes('none open'));
+  const idle = lines({ state: 'done', view: { ...v, task: { ...v.task, tcp: [], udp: [] }, session: { ...v.session, tcpCount: 0, udpCount: 0 } } }).join('\n');
+  check('usage text: no open connections reads "none open"', idle.includes('Network connections: none open'));
+  const ended2 = lines({ state: 'done', view: ended }).join('\n');
+  check('usage text: a process that ended mid-sample says its CPU is unavailable', ended2.includes('(PID 201): CPU n/a'));
+  const big = { ...v, task: { ...v.task, procs: Array.from({ length: 20 }, (_, i) => ({ ...v.task.procs[0], pid: 300 + i })), tcp: Array.from({ length: 30 }, (_, i) => ({ state: 'Established', laddr: 'a', lport: i, raddr: 'b', rport: 1, pid: 1 })), udp: [] } };
+  check('usage text: long lists are cut with a "more" line', lines({ state: 'done', view: big }).join('\n').includes('… and 12 more') && lines({ state: 'done', view: big }).join('\n').includes('… and 18 more'));
+
+  // Page: a stand-in document that can find elements by their data attributes.
+  const all = [];
+  const mk = (tag) => { const e = { tag, kids: [], dataset: {}, listeners: {}, checked: false, own: '', open: false, classes: new Set(),
+    classList: { toggle: (c, on) => { on ? e.classes.add(c) : e.classes.delete(c); } },
+    append(...k) { e.kids.push(...k); }, addEventListener(t, f) { e.listeners[t] = f; },
+    get textContent() { return e.own + e.kids.map((k) => k.textContent).join('\n'); }, set textContent(x) { e.own = String(x); e.kids = []; } }; all.push(e); return e; };
+  const els = {}, posted = [], win = {};
+  const attr = (sel) => /^(\w+)\[data-(\w+)="([^"]*)"\]$/.exec(sel);
+  const context = vm.createContext({
+    document: { getElementById: (i) => (els[i] ??= mk(i)), createElement: mk, querySelectorAll: (sel) => { const m = attr(sel); return m ? all.filter((e) => e.tag === m[1] && e.dataset[m[2]] === m[3]) : []; } },
+    window: { addEventListener: (t, f) => { win[t] = f; } },
+    acquireVsCodeApi: () => ({ postMessage: (x) => posted.push(x), getState: () => undefined, setState: () => {} }),
+  });
+  vm.runInContext(/<script nonce="[^"]*">([\s\S]*?)<\/script>/.exec(require(path.join(OUT, 'bgTaskHtml.js')).bgTasksHtml())[1], context);
+  const row = { id: 'bu1', kind: 'shell', session: SID, key: 'ku:1', desc: 'usage task', project: 'demo', title: 't', current: true, dismissed: false, process: 'alive', cost: 'idle', durable: false, stale: false, dead: false, startedAt: NOW - 1000, lastKnown: false, lastAt: 0, inSubagent: false, kill: { state: 'noMatch', pids: [] }, pid: OWN, pidState: 'running', pidIdentity: 'verified', recordedStartAt: 0, actualStartAt: 0, procStartAt: 0, outMissing: false, agentId: '', ownerId: '', outFile: '', transcript: '' };
+  win.message({ data: { type: 'result', scope: 'demo', rows: [row], files: 1, unread: 0, at: NOW } });
+  check('usage page: drawing and scanning ask for no usage by themselves (nothing is polled)', !posted.some((m) => m.type === 'usage'));
+  const det = all.find((e) => e.tag === 'details');
+  det.open = true; det.listeners.toggle();
+  check('usage page: expanding Details asks the host once and shows "Sampling usage…"', posted.filter((m) => m.type === 'usage').length === 1 && posted.at(-1).key === 'ku:1' && all.find((e) => e.dataset.usage === 'ku:1').textContent.includes('Sampling usage…'));
+  const rbtn = all.find((e) => e.dataset.refreshusage === 'ku:1');
+  check('usage page: Refresh usage is disabled while sampling', rbtn.disabled === true && rbtn.textContent === 'Refresh usage');
+  win.message({ data: { type: 'usageState', key: 'ku:1', state: 'done', view: U.staticView('noMatch', 'notVerified', NOW) } });
+  const box = all.find((e) => e.dataset.usage === 'ku:1');
+  check('usage page: the result replaces "sampling", names the reason and re-enables Refresh usage', box.textContent.includes('no process matched: usage unavailable') && !box.textContent.includes('Sampling usage') && rbtn.disabled === false);
+  rbtn.listeners.click();
+  check('usage page: pressing Refresh usage asks again (a second sample), still only on the press', posted.filter((m) => m.type === 'usage').length === 2 && box.textContent.includes('Sampling usage…') && rbtn.disabled === true);
+  win.message({ data: { type: 'usageState', key: 'ku:1', state: 'failed', message: 'the process reader failed: timed out' } });
+  check('usage page: a failure is shown in words with the warning style, and Refresh is available again', box.textContent.includes('Usage could not be sampled: the process reader failed: timed out') && box.classes.has('failed') && rbtn.disabled === false);
+  det.open = false; det.listeners.toggle();
+  check('usage page: collapsing Details asks for nothing', posted.filter((m) => m.type === 'usage').length === 2);
+  win.message({ data: { type: 'result', scope: 'demo', rows: [row], files: 1, unread: 0, at: NOW + 30000 } });
+  check('usage page: a redraw after a scan shows the last reading and does not sample again', posted.filter((m) => m.type === 'usage').length === 2 && all.filter((e) => e.dataset.usage === 'ku:1').at(-1).textContent.includes('Usage could not be sampled'));
+  const html = require(path.join(OUT, 'bgTaskHtml.js')).bgTasksHtml();
+  check('usage page: the styles use theme tokens only, and the page text carries no first person', /\.usage\.failed\{color:var\(--vscode-editorWarning-foreground\)\}/.test(html) && !/#[0-9a-fA-F]{3,8}\b/.test(/\.usage[^}]*\}/.exec(html)[0]) && !/\b(I|my|we|our)\b/.test(Object.entries(T).filter(([k]) => k.startsWith('use')).map(([, x]) => x).join(' ')));
+
+  // No timer anywhere in the usage code: it runs only on a request.
+  const src = ['procUsage.js', 'bgTaskUsage.js', 'bgTaskUsageLines.js'].map((f) => fs.readFileSync(path.join(OUT, f), 'utf8')).join('\n');
+  check('usage: the usage modules start no timer or interval', !/setInterval|setTimeout/.test(src));
+}
+
 async function main() {
   parserChecks();
   const tmp = fs.mkdtempSync(path.join(process.env.CCS_TMP || os.tmpdir(), 'ccs-bgtasks-'));
@@ -585,8 +740,9 @@ async function main() {
   finally { fs.rmSync(tmp, { recursive: true, force: true }); }
   await feedChecks();
   await hostChecks();
+  await usageChecks();
   sidebarChecks();
   if (failures.length) { console.error('check_bgtasks FAILED (' + failures.length + ')\n  - ' + failures.join('\n  - ')); process.exit(1); }
-  console.log('check_bgtasks OK: start and end records, quoted records ignored, stale and orphaned labels, token attribution, incremental scan and cache, page, dead task counts, one shared worker, dismiss and restore, stop instruction, sidebar button and row counts');
+  console.log('check_bgtasks OK: start and end records, quoted records ignored, stale and orphaned labels, token attribution, incremental scan and cache, page, dead task counts, one shared worker, dismiss and restore, stop instruction, sidebar button and row counts, usage sampling (CPU delta, RAM, connections, unavailable states, on demand only)');
 }
 main().catch((e) => { console.error('check_bgtasks threw: ' + (e && e.stack || e)); process.exit(1); });

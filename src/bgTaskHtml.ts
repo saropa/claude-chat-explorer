@@ -3,6 +3,7 @@ import { randomBytes } from 'crypto';
 import { RECENT_MS } from './bgTaskScan';
 import { BG_STALE_MS } from './bgAgents';
 import { idLines } from './bgTaskIds';
+import { usageLines } from './bgTaskUsageLines';
 import { fillPlain, localizeHtml, Tr } from './l10nTable';
 import { pageStrings } from './pageStrings';
 import { WARN } from './webviewDead';
@@ -22,6 +23,8 @@ button:hover{background:var(--vscode-button-hoverBackground)}button:focus,input:
 /* Identifiers: small, monospace and selectable so they can be copied by hand; the Copy details button copies them all. */
 .ids{margin-top:4px;font-size:.9em}.ids summary{cursor:pointer;color:var(--vscode-descriptionForeground)}
 .ids div{font-family:var(--vscode-editor-font-family);overflow-wrap:anywhere;user-select:text;margin-top:2px}
+/* Usage lines keep their indent (connections, per-process lines); a failed reading uses the warning color. */
+.usage div{white-space:pre-wrap}.usage.failed{color:var(--vscode-editorWarning-foreground)}.ids button{margin-top:6px}
 /* Kill is a caution, not an error: it uses the same warning pair as the sidebar's dead task button (WARN, one place). */
 button.warn{${WARN}}button.warn:hover{filter:brightness(1.15)}.note{color:var(--vscode-editorWarning-foreground)}
 #error{color:var(--vscode-errorForeground)}
@@ -32,6 +35,12 @@ button.warn{${WARN}}button.warn:hover{filter:brightness(1.15)}.note{color:var(--
 const SCRIPT = `const vs=acquireVsCodeApi();const $=(i)=>document.getElementById(i);
 let data=null,focus=null,allP=false,scope=''; // focus: {session} limits the list to dead or probably dead tasks ('' = of every session); allP: tasks of every project, not only this window's
 const idLines=__IDLINES__;
+const usageLines=__USAGELINES__;
+// Usage readings by task key. Asked for only on a user action (expanding Details or Refresh usage): nothing here repeats on a timer.
+const usageData={};
+function fillUsage(key){document.querySelectorAll('div[data-usage="'+key+'"]').forEach((box)=>{const u=usageData[key];box.textContent='';box.classList.toggle('failed',!!u&&u.state==='failed');if(u){usageLines(u,L_BG,msgFill).forEach((t)=>box.append(el('div','',t)));}});
+document.querySelectorAll('button[data-refreshusage="'+key+'"]').forEach((b)=>{b.disabled=!!usageData[key]&&usageData[key].state==='sampling';});}
+function askUsage(key){usageData[key]={state:'sampling'};fillUsage(key);vs.postMessage({type:'usage',key});}
 const WHY={exited:L_BG.whyExited,reused:L_BG.whyReused,earlier:L_BG.whyEarlier,earlierUnverified:L_BG.whyEarlierUnverified,noFile:L_BG.whyNoFile,stale:L_BG.whyStale};
 // Why a running task has no Kill button; an agent, monitor or scheduled job runs inside the Claude process and cannot be killed from outside.
 function killNote(r){const k=r.kill||{};return k.state==='notShell'?L_BG.killNoteAgent:k.state==='notVerified'?L_BG.killNoteNotVerified:k.state==='noSnapshot'?L_BG.killNoteNoSnapshot:k.state==='noCommand'?L_BG.killNoteNoCommand:k.state==='noMatch'?L_BG.killNoteNoMatch:k.state==='ambiguous'?msgFill(L_BG.killNoteAmbiguous,(k.pids||[]).length):'';}
@@ -83,7 +92,11 @@ if(r.kill&&r.kill.state==='ready'&&r.process==='alive'&&!r.dismissed){const k=bu
 else if(r.process==='alive'&&!r.dismissed){const n=killNote(r);if(n){main.append(el('div','line note',n));}}
 const d=button(r.dismissed?L_BG.restore:L_BG.dismiss,()=>{d.disabled=true;vs.postMessage({type:r.dismissed?'restore':'dismiss',keys:[r.key]});});side.append(d);
 // Identifiers behind a fold so the main lines stay short; each is its own selectable line.
-if(r.id){const ids=el('details','ids');ids.append(el('summary','',L_BG.detailsSummary));idLines(r,L_BG,msgFill).forEach((t)=>ids.append(el('div','',t)));main.append(ids);
+if(r.id){const ids=el('details','ids');ids.append(el('summary','',L_BG.detailsSummary));idLines(r,L_BG,msgFill).forEach((t)=>ids.append(el('div','',t)));
+// Usage: read when the fold is opened by the user or Refresh usage is pressed; a redraw shows the last reading again.
+const use=el('div','usage');use.dataset.usage=r.key;ids.append(use);
+const ru=button(L_BG.refreshUsage,()=>askUsage(r.key));ru.dataset.refreshusage=r.key;ids.append(ru);fillUsage(r.key);
+ids.addEventListener('toggle',()=>{if(ids.open){askUsage(r.key);}});main.append(ids);
 const c=button(L_BG.copyDetails,()=>{c.disabled=true;c.textContent=L_BG.copyingDetails;vs.postMessage({type:'copyDetails',key:r.key});});c.dataset.details=r.key;side.append(c);}
 box.append(main,side);return box;}
 function button(text,click){const b=el('button','',text);b.type='button';b.addEventListener('click',click);return b;}
@@ -123,6 +136,7 @@ else if(m.type==='failed'){$('status').textContent='';$('error').textContent=msg
 else if(m.type==='opened'){document.querySelectorAll('button[data-id="'+m.id+'"]').forEach((b)=>{b.disabled=false;b.textContent=L_BG.openChat;});}
 else if(m.type==='killDone'){document.querySelectorAll('button[data-kill="'+m.key+'"]').forEach((b)=>{b.disabled=false;b.textContent=L_BG.killTask;});}
 else if(m.type==='stopDone'){document.querySelectorAll('button[data-stop="'+m.key+'"]').forEach((b)=>{b.disabled=false;b.textContent=L_BG.copyStop;});}
+else if(m.type==='usageState'){usageData[m.key]={state:m.state,message:m.message,view:m.view};fillUsage(m.key);}
 else if(m.type==='dismissed'||m.type==='restored'){notice(m);}
 else if(m.type==='detailsDone'){document.querySelectorAll('button[data-details="'+m.key+'"]').forEach((b)=>{b.disabled=false;b.textContent=L_BG.copyDetails;});}
 else if(m.type==='focus'){focus=m.focus;scope=m.scope||scope;allP=false;$('allprojects').checked=false;draw();window.scrollTo?.(0,0);}});
@@ -142,5 +156,5 @@ export function bgTasksHtml(tr: Tr = fillPlain): string {
 <div id="status" class="dim" role="status">${t.scanning}</div><div id="error" role="alert"></div><div id="notice" role="status"></div>
 <div id="focusbar" class="bar" hidden><span id="focustext" role="status"></span><button type="button" id="showall">${t.showAll}</button></div><div id="list"></div>
 <script nonce="${nonce}">${pageStrings('bgTasks', tr)}${limits}
-${SCRIPT.replace('__IDLINES__', () => idLines.toString())}</script></body></html>`;
+${SCRIPT.replace('__IDLINES__', () => idLines.toString()).replace('__USAGELINES__', () => usageLines.toString())}</script></body></html>`;
 }

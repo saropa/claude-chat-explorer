@@ -12,6 +12,9 @@ import { confirmModal } from './confirmModal';
 import { runProgram, takeSnapshot } from './procInfo';
 import { bgTasksHtml } from './bgTaskHtml';
 import { idLines } from './bgTaskIds';
+import { needsSample, planUsage } from './bgTaskUsage';
+import { usageLines, UsageText } from './bgTaskUsageLines';
+import { sampleUsage, staticView, UsageResult, UsageView } from './procUsage';
 import { checkOpen } from './bgTaskOpen';
 import { projectsRoot } from './files';
 import { hostTr } from './l10nHost';
@@ -94,12 +97,63 @@ export function registerBgTasks(ctx: vscode.ExtensionContext, d: BgTaskDeps): Bg
     return true;
   };
 
-  /** Copies the identifiers of one task as text lines, the same lines the tab shows. */
+  // ---- Usage (CPU, RAM, network) ----
+  // Sampled only when asked (Details expanded, Refresh usage, Copy details, the Kill dialog): there is no timer anywhere
+  // in this block. Requests run one at a time so two clicks never start two PowerShell processes together.
+  const USAGE_CACHE_MAX = 20;   // views kept for Copy details; small, and the oldest goes first
+  const USAGE_FRESH_MS = 60000; // a copy within this time of a reading reuses it instead of sampling again
+  const usageCache = new Map<string, UsageView>();
+  const usageRuns = new Map<string, Promise<UsageText>>(); // one reading per task at a time: a second click joins it
+  let usageQueue: Promise<unknown> = Promise.resolve();
+
+  /** Words for a failed reading, shown instead of numbers. */
+  const usageFailText = (r: Extract<UsageResult, { ok: false }>): string =>
+    r.reason === 'platform' ? hostTr(BG_TASK_STRINGS.useFailPlatform, r.detail) : r.reason === 'parse' ? hostTr(BG_TASK_STRINGS.useFailParse) : hostTr(BG_TASK_STRINGS.useFailError, r.detail);
+
+  /**
+   * Reads the usage of one task now. A task with nothing to read (no verified session, no matched process) answers from
+   * the reasons alone and starts no process. The row comes from the scan, never from the page. Never throws.
+   */
+  const readUsage = (key: string): Promise<UsageText> => {
+    const row = feed.result()?.rows.find((r) => r.key === key);
+    if (!row) { return Promise.resolve({ state: 'failed', message: hostTr(BG_TASK_STRINGS.taskGone) }); }
+    const plan = planUsage(row);
+    if (!needsSample(plan)) { const view = staticView(plan.taskWhy, plan.sessionWhy, Date.now()); usageCache.set(key, view); return Promise.resolve({ state: 'done', view }); }
+    const running = usageRuns.get(key);
+    if (running) { return running; }
+    const p = usageQueue.then(() => sampleUsage(plan.req, plan.taskWhy, plan.sessionWhy)).then((res): UsageText => {
+      if (!res.ok) { return { state: 'failed', message: usageFailText(res) }; }
+      usageCache.set(key, res.view);
+      if (usageCache.size > USAGE_CACHE_MAX) { usageCache.delete(usageCache.keys().next().value as string); }
+      return { state: 'done', view: res.view };
+    }).catch((e): UsageText => { d.log('background tasks usage', e); return { state: 'failed', message: (e as Error).message }; })
+      .finally(() => { usageRuns.delete(key); });
+    usageRuns.set(key, p);
+    usageQueue = p;
+    return p;
+  };
+
+  /** The usage lines of one task as text, from a recent reading when there is one; `fresh` always reads again (the Kill dialog must show the present). */
+  const usageText = async (key: string, fresh = false): Promise<string[]> => {
+    const cached = usageCache.get(key);
+    const u: UsageText = !fresh && cached && Date.now() - cached.at < USAGE_FRESH_MS ? { state: 'done', view: cached } : await readUsage(key);
+    return usageLines(u, localize(BG_TASK_STRINGS, hostTr), msgFill);
+  };
+
+  /** Page asked for a reading: tell it sampling started, then send the result or the failure. */
+  const sendUsage = async (key: string) => {
+    post({ type: 'usageState', key, state: 'sampling' });
+    const u = await readUsage(key);
+    post({ type: 'usageState', key, ...u });
+  };
+
+  /** Copies the identifiers of one task as text lines, the same lines the tab shows, followed by its usage. */
   const copyDetails = async (key: string) => {
     const row = feed.result()?.rows.find((r) => r.key === key); // the row comes from the scan, never from the page
     if (!row) { void vscode.window.showWarningMessage(hostTr(BG_TASK_STRINGS.taskGone)); return; }
     try {
-      await vscode.env.clipboard.writeText(idLines(row, localize(BG_TASK_STRINGS, hostTr), msgFill).join('\n'));
+      const text = [...idLines(row, localize(BG_TASK_STRINGS, hostTr), msgFill), ...await usageText(key)];
+      await vscode.env.clipboard.writeText(text.join('\n'));
       void vscode.window.showInformationMessage(hostTr(BG_TASK_STRINGS.detailsCopied));
     } catch (e) {
       d.log('background tasks copy', e);
@@ -152,7 +206,11 @@ export function registerBgTasks(ctx: vscode.ExtensionContext, d: BgTaskDeps): Bg
     const root = f.root;
     const cmd = root.cmd.length > CMD_SHOWN ? root.cmd.slice(0, CMD_SHOWN) + '…' : root.cmd;
     const others = f.matched.filter((p) => p.pid !== root.pid).map((p) => p.pid);
-    const detail = others.length ? hostTr(BG_TASK_STRINGS.killConfirmDetail, root.name, root.pid, cmd, others.join(', ')) : hostTr(BG_TASK_STRINGS.killConfirmDetailSingle, root.name, root.pid, cmd);
+    // What is being killed, in numbers: read now (a progress notice shows meanwhile) so the dialog is current. A failed
+    // reading is written into the dialog in words; it never blocks the kill and never shows made-up numbers.
+    const usage = (await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: hostTr(BG_TASK_STRINGS.killUsageSampling, row.id) }, () => usageText(key, true))).join('\n');
+    const usageBlock = hostTr(BG_TASK_STRINGS.killUsageHead) + '\n' + usage;
+    const detail = others.length ? hostTr(BG_TASK_STRINGS.killConfirmDetail, root.name, root.pid, cmd, others.join(', '), usageBlock) : hostTr(BG_TASK_STRINGS.killConfirmDetailSingle, root.name, root.pid, cmd, usageBlock);
     if (!await confirmModal(hostTr(BG_TASK_STRINGS.killConfirmTitle, row.desc || row.id), detail, hostTr(BG_TASK_STRINGS.killButton))) { return; }
     const res = await killConfirmed(q, { pid: root.pid, startMs: root.startMs }, { run: runProgram, snapshot: () => takeSnapshot() });
     if (res.ok) { void vscode.window.showInformationMessage(hostTr(BG_TASK_STRINGS.killDone, row.id, root.name, root.pid)); }
@@ -196,6 +254,10 @@ export function registerBgTasks(ctx: vscode.ExtensionContext, d: BgTaskDeps): Bg
         if (row) { await openChecked(row); } else { void vscode.window.showWarningMessage(hostTr(BG_TASK_STRINGS.taskGone)); }
       } catch (e) { d.log('background tasks open', e); void vscode.window.showErrorMessage(vscode.l10n.t('Could not open the session: {0}', (e as Error).message)); }
       post({ type: 'opened', id: m.id }); // puts the button back, whether or not it worked
+    } else if (m?.type === 'usage' && typeof m.key === 'string') {
+      // On demand only: the page sends this when Details is expanded or Refresh usage is pressed.
+      try { await sendUsage(m.key); }
+      catch (e) { d.log('background tasks usage', e); post({ type: 'usageState', key: m.key, state: 'failed', message: (e as Error).message }); }
     } else if (m?.type === 'copyDetails' && typeof m.key === 'string') {
       await copyDetails(m.key);
       post({ type: 'detailsDone', key: m.key }); // puts the button back, whether or not it worked
