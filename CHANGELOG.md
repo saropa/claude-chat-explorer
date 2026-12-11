@@ -35,7 +35,17 @@ at the end of this file.
 
 ## Unreleased
 
-The dead task button and the Background Tasks tab now default to the current project, use the warning color, show each task's identifiers, and stop opening blank sessions.
+Each background task's Details now show the CPU, RAM and network connections of its processes, read on demand.
+
+### Added
+
+- Added: usage in a task's Details fold, read only when the fold is opened, when "Refresh usage" is pressed, when "Copy details" is used, and when the Kill dialog opens (never on a timer). One bounded read-only PowerShell run (no administrator rights) samples the process list twice 0.6 seconds apart. For a shell task with one matched process tree it shows CPU (percent of one core and of the machine, from the change in kernel and user time over the real elapsed time, plus CPU time since start), RAM (working set and private bytes), thread count, and the tree's TCP connections (state, local to remote address and port, owning PID) and UDP endpoints. The session's Claude process shows CPU and RAM, and its connections as a count with the remote hosts. Agents, monitors and scheduled jobs show the session process numbers labelled as shared by the whole session. A task with no matched process says "no process matched: usage unavailable" with the reason and shows no numbers. Byte counts sent and received are stated as unavailable without administrator rights.
+- Added: "Copy details" includes the usage lines, and the Kill confirmation shows the usage of the process being ended, read when the dialog opens.
+- Internal: `procUsage.ts` (sampling and CPU math), `bgTaskUsage.ts` (what to sample for a row) and `bgTaskUsageLines.ts` (the text, shared by the page, the clipboard and the Kill dialog); `check_bgtasks.js` covers parsing, the CPU delta, unavailable states and on-demand behavior with stand-in data.
+
+## 1.7.1
+
+The dead task button and the Background Tasks tab now default to the current project, use the warning color, show each task's identifiers, and stop opening blank sessions. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/#v1-7-1)
 
 ### Added
 
@@ -508,100 +518,6 @@ Adds optional automatic titles, token totals, Account & Usage and more API metho
 ### Internal
 
 - Changed: dev dependency @types/node bumped from 26.6.4 to 26.6.5 (#3).
-
----
-
-## 0.37.0
-
-A public API tells other Saropa extensions which sessions read or edited a file. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-37-0)
-
-### Added
-
-- Added: a public API for other Saropa extensions. `activate` now returns `chatsForFile(path)`, the sessions that read or edited a file (id, title, edited, last used, branch), cached 30 seconds per file. The Saropa Workspace Release Board uses it to show which sessions touched a document.
-
----
-
-## 0.36.0
-
-Project Status folds one session's branches into a single row and stops repeating its state. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-36-0)
-
-### Fixed
-
-- Fixed: on the Project Status page, one session that created many worktrees no longer repeats its "Answer the question" or "Working..." state on every one of those rows. The state shows on one row only.
-
-### Updated
-
-- Changed: on the Project Status page, branches and worktrees created by the same session fold into one row titled with that session, with a collapsed "N branches" list. A branch with its own pull request, uncommitted or unpushed work, or its own need stays a separate row. Section counts and the headline count the folded row once.
-
----
-
-## 0.35.0
-
-Adds opt-in Web sessions, an Options screen and session title regeneration, and redesigns Open Work. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-35-0)
-
-### Added
-
-- Added: an Options screen ("..." menu of the view, command "Options") that edits every Saropa Chat Explorer setting. The form is built from the extension's settings list, so new settings appear automatically. Each setting has Reset to default, changes made elsewhere show live, and Web sessions still asks for its one-time consent.
-- Added: opt-in, read-only Web (cloud) sessions. Setting `saropaChatExplorer.webSessions.enabled` (default off) adds a Local | Web toggle; the Web list shows title and age, and opening one fetches its transcript on demand into a read-only Markdown tab. It uses an unofficial, undocumented Anthropic API with your Claude Code login token (read-only, never stored, refreshed or logged) and asks you to confirm once before the first call. Failures show a notice in the Web tab only. If you are signed out it says to run `claude auth login`. With the setting off there is no network call and no credential read.
-- Added: the Saropa Chat Explorer activity-bar icon shows a blue count badge of sessions waiting for you, and clears it when none are.
-- Added: a Density option in the View menu of the Open Work page. Relaxed (default) gives rows more room; Compact restores the tight layout. The choice is saved with the view.
-- Added: setting `saropaChatExplorer.search.contextLines` (1 to 4, default 1) sets how many lines of each matching snippet a search result row shows.
-- Added: an "Active" quick-filter chip with a count that shows only open chats that are running, waiting, unread or waiting on background agents.
-- Added: "Regenerate Session Titles" command and a sparkle button in the view toolbar. Pick This project or All projects, preview old and new titles first, then write; each transcript is backed up under ~/.claude/backups/session_titles first. Live sessions (active or edited in the last 5 minutes) are skipped.
-
-### Fixed
-
-- Fixed: pinned sessions are now stored per workspace instead of being shared across all VS Code projects. Existing pins are copied into each workspace the first time it is opened; after that they are independent.
-- Fixed: the orange unread dot no longer stays on the chat you are looking at. It clears when you switch to that Claude tab or refocus the window, and is not set while that tab is active in a focused window.
-
-### Updated
-
-- Changed: a waiting dot now bounces once every few seconds instead of throbbing constantly. Reduced-motion and the animate-dots setting still turn it off.
-- Changed: the Open Work page is redesigned around "do X, because Y". Needs you and Unfinished are one ranked "Your move" group, followed by In progress, Safe to remove and Everything else (which also holds chats without a branch). Each branch is two lines with a headline (Answer, Read, Fix checks on, Address review on, Merge, Commit, Push, Remove worktree, Prune), one action and a "..." popover for the details. The header reads "Next: ... · N more need you · N waiting". Chat rows open the chat on click; star and mark-read appear on hover or focus. Sort and filters share one View menu.
-- Changed: search result rows no longer show the "N hits" pill. The occurrence count is now in the tooltip of the "+N more" button.
-- Changed: the "+N more" button now sits at the right edge of the search result row.
-- Changed: user-visible "chats" wording is now "sessions".
-- Removed: the "N sessions" label above the Pinned section. It repeated the count badge on the All sessions header.
-- Changed: the session list groups are now "All Sessions" (today), "Yesterday", "This Week" (the last 7 days, not counting today or yesterday) and "Older".
-- Changed: the relative-time label on each session row is smaller.
-- Changed: the status filter moved from the view title bar to a filter row above the session list. It is a dropdown button (funnel and chevron) with a count pill when a filter is on, and a menu of statuses with counts. The Filter by Status command still works from the Command Palette.
-- Changed: the Pinned, All sessions and Archived headers share one style (normal weight, same size, no uppercase). "Archived chats" is now "Archived sessions".
-
----
-
-## 0.34.0
-
-Chats can be pinned or unpinned from row menus and Project Status. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-34-0)
-
-### Added
-
-- Added: Pin Chat and Unpin Chat commands in the chat row context menu, and a pin button next to Archive on the Project Status page. Pinned chats list first there, as they already do in the sidebar and results. Pins are stored as before.
-
----
-
-## 0.33.0
-
-Adds archive search, open-chat highlighting and a context ring replacing size chips. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/0.x/#v0-33-0)
-
-### Added
-
-- Added: "Work week (Mon-Sun)" in chats active during keeps the old this-week behavior (since Monday 00:00); "this week" stays the rolling last 7 days.
-- Added: a third search scope checkbox, Archive (off by default, remembered like the others). Off: searching does not match archived chats (the Results editor already skipped them). On: search text and filters also include archived chats, which list in the Archived section. With no search text the Archived section stays visible either way.
-- Added: tooltips on every filter dropdown and label, the search box, section headers, message pills, the Resume button and the status filter Reset link.
-- Added: the chat open in this window is highlighted in the list like the official sidebar (selection background, bold title). It follows the focused Claude tab and updates when you switch tabs; with no Claude tab focused it uses the last active tab, else the only live chat of this window.
-
-### Fixed
-
-- Fixed: a chat with two or three states at once (for example running plus background agents) showed no dot at all in the sidebar and Project status. The colors were set with inline styles, which the webview security policy blocks; they now come from CSS classes.
-
-### Updated
-
-- Changed: "this week" in chats active during is now the rolling last 7 days (was since Monday 00:00), for active and archived chats alike.
-- Changed: the search scope checkboxes read Subs, Archive, External (was Subagents, All projects), in that order. Their settings and behavior are unchanged.
-- Changed: archived chats show a dimmer title and a greyscale emoji.
-- Changed: the Archived header reads "Archived chats" in sentence case with a smaller count pill, matching the official sidebar.
-- Changed: the row size chip (Tiny, Empty, Abandoned) is replaced by a small ring that fills as the chat's context tokens grow, with a warning color at 80% and an error color at 100% or more; hover shows "136.8k of 300k tokens". New setting `saropaChatExplorer.contextRingTokens` (default 300000, minimum 10000) sets the limit and applies at once. The Tiny, Huge, Empty and Nearly full statuses and filters are unchanged.
-- Changed: the dot animation is a minor throb (scale 1.15); dots with several states cycle through their colors while throbbing; grey (idle) dots never animate.
 
 ---
 
