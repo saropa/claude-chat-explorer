@@ -192,7 +192,9 @@ The "Activity" panel under the session list (collapsible) shows Claude as a cent
 
 ## Background Tasks
 
-"Saropa Chats: Background Tasks" (in the "..." menu of the view) opens a tab that lists work started in the background by any session of any project: shell commands (also those started inside subagents), background agents, Monitor watches and scheduled (cron) jobs. Use it to find old or wasteful tasks.
+When tasks look dead, a red button above the session list reads "N dead or probably dead tasks", and each session row that owns such a task shows a red count. Click the button to list exactly those tasks, or a row's count to list that session's. A task counts when its session process is gone or it has been silent for more than 6 hours, unless it used tokens or showed other activity in the last 15 minutes. The first count appears once every session log has been read; it then refreshes about once a minute while the sidebar is visible.
+
+The same tab, also opened by "Saropa Chats: Background Tasks" (in the "..." menu of the view), lists work started in the background by any session of any project: shell commands (also those started inside subagents), background agents, Monitor watches and scheduled (cron) jobs. Use it to find old or wasteful tasks.
 
 A task is listed when its session log has a start record and no end record. That does not prove it is still running: some stops (from the UI, or when a subagent is torn down) are never written to the log.
 
@@ -205,8 +207,13 @@ Each row shows the project and session, the command or description, who started 
 | Cost unknown | Token use cannot be measured (scheduled jobs). |
 | Process running / Orphaned | Whether the session process that started the task still exists. |
 | Stale | No sign of activity for more than 6 hours. Stale tasks stay in the list. |
+| Probably dead | Counted by the red button: process gone or stale, with no recent activity. |
 
-"Open session" jumps to the session; stop the task there, since this page has no stop button. The list refreshes every 30 seconds while the tab is visible. The first opening reads every session log and shows its progress; later ones read only what is new. The purple background dot in the session list is unchanged and still stops counting a task after 6 silent hours.
+"Open session" jumps to the session. The extension never stops a task itself: for a task whose session process is running, "Copy stop instruction" puts "Stop background task <id>." on the clipboard and opens the session, ready to paste and send.
+
+"Dismiss" hides a task from the list and from the red counts, and "Dismiss all orphaned" does that for every listed task whose session process is gone. Nothing is deleted. "Undo", or "Show dismissed" followed by "Restore", brings tasks back.
+
+The list refreshes every 30 seconds while the tab is visible. The first scan reads every session log and shows its progress; later ones read only what is new. The purple background dot in the session list is unchanged and still stops counting a task after 6 silent hours.
 
 ## Claude Config
 

@@ -94,10 +94,10 @@ function rcHtml(r,op,now){if(op)return '<span class="rc">'+touchIcon(r)+slotHtml
 return '<span class="rc">'+(all.checked&&r.project?projectIcon(r):'')+pinStar(r)
 +(dc?gitIcon(r)+hugeIcon(r):'')+dgMark(r)+timeText(stamp(r),now,q&&!!r.snipAt)+touchIcon(r)+slotHtml(r)+'</span>';} /* slot last: a fixed-width column at the far right so rings and dots line up across rows; dgMark: the digest marker shows on every row that has a digest, decorated or not */
 function pinStar(r){const p=esc(L_SIDEBAR.pinned);return pins.has(r.id)?'<span class="pst" role="img" aria-label="'+p+'" data-tip="'+p+'">★</span>':'';}
-/* the meta line holds only the subagent pill, so a row without one gets no extra line */
-function metaHtml(r,now){const q=r.hits>0,sp=q&&r.snipSub!==undefined?saPill(r.snipSub,'k:snipsub'):'';
-if(!sp)return '';
-return '<div class="mt">'+sp+'</div>';}
+/* the meta line holds the dead task count and the subagent pill, so a row with neither gets no extra line */
+function metaHtml(r,now){const q=r.hits>0,sp=q&&r.snipSub!==undefined?saPill(r.snipSub,'k:snipsub'):'',dt=deadBadge(r.id);
+if(!sp&&!dt)return '';
+return '<div class="mt">'+dt+sp+'</div>';}
 function qSync(){document.body.classList.toggle('qa',!!q.value.trim());}
 /* Collapsible section headers (Account & Usage is a <details>, the other two are buttons). The extension saves each state per workspace and sends it back with 'restore'. */
 const SECS={sm:{h:'smh',b:'smb'},act:{h:'acth',b:'actb'}};

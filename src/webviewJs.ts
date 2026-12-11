@@ -18,6 +18,7 @@ import { SUM_JS } from './webviewSum';
 import { WEB_JS } from './webviewWeb';
 import { ACCT_JS } from './webviewAcct';
 import { DIGEST_JS } from './webviewDigest';
+import { DEAD_JS, DEAD_MSG } from './webviewDead';
 
 const CORE = String.raw`
 const vs=acquireVsCodeApi();const $=id=>document.getElementById(id);
@@ -87,6 +88,7 @@ if(k==='exp'){if(open.has(id)){open.delete(id);delete cnt[id];vs.postMessage({ty
 else if(k==='pin')vs.postMessage({type:'pin',id:id});
 else if(k==='resume')openId(id);
 else if(k==='read')vs.postMessage({type:'read',id:id});
+else if(k==='dead')vs.postMessage({type:'${DEAD_MSG.show}',id:id}); /* the row's red count: the task list, limited to this session */
 else if(k==='copyid')vs.postMessage({type:'copyId',id:id});
 else if(k==='handover'){if(hv[id]!=='busy'){hv[id]='busy';rerender();vs.postMessage({type:'handover',id:id,query:q.value.trim()});}}
 else if(k==='addtag')tagToggle(id);
@@ -142,6 +144,7 @@ else if(d.type==='history'){history=d.history||[];histIdx=-1;if(!history.length)
 else if(d.type==='sessions'){if(d.sn!==sn)return;sess={rows:d.rows||[],total:d.total||0,arch:d.arch||[],archTotal:d.archTotal||0};capN=d.max||capN;rerender();}
 else if(d.type==='dots'){dots=d.map||{};curId=d.cur||'';document.documentElement.classList.toggle('noanim',d.anim===false);rerender();}
 else if(d.type==='chatColors'){ccol=d.map||{};rerender();}
+else if(d.type==='${DEAD_MSG.counts}')deadSet(d);
 else if(d.type==='ctxlines'){document.documentElement.style.setProperty('--ctxl',String(d.n>=1&&d.n<=4?Math.round(d.n):1));rerender();}
 else if(d.type==='setQuery'){q.value=d.query||'';histIdx=-1;go();}
 else if(d.type==='setSort'){sortSet(d.sort);draft();if(sessOn&&!hasResults)askSess();rerender();}
@@ -167,4 +170,4 @@ vs.postMessage({type:'ready'});
 `;
 
 /* POP_JS supplies makePop (placement) for the context popover; CTX_POP_JS wires it and must follow CORE, TIP_JS and CTX_JS. */
-export const SCRIPT = SHARED_SRC + CAP_JS + RENDER + ROWS_JS + EXPAND_JS + DIGEST_JS + GIT_JS + HIST_JS + CORE + STATUS + SORT_JS + LAYOUT_JS + ARCH_JS + ADV_JS + TIP_JS + CTX_JS + POP_JS + CTX_POP_JS + TOUCH_JS + SUM_JS + WEB_JS + ACCT_JS;
+export const SCRIPT = SHARED_SRC + CAP_JS + DEAD_JS + RENDER + ROWS_JS + EXPAND_JS + DIGEST_JS + GIT_JS + HIST_JS + CORE + STATUS + SORT_JS + LAYOUT_JS + ARCH_JS + ADV_JS + TIP_JS + CTX_JS + POP_JS + CTX_POP_JS + TOUCH_JS + SUM_JS + WEB_JS + ACCT_JS;

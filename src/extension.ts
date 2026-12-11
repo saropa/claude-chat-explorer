@@ -25,7 +25,8 @@ import { generateTitleFor, regenTitles } from './regenTitlesRun';
 import { AutoTitler, autoTitleNow } from './autoTitleRun';
 import { AUTO_FALLBACK_KEY, AUTO_KEY, setAutoTitle } from './autoTitleFlag';
 import { registerClaudeConfig } from './claudeConfigPanel';
-import { registerBgTasks } from './bgTaskPanel';
+import { BgTasksUi, registerBgTasks } from './bgTaskPanel';
+import { DEAD_MSG } from './webviewDead';
 import { registerOptions } from './optionsPanel';
 import { registerKeepWarm } from './keepWarm';
 import { acctPrefsNow, affectsAcctPrefs, setAcctPref } from './acctPrefs';
@@ -101,6 +102,10 @@ class Provider implements vscode.WebviewViewProvider {
   activity?: ActivityHost['activity']; // one shape, declared in activity.ts (visibility, open state, the caption click and the settings popover)
   actions?: ArchiveActions;
   web?: WebSessions;
+  /** Dead background task counts for the sidebar, and the tab they open. Set once during activation. */
+  bgTasks?: BgTasksUi;
+  /** True while the sidebar is on screen: its counts are not refreshed otherwise. */
+  viewVisible(): boolean { return this.view?.visible === true; }
   digests?: DigestService; // digest commands and the card's digest buttons and links
   private readonly gitLive = new GitLiveService(uiExec, ghUiExec, prCache);
   private readonly work = new ChatWork({
@@ -248,7 +253,7 @@ class Provider implements vscode.WebviewViewProvider {
     view.webview.options = { enableScripts: true, localResourceRoots: [] };
     view.webview.html = html(fadeMsOf(vscode.workspace.getConfiguration('saropaChats').get('activity.fadeMs')), hostTr); // hostTr: page text in the display language
     const sub = view.webview.onDidReceiveMessage((m) => { void this.onMessage(m); });
-    view.onDidChangeVisibility(() => { if (view.visible) { this.watcher?.poke(); } this.activity?.setVisible(view.visible); });
+    view.onDidChangeVisibility(() => { if (view.visible) { this.watcher?.poke(); this.bgTasks?.sidebarShown(); } this.activity?.setVisible(view.visible); });
     view.onDidDispose(() => { sub.dispose(); this.queue.setReady(false); this.activity?.setVisible(false); if (this.view === view) { this.view = undefined; } });
     this.activity?.setVisible(view.visible);
     // The script posts 'ready' once its listener is attached; restore() runs then.
@@ -257,7 +262,9 @@ class Provider implements vscode.WebviewViewProvider {
   private async onMessage(m: any): Promise<void> {
     try {
       if (!m || typeof m !== 'object') { return; }
-      if (m.type === 'ready') { this.restore(); this.activity?.prefs?.(); this.postAcctPrefs(); this.postSmPrefs(); } // prefs: the Activity settings popover gets the current values
+      if (m.type === 'ready') { this.restore(); this.activity?.prefs?.(); this.postAcctPrefs(); this.postSmPrefs(); this.bgTasks?.sidebarShown(); } // prefs: the Activity settings popover gets the current values
+      // The dead task button (no id: every session) or a row's red count (that session). The tab opening is the visible result.
+      else if (m.type === DEAD_MSG.show) { this.bgTasks?.showDead(isSessionId(m.id) ? m.id : ''); }
       else if (m.type === 'status') { this.store.setStatuses(m.checked); }
       else if (m.type === 'draft') {
         this.store.setDraft({ ...this.store.draft, ...opts(m), sort: sortOf(m), query: String(m.query ?? '') });
@@ -585,7 +592,8 @@ export function activate(ctx: vscode.ExtensionContext): ChatExplorerApi {
   registerOptions(ctx, logErr);
   registerClaudeConfig(ctx, logErr);
   // Background Tasks tab; "Open session" resumes exactly like a click in the session list.
-  registerBgTasks(ctx, { open: (id) => provider.resume(id), log: logErr });
+  // The same registration feeds the sidebar's dead task counts, so both views share one scan.
+  provider.bgTasks = registerBgTasks(ctx, { open: (id) => provider.resume(id), log: logErr, sidebar: { post: (m) => provider.post(m), visible: () => provider.viewVisible() } });
   const autoCfg = () => vscode.workspace.getConfiguration();
   registerKeepWarm(ctx, logErr); // installs or removes the keep-warm Stop hook to match saropaChats.keepWarm.enabled
   const syncAuto = () => { void vscode.commands.executeCommand('setContext', 'saropaChats.autoTitleEnabled', autoTitleNow(ctx.globalState)); };

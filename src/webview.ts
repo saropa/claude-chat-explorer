@@ -23,6 +23,7 @@ import { fillPlain, localizeHtml, Tr } from './l10nTable';
 import { pageStrings } from './pageStrings';
 import { SIDEBAR_STRINGS } from './stringsSidebar';
 import { DIGEST_CSS } from './webviewDigest';
+import { DEAD_CSS, deadHtml } from './webviewDead';
 
 export const NAME = 'Saropa Chats';
 
@@ -37,7 +38,7 @@ export function html(fadeMs = 4000, tr: Tr = fillPlain): string {
   return `<!DOCTYPE html><html><head><meta charset="UTF-8">
 <title>${NAME}</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';">
-<style nonce="${nonce}">${CSS}${GIT_CSS}${STATUS_CSS}${SORT_CSS}${LAYOUT_CSS}${ARCH_CSS}${CAP_CSS}${ADV_CSS}${EXPAND_CSS}${ROWS_CSS}${TIP_CSS}${POP_CSS}${CTX_CSS}${TOUCH_CSS}${SUM_CSS}${WEB_CSS}${ACCT_CSS}${ACT_CSS}${SM_CSS}${DIGEST_CSS}</style></head><body>
+<style nonce="${nonce}">${CSS}${GIT_CSS}${STATUS_CSS}${SORT_CSS}${LAYOUT_CSS}${ARCH_CSS}${CAP_CSS}${ADV_CSS}${EXPAND_CSS}${ROWS_CSS}${TIP_CSS}${POP_CSS}${CTX_CSS}${TOUCH_CSS}${SUM_CSS}${WEB_CSS}${ACCT_CSS}${ACT_CSS}${SM_CSS}${DIGEST_CSS}${DEAD_CSS}</style></head><body>
 <div id="hdr"><div class="top">
 ${acctHtml(tr)}
 ${webHtml(tr)}
@@ -64,6 +65,7 @@ ${SUM_HTML}
 <datalist id="tl"></datalist>
 </div>
 <div id="frow"></div>
+${deadHtml(tr)}
 <div id="res"><div id="pin"></div><div id="list"></div><div id="arch"></div></div>
 </div></div>
 ${actHtml(tr)}

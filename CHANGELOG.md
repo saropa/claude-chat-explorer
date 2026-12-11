@@ -35,11 +35,14 @@ at the end of this file.
 
 ## Unreleased
 
-A new Background Tasks tab lists shells, agents, monitors and scheduled jobs that no session log records as ended.
+A new Background Tasks tab lists shells, agents, monitors and scheduled jobs that no session log records as ended, and the session list points out the ones that are dead or probably dead.
 
 ### Added
 
-- Added: "Saropa Chats: Background Tasks" (also in the "..." menu of the view). It lists background tasks from every session, including those started inside subagents, with their age, last activity and recent token use, marks the ones that are using tokens now or whose session process is gone, keeps old ones visible as stale, and opens the session from the row. It cannot stop a task.
+- Added: "Saropa Chats: Background Tasks" (also in the "..." menu of the view). It lists background tasks from every session, including those started inside subagents, with their age, last activity and recent token use, marks the ones that are using tokens now or whose session process is gone, keeps old ones visible as stale, and opens the session from the row. It cannot stop a task itself.
+- Added: a red "N dead or probably dead tasks" button above the session list, and a red count on each session row that owns such a task. Either one opens the matching tasks.
+- Added: "Dismiss" and "Dismiss all orphaned" in the Background Tasks tab hide tasks from the list and the counts without deleting anything; dismissed tasks can be shown and restored.
+- Added: "Copy stop instruction" for a task whose session process is running copies a sentence asking Claude to stop it and opens that session.
 
 ### Internal
 

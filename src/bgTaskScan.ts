@@ -43,6 +43,7 @@ export interface TaskRow {
   cost: CostState;
   tokens: { io: number; cache: number } | null; // null: tokens cannot be attributed to this kind of task
   stale: boolean;
+  dead: boolean; // dead or probably dead, see probablyDead()
   durable: boolean;
   schedule: string;
   fireAt?: number;
@@ -155,6 +156,8 @@ export class BgTaskScanner {
       // A monitor costs tokens only through the replies to its events.
       else if (s.kind === 'monitor') { tokens = sum(wakes.get(id) ?? [], now); }
       const burning = !!tokens && tokens.io + tokens.cache > 0;
+      const proc = procState(procs.get(file.session), s.at);
+      const stale = now - lastAt > BG_STALE_MS;
       rows.push({
         id, kind: s.kind, desc: desc || meta?.description || '', session: file.session,
         title: main?.facts.customTitle || main?.facts.aiTitle || main?.facts.lastPrompt || '',
@@ -163,10 +166,11 @@ export class BgTaskScanner {
         ownerEnded: !!file.agent && (parent?.finished === true || (ends.get(file.agent) ?? 0) >= s.at),
         finished: meta?.finished === true,
         startedAt: s.at, lastAt, lastKnown: signs.length > 0,
-        process: procState(procs.get(file.session), s.at),
+        process: proc,
         // A shell calls no model, so it is idle by nature; a cron job's runs cannot be told apart from other replies.
         cost: burning ? 'burning' : s.kind === 'cron' || (s.kind === 'agent' && !own) ? 'unknown' : 'idle',
-        tokens, stale: now - lastAt > BG_STALE_MS, durable: !!s.durable, schedule: s.schedule ?? '', fireAt: s.fireAt,
+        tokens, stale, durable: !!s.durable, schedule: s.schedule ?? '', fireAt: s.fireAt,
+        dead: probablyDead({ process: proc, stale, burning, lastAt, lastKnown: signs.length > 0 }, now),
       });
     }
     // What costs money first, then what can still be running, then the oldest.
@@ -239,6 +243,16 @@ function prune(s: FileState, now: number): void {
     if (keep.length) { s.facts.wakes[id] = keep; } else { delete s.facts.wakes[id]; }
   }
   if (now - s.mtime > PENDING_MS) { s.facts.uses.clear(); s.facts.wake = undefined; }
+}
+
+/**
+ * Dead or probably dead: the process that started the task is gone, or nothing was heard from it for the stale limit.
+ * A task that is using tokens, or showed a sign of life recently, is demonstrably active and never counts. The start
+ * record alone is not a sign of life, so a task orphaned right after its launch counts at once.
+ */
+function probablyDead(t: { process: ProcState; stale: boolean; burning: boolean; lastAt: number; lastKnown: boolean }, now: number): boolean {
+  if (t.burning || (t.lastKnown && now - t.lastAt <= RECENT_MS)) { return false; }
+  return t.process !== 'alive' || t.stale;
 }
 
 /** True when the record itself says the task is over: a timed monitor past its time, or a one-shot job past its run. */

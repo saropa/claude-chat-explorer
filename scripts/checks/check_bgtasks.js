@@ -1,17 +1,22 @@
 // Fails the build when the Background Tasks view breaks its promises: every kind of start and end record is read from
 // main and subagent logs; output that only quotes such a record is ignored; old unfinished tasks stay (marked stale);
 // the process and token labels follow the data; later scans read only new bytes; and the page draws rows as text.
-// Runs out/bgTaskScan.js, out/bgTaskParse.js and out/bgTaskHtml.js on temporary files.
+// Also: which tasks count as dead or probably dead; the sidebar button, row counts and filtered list agree on them;
+// one scan worker serves both views; dismissing is saved and reversible; and the stop instruction is copied.
+// Runs the compiled bgTask*.js and the sidebar page on temporary files, with stand-ins for vscode and the worker.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const vm = require('vm');
+const Module = require('module');
+const { createHarness } = require('./webview_harness');
 
 const ROOT = path.join(__dirname, '..', '..');
 const OUT = process.env.CCS_OUT || path.join(ROOT, 'out');
 const { BgTaskScanner, RECENT_MS } = require(path.join(OUT, 'bgTaskScan.js'));
 const { feedLine, newFacts } = require(path.join(OUT, 'bgTaskParse.js'));
 const { bgTasksHtml } = require(path.join(OUT, 'bgTaskHtml.js'));
+const { BgTaskFeed, deadCounts, taskKey } = require(path.join(OUT, 'bgTaskFeed.js'));
 const failures = [];
 const check = (what, cond) => { if (!cond) { failures.push(what); } };
 
@@ -119,9 +124,20 @@ async function scannerChecks(tmp) {
   check('scan: a shell has no token number', m.bchild?.cost === 'idle' && m.bchild.tokens === null);
   check('scan: the subagent shell names its owner, chat and project', m.bchild?.inSubagent && m.bchild.owner === 'Busy helper' && m.bchild.ownerEnded && m.bchild.title === 'Demo chat' && m.bchild.project === 'demo');
   check('scan: burning rows come first', r.rows[0].id === 'abusy');
+  check('dead: an orphaned silent task counts; a burning one and a quiet one of a live process do not', m.boldshell?.dead === true && m.abusy?.dead === false && m.bchild?.dead === false);
 
   r = await scanner.scan(undefined, NOW + RECENT_MS + 60000);
   check('scan: usage older than the window stops counting', by().abusy?.cost === 'idle' && by().abusy.tokens.io === 0);
+
+  // The same logs with no live process: recent signs of life keep a task off the count until they age out.
+  const orphaned = new BgTaskScanner({ root, sessions }, () => false);
+  const soon = Object.fromEntries((await orphaned.scan()).rows.map((x) => [x.id, x]));
+  check('dead: an orphaned task that is burning does not count; one with no sign of life does', soon.abusy?.dead === false && soon.bchild?.dead === true);
+  const later = Object.fromEntries((await orphaned.scan(undefined, NOW + 2 * RECENT_MS)).rows.map((x) => [x.id, x]));
+  check('dead: once its activity has aged out the orphaned agent counts', later.abusy?.dead === true);
+  // A live process, but silent past the stale limit.
+  const silent = Object.fromEntries((await scanner.scan(undefined, NOW + 7 * HOUR)).rows.map((x) => [x.id, x]));
+  check('dead: a stale task of a live process counts', silent.abusy?.process === 'alive' && silent.abusy.dead === true);
 
   // Unchanged files are not opened again; an appended end record in the parent closes the subagent's shell.
   const opened = [], realOpen = fs.promises.open;
@@ -177,8 +193,155 @@ function pageChecks(rows) {
   els.hide.checked = true;
   els.hide.listeners.change();
   check('page: orphaned rows can be hidden', !els.list.textContent.includes('<img src=x>'));
+  els.hide.checked = false;
+  els.hide.listeners.change();
+
+  // The filtered list a sidebar click opens: only dead tasks, with the count that was clicked in its heading.
+  const view = (r, key, o) => ({ ...r, key, dismissed: false, ...o });
+  const dead = view(rows.boldshell, 'k1', { desc: 'dead one' });
+  const elsewhere = view(rows.boldshell, 'k2', { desc: 'dead elsewhere', session: 'other', process: 'dead' });
+  const running = view(rows.bchild, 'k3', { desc: 'live one' });
+  const result = (list) => win.message({ data: { type: 'result', rows: list, files: 2, unread: 0, at: NOW } });
+  result([dead, elsewhere, running]);
+  win.message({ data: { type: 'focus', focus: { session: '' } } });
+  check('page: the filtered list holds exactly the dead tasks', els.focustext.textContent === '2 dead or probably dead tasks' && els.list.textContent.includes('dead one') && els.list.textContent.includes('dead elsewhere') && !els.list.textContent.includes('live one'));
+  check('page: counted tasks are marked probably dead', els.list.textContent.includes('Probably dead'));
+  win.message({ data: { type: 'focus', focus: { session: SID } } });
+  check('page: a row count shows that session only', els.focustext.textContent === '1 dead or probably dead task in this session' && !els.list.textContent.includes('dead elsewhere'));
+  els.showall.listeners.click();
+  check('page: Show all tasks lifts the filter', els.focusbar.hidden === true && els.list.textContent.includes('live one'));
+
+  const buttons = (e) => [...(e.tag === 'button' ? [e] : []), ...e.kids.flatMap(buttons)];
+  const press = (label) => { const b = buttons(els.list).find((x) => x.textContent === label); b?.listeners.click(); return b; };
+  result([running]);
+  const stopButton = press('Copy stop instruction');
+  check('page: a task of a running process offers the stop instruction', posted.at(-1).type === 'stop' && posted.at(-1).key === 'k3' && stopButton.disabled === true);
+  result([elsewhere]);
+  check('page: an orphaned task offers no stop instruction', !buttons(els.list).some((x) => x.textContent === 'Copy stop instruction'));
+  press('Dismiss');
+  check('page: Dismiss posts that task', posted.at(-1).type === 'dismiss' && posted.at(-1).keys.join() === 'k2');
+  result([dead, elsewhere, running]);
+  els.dismissall.listeners.click();
+  check('page: Dismiss all orphaned takes only orphaned tasks', els.dismissall.textContent === 'Dismiss all orphaned (2)' && posted.at(-1).keys.sort().join() === 'k1,k2');
+  win.message({ data: { type: 'dismissed', keys: ['k1', 'k2'] } });
+  buttons(els.notice).find((x) => x.textContent === 'Undo').listeners.click();
+  check('page: a dismiss is confirmed and can be undone', els.notice.textContent.includes('Dismissed 2 tasks.') && posted.at(-1).type === 'restore' && posted.at(-1).keys.join() === 'k1,k2');
+  result([{ ...dead, dismissed: true }, running]);
+  check('page: a dismissed task leaves the list but is counted as dismissed', !els.list.textContent.includes('dead one') && els.gonetext.textContent === 'Show dismissed (1)' && els.gonebox.hidden === false);
+  els.showgone.checked = true;
+  els.showgone.listeners.change();
+  press('Restore');
+  check('page: dismissed tasks can be shown and restored', els.list.textContent.includes('dead one') && posted.at(-1).type === 'restore' && posted.at(-1).keys.join() === 'k1');
+
   win.message({ data: { type: 'failed', message: 'boom' } });
   check('page: a failed scan is shown', els.error.textContent.includes('boom'));
+}
+
+/** A stand-in scan worker: records what it is asked and lets the check answer. */
+function fakeWorker() {
+  const w = { on: (t, f) => { w[t] = f; }, asked: 0, postMessage: () => { w.asked++; }, terminate: () => { w.ended = true; } };
+  return w;
+}
+/** Two dead tasks of one session, one of another, and one that is not dead. */
+const scanned = (at) => ({ type: 'result', files: 1, unread: 0, at, rows: [
+  { id: 'a', startedAt: 1, session: SID, kind: 'shell', dead: true },
+  { id: 'b', startedAt: 1, session: SID, kind: 'cron', dead: true },
+  { id: 'c', startedAt: 1, session: 'other', kind: 'shell', dead: true },
+  { id: 'd', startedAt: 1, session: SID, kind: 'shell', dead: false },
+] });
+
+async function feedChecks() {
+  let saved = [], spawned = 0;
+  const workers = [], got = [];
+  const feed = new BgTaskFeed(() => { spawned++; workers.push(fakeWorker()); return workers.at(-1); }, { get: () => saved, set: async (k) => { saved = k; } }, () => {});
+  feed.listen((m) => got.push(m));
+  feed.scan();
+  feed.scan();
+  check('feed: both views share one worker', spawned === 1 && workers[0].asked === 2);
+  workers[0].message(scanned(NOW));
+  let c = deadCounts(feed.result().rows);
+  check('feed: counts each dead task once, per session and in total', c.total === 3 && c.sessions[SID] === 2 && c.sessions.other === 1);
+  await feed.dismiss([taskKey({ id: 'a', startedAt: 1 })]);
+  c = deadCounts(got.at(-1).rows);
+  check('feed: a dismissed task is saved, flagged and no longer counted', saved.join() === 'a:1' && c.total === 2 && c.sessions[SID] === 1 && got.at(-1).rows.length === 4);
+  await feed.restore(['a:1']);
+  check('feed: restoring counts it again', saved.length === 0 && deadCounts(got.at(-1).rows).total === 3);
+  workers[0].error(new Error('crash'));
+  feed.scan();
+  check('feed: a crashed worker is reported and replaced', got.some((m) => m.type === 'failed') && spawned === 2);
+  feed.dispose();
+  check('feed: dispose ends the worker', workers[1].ended === true);
+}
+
+/** The host side with a stand-in vscode: sidebar counts, the tab filter, the stop instruction and dismissing. */
+async function hostChecks() {
+  const shown = [], toSidebar = [], toPage = [], opened = [], subscriptions = [], state = {};
+  let clipboard = '', onMessage, panels = 0;
+  const fill = (m, ...a) => m.replace(/\{(\d)\}/g, (all, i) => a[i] ?? all);
+  const say = (m) => { shown.push(m); return Promise.resolve(); };
+  const vscode = {
+    l10n: { t: fill }, ViewColumn: { Active: -1 },
+    env: { clipboard: { writeText: async (t) => { clipboard = t; } } },
+    commands: { registerCommand: () => ({ dispose() {} }) },
+    window: {
+      showInformationMessage: say, showWarningMessage: say, showErrorMessage: say,
+      createWebviewPanel: () => { panels++; return { visible: true, reveal() {}, dispose() {}, onDidChangeViewState: () => ({ dispose() {} }), onDidDispose() {},
+        webview: { onDidReceiveMessage: (f) => { onMessage = f; return { dispose() {} }; }, postMessage: async (m) => { toPage.push(m); } } }; },
+    },
+  };
+  const load = Module._load;
+  Module._load = function (request, ...rest) { return request === 'vscode' ? vscode : load.call(this, request, ...rest); };
+  let registerBgTasks;
+  try { ({ registerBgTasks } = require(path.join(OUT, 'bgTaskPanel.js'))); } finally { Module._load = load; }
+  const worker = fakeWorker();
+  const ctx = { subscriptions, globalState: { get: (k, d) => state[k] ?? d, update: async (k, v) => { state[k] = v; } } };
+  const ui = registerBgTasks(ctx, { open: async (id) => { opened.push(id); }, log: () => {}, spawn: () => worker, sidebar: { post: (m) => toSidebar.push(m), visible: () => true } });
+  try {
+    ui.sidebarShown();
+    check('host: showing the sidebar starts a scan and says nothing yet', worker.asked === 1 && toSidebar.length === 0);
+    worker.message(scanned(Date.now()));
+    check('host: the sidebar gets the counts', toSidebar.at(-1).type === 'deadTasks' && toSidebar.at(-1).total === 3);
+    ui.showDead(SID);
+    await onMessage({ type: 'ready' });
+    check('host: the tab opens filtered, with the same result', panels === 1 && toPage.some((m) => m.type === 'focus' && m.focus.session === SID) && toPage.some((m) => m.type === 'result' && m.rows.length === 4));
+    ui.showDead('');
+    check('host: a second click reuses the tab and changes its filter', panels === 1 && toPage.some((m) => m.type === 'focus' && m.focus.session === ''));
+    await onMessage({ type: 'stop', key: 'a:1' });
+    check('host: the stop instruction is copied, the session opened and both confirmed', clipboard === 'Stop background task a.' && opened.join() === SID && shown.at(-1).includes('Stop instruction copied') && toPage.at(-1).type === 'stopDone');
+    await onMessage({ type: 'stop', key: 'b:1' });
+    check('host: a scheduled job gets its own sentence', clipboard === 'Delete scheduled job b.');
+    await onMessage({ type: 'stop', key: 'nope' });
+    check('host: an unknown task is answered, not copied', clipboard === 'Delete scheduled job b.' && shown.at(-1).includes('no longer in the list'));
+    await onMessage({ type: 'dismiss', keys: ['a:1', 7] });
+    check('host: dismissing is persisted, confirmed and lowers the sidebar count', state['saropaChats.dismissedBgTasks'].join() === 'a:1' && toPage.at(-1).type === 'dismissed' && toSidebar.at(-1).total === 2);
+    await onMessage({ type: 'restore', keys: ['a:1'] });
+    check('host: restoring raises it again', toSidebar.at(-1).total === 3 && toPage.at(-1).type === 'restored');
+  } finally { subscriptions.forEach((x) => x.dispose()); } // clears the refresh timer, so the check can exit
+}
+
+/** The sidebar page: the red button, the row counts and what a click on each sends. */
+function sidebarChecks() {
+  const H = createHarness({ page: require(path.join(OUT, 'webview.js')).html(), name: 'sidebar', width: 400 });
+  const { els, run, deliver, posted } = H;
+  H.start();
+  run('{const real=patch;patch=function(el,h){el.innerHTML=h;return real(el,h);};}', 'wrap patch');
+  const wrap = els.get('deadw'), list = els.get('list');
+  check('sidebar: the button is hidden before any count', wrap.hidden === true);
+  deliver({ type: 'restore', max: 500, state: { query: '', results: [], searched: '', subs: true, when: 'any', sort: 'time' }, history: [] });
+  deliver({ type: 'sessions', sn: 0, rows: [{ id: SID, title: 'Owner', hits: 0, last: NOW, snippet: '', ranges: [], score: 0, project: 'p' }], total: 1, arch: [], archTotal: 0, max: 500 });
+  deliver({ type: 'deadTasks', total: 3, sessions: { [SID]: 2 } });
+  check('sidebar: the button shows the total', wrap.hidden === false && els.get('deadt').textContent === '3 dead or probably dead tasks');
+  check('sidebar: the owning row shows its count as a button', /<button type="button" class="dtc" data-a="dead" aria-label="2 dead or probably dead tasks in this session"/.test(list.innerHTML));
+  els.get('deadb')._l.click[0]();
+  check('sidebar: the button asks for the whole list', posted.at(-1).type === 'showDeadTasks' && posted.at(-1).id === undefined);
+  const row = { dataset: { id: SID } }, badge = { dataset: { a: 'dead' } };
+  list._l.click[0]({ target: { closest: (sel) => (sel === '.r' ? row : sel === '[data-a]' ? badge : null) }, stopPropagation() {} });
+  check('sidebar: a row count asks for that session and does not open the chat', posted.at(-1).type === 'showDeadTasks' && posted.at(-1).id === SID && !posted.some((p) => p.type === 'open'));
+  deliver({ type: 'deadTasks', total: 1, sessions: {} });
+  check('sidebar: one task reads in the singular', els.get('deadt').textContent === '1 dead or probably dead task');
+  deliver({ type: 'deadTasks', total: 0, sessions: {} });
+  check('sidebar: at zero the button and the row counts go away', wrap.hidden === true && !list.innerHTML.includes('class="dtc"'));
+  H.errors.forEach((e) => failures.push('sidebar: ' + e));
 }
 
 async function main() {
@@ -186,7 +349,10 @@ async function main() {
   const tmp = fs.mkdtempSync(path.join(process.env.CCS_TMP || os.tmpdir(), 'ccs-bgtasks-'));
   try { pageChecks(await scannerChecks(tmp)); }
   finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  await feedChecks();
+  await hostChecks();
+  sidebarChecks();
   if (failures.length) { console.error('check_bgtasks FAILED (' + failures.length + ')\n  - ' + failures.join('\n  - ')); process.exit(1); }
-  console.log('check_bgtasks OK: start and end records, quoted records ignored, stale and orphaned labels, token attribution, incremental scan and cache, page');
+  console.log('check_bgtasks OK: start and end records, quoted records ignored, stale and orphaned labels, token attribution, incremental scan and cache, page, dead task counts, one shared worker, dismiss and restore, stop instruction, sidebar button and row counts');
 }
 main().catch((e) => { console.error('check_bgtasks threw: ' + (e && e.stack || e)); process.exit(1); });

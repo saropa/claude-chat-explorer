@@ -1,12 +1,12 @@
 /**
- * Text of the Background Tasks page: page global L_BG. Wording rule: the logs only show that no end was recorded, so no
- * string may say a task "is running".
+ * Text of the Background Tasks page and of the sidebar's dead task button and counts: page global L_BG. Wording rule:
+ * the logs only show that no end was recorded, so no string may say a task "is running", or that it is certainly dead.
  */
 export const BG_TASK_STRINGS = {
   title: 'Saropa Chats: Background Tasks',
   heading: 'Background Tasks',
   intro: 'Tasks from every session that have a start record and no end record. A missing end record does not prove that a task is still running: some stops are never written to the log.',
-  howToStop: 'This page cannot stop a task. Open the session and stop it there.',
+  howToStop: 'This page cannot stop a task itself. For a task whose session process is running, copy the stop instruction and send it in that session. Dismissing a task only hides it; nothing is deleted.',
   refresh: 'Refresh',
   hideDead: 'Hide tasks whose session process is gone',
   scanning: 'Reading session logs…',
@@ -60,4 +60,36 @@ export const BG_TASK_STRINGS = {
   minutes: '{0} min',
   hours: '{0} h',
   days: '{0} d',
+  // Dead or probably dead tasks: the sidebar button and row counts, and the filtered list they open.
+  deadOne: '{0} dead or probably dead task',
+  deadMany: '{0} dead or probably dead tasks',
+  deadSessionOne: '{0} dead or probably dead task in this session',
+  deadSessionMany: '{0} dead or probably dead tasks in this session',
+  deadButtonTip: 'Show these tasks',
+  deadChip: 'Probably dead',
+  deadChipTip: 'The session process is gone or the task has been silent for more than {0} hours, and no recent activity was seen.',
+  noDead: 'No dead or probably dead tasks here.',
+  showAll: 'Show all tasks',
+  // Stop instruction: the first two are pasted into the session for Claude to act on.
+  stopTask: 'Stop background task {0}.',
+  stopCron: 'Delete scheduled job {0}.',
+  copyStop: 'Copy stop instruction',
+  copying: 'Copying…',
+  stopCopied: 'Stop instruction copied. Paste it into the session and send it.',
+  stopCopiedNotOpened: 'Stop instruction copied, but the session could not be opened: {0}',
+  copyFailed: 'Could not copy the stop instruction: {0}',
+  taskGone: 'That task is no longer in the list.',
+  // Dismissing.
+  dismiss: 'Dismiss',
+  dismissOrphans: 'Dismiss all orphaned ({0})',
+  restore: 'Restore',
+  restoreAll: 'Restore all',
+  undo: 'Undo',
+  showDismissed: 'Show dismissed ({0})',
+  dismissedGroup: 'Dismissed',
+  dismissedOne: 'Dismissed {0} task.',
+  dismissedMany: 'Dismissed {0} tasks.',
+  restoredOne: 'Restored {0} task.',
+  restoredMany: 'Restored {0} tasks.',
+  saveFailed: 'Could not save the dismissed tasks: {0}',
 } as const;

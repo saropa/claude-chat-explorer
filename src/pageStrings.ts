@@ -23,10 +23,11 @@ const MESSAGE_TABLES: readonly string[] = ['ERR', 'REASON', 'HINT'];
 
 /**
  * The pages and what each one holds. The sidebar includes ACT because the Activity section runs inside it, and REASON
- * because a card's Git section shows evidence text and review words that also feed the status page.
+ * because a card's Git section shows evidence text and review words that also feed the status page, and BG for the dead
+ * background task button and row counts.
  */
 export const PAGE_TABLES = {
-  sidebar: ['SHARED', 'SIDEBAR', 'ACT', 'ERR', 'REASON', 'NOTE', 'HINT'],
+  sidebar: ['SHARED', 'SIDEBAR', 'ACT', 'ERR', 'REASON', 'NOTE', 'HINT', 'BG'],
   status: ['SHARED', 'STATUS', 'REASON', 'ERR'],
   activity: ['ACT'],
   options: ['OPT'],
