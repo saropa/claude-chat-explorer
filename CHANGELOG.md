@@ -33,22 +33,15 @@ at the end of this file.
 
 ---
 
-## Unreleased
+## 1.7.1
 
-Each background task's Details now show the CPU, RAM and network connections of its processes, read on demand.
+Each background task's Details now show the CPU, RAM and network connections of its processes, read on demand. The dead task button and the Background Tasks tab now default to the current project, use the warning color, show each task's identifiers, and stop opening blank sessions. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/#v1-7-1)
 
 ### Added
 
 - Added: usage in a task's Details fold, read only when the fold is opened, when "Refresh usage" is pressed, when "Copy details" is used, and when the Kill dialog opens (never on a timer). One bounded read-only PowerShell run (no administrator rights) samples the process list twice 0.6 seconds apart. For a shell task with one matched process tree it shows CPU (percent of one core and of the machine, from the change in kernel and user time over the real elapsed time, plus CPU time since start), RAM (working set and private bytes), thread count, and the tree's TCP connections (state, local to remote address and port, owning PID) and UDP endpoints. The session's Claude process shows CPU and RAM, and its connections as a count with the remote hosts. Agents, monitors and scheduled jobs show the session process numbers labelled as shared by the whole session. A task with no matched process says "no process matched: usage unavailable" with the reason and shows no numbers. Byte counts sent and received are stated as unavailable without administrator rights.
 - Added: "Copy details" includes the usage lines, and the Kill confirmation shows the usage of the process being ended, read when the dialog opens.
 - Internal: `procUsage.ts` (sampling and CPU math), `bgTaskUsage.ts` (what to sample for a row) and `bgTaskUsageLines.ts` (the text, shared by the page, the clipboard and the Kill dialog); `check_bgtasks.js` covers parsing, the CPU delta, unavailable states and on-demand behavior with stand-in data.
-
-## 1.7.1
-
-The dead task button and the Background Tasks tab now default to the current project, use the warning color, show each task's identifiers, and stop opening blank sessions. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/#v1-7-1)
-
-### Added
-
 - Added: "Kill task" for a shell task in the Background Tasks tab. It appears only when the session process is verified and exactly one process tree below it carries the task's command text and started at or just before the task's launch; a modal confirmation names the task, process, PID and full command line, then `taskkill /PID <n> /T /F` ends the tree, the end is re-checked and the list rescans. The target is matched again right before the kill. The Claude process itself and anything outside its descendants is never a target. With zero or several matches the row says why and keeps "Copy stop instruction"; agents, monitors and scheduled jobs say they cannot be killed from outside.
 - Added: the Details fold shows the evidence for a verdict: "Task launched <time>; session process started <time>", whether the PID's start time was verified, a PID now held by a different process, a shell's found OS PID, and an output file that is missing on disk.
 - Added: "Dismiss all orphaned" and any other multi-task dismiss ask first in a modal dialog with the count, like the bulk archive. The two share one confirmation helper (`confirmModal`).
