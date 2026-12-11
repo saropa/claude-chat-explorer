@@ -4,6 +4,7 @@
   "viewsContainer.saropaChats.title": "Saropa Chats",
   "view.saropaChats.view.name": "Saropa Chats",
   "command.saropaChats.claudeConfig.title": "Saropa Chats: Claude Config",
+  "command.saropaChats.backgroundTasks.title": "Saropa Chats: Background Tasks",
   "command.saropaChats.activityRefreshSpeed.title": "Refresh Speed...",
   "command.saropaChats.activityFadeSpeed.title": "Fade Speed...",
   "command.saropaChats.activityAllChats.title": "All Chats",

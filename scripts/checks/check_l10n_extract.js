@@ -251,16 +251,18 @@ check('the ChatWork pin rejects a construction without the translator', !chatWor
 const tables = {
   ...require(path.join(OUT, 'stringsSidebar.js')), ...require(path.join(OUT, 'stringsStatus.js')),
   ...require(path.join(OUT, 'stringsPanels.js')), ...require(path.join(OUT, 'stringsErrors.js')),
+  ...require(path.join(OUT, 'stringsBgTasks.js')),
 };
 // A probe entry in each table: compiled tables are plain objects, so the check can add one and remove it again.
 const PROBE = 'Probe </script> "{0}"';
-const probed = ['SIDEBAR_STRINGS', 'STATUS_STRINGS', 'ACTIVITY_STRINGS', 'OPTIONS_STRINGS', 'CONFIG_STRINGS', 'ERROR_STRINGS'];
+const probed = ['SIDEBAR_STRINGS', 'STATUS_STRINGS', 'ACTIVITY_STRINGS', 'OPTIONS_STRINGS', 'CONFIG_STRINGS', 'ERROR_STRINGS', 'BG_TASK_STRINGS'];
 for (const n of probed) { tables[n].zzProbe = `${n} ${PROBE}`; }
 const { html } = require(path.join(OUT, 'webview.js'));
 const { openWorkHtml } = require(path.join(OUT, 'openWorkHtml.js'));
 const { activityHtml, browserPage } = require(path.join(OUT, 'activityHtml.js'));
 const { optionsHtml } = require(path.join(OUT, 'optionsHtml.js'));
 const { configHtml } = require(path.join(OUT, 'claudeConfigHtml.js'));
+const { bgTasksHtml } = require(path.join(OUT, 'bgTaskHtml.js'));
 const browserArgs = { title: 't', fadeMs: 1000, subtitle: 's', lost: 'l', focus: { sent: 'a', done: 'b', failed: 'c' } };
 const pages = [
   ['sidebar', (tr) => html(4000, tr), 'SIDEBAR_STRINGS'],
@@ -269,6 +271,7 @@ const pages = [
   ['browser', (tr) => browserPage(browserArgs, tr), 'ACTIVITY_STRINGS'],
   ['options', (tr) => optionsHtml([], {}, tr), 'OPTIONS_STRINGS'],
   ['config', (tr) => configHtml({ global: { facts: [], findings: [] } }, tr), 'CONFIG_STRINGS'],
+  ['bgTasks', (tr) => bgTasksHtml(tr), 'BG_TASK_STRINGS'],
 ];
 for (const [name, build, table] of pages) {
   const page = build(pseudo);

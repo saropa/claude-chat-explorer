@@ -5,6 +5,7 @@
  * No vscode import.
  */
 import { fillPlain, localize, msgFill, msgMatch, msgPlural, Table, Tr } from './l10nTable';
+import { BG_TASK_STRINGS } from './stringsBgTasks';
 import { ERROR_STRINGS } from './stringsErrors';
 import { ACTIVITY_STRINGS, CONFIG_STRINGS, OPTIONS_STRINGS } from './stringsPanels';
 import { HINT_STRINGS, NOTE_STRINGS, SHARED_STRINGS, SIDEBAR_STRINGS } from './stringsSidebar';
@@ -14,7 +15,7 @@ import { STATUS_REASON_STRINGS, STATUS_STRINGS } from './stringsStatus';
 const TABLES: Record<string, Table> = {
   SHARED: SHARED_STRINGS, SIDEBAR: SIDEBAR_STRINGS, STATUS: STATUS_STRINGS, REASON: STATUS_REASON_STRINGS,
   ACT: ACTIVITY_STRINGS, OPT: OPTIONS_STRINGS, CFG: CONFIG_STRINGS, ERR: ERROR_STRINGS,
-  NOTE: NOTE_STRINGS, HINT: HINT_STRINGS,
+  NOTE: NOTE_STRINGS, HINT: HINT_STRINGS, BG: BG_TASK_STRINGS,
 };
 
 // Tables whose English values are messages that arrive as data and are translated where shown.
@@ -30,6 +31,7 @@ export const PAGE_TABLES = {
   activity: ['ACT'],
   options: ['OPT'],
   config: ['CFG'],
+  bgTasks: ['BG'],
 } as const;
 
 export type PageName = keyof typeof PAGE_TABLES;

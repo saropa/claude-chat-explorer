@@ -62,6 +62,7 @@ try {
   const { optionsHtml } = require(path.join(OUT, 'optionsHtml.js'));
   const { parseSchema } = require(path.join(OUT, 'optionsForm.js'));
   const { configHtml } = require(path.join(OUT, 'claudeConfigHtml.js'));
+  const { bgTasksHtml } = require(path.join(OUT, 'bgTaskHtml.js'));
   const { analyse } = require(path.join(OUT, 'claudeConfig.js'));
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   const entries = parseSchema(pkg.contributes.configuration.properties);
@@ -79,6 +80,7 @@ try {
     ['browser', () => browserPage(browserArgs, hostileTr)],
     ['options', () => optionsHtml(entries, values, hostileTr)],
     ['config', () => configHtml(report, hostileTr)],
+    ['bgTasks', () => bgTasksHtml(hostileTr)],
   ];
   for (const [name, build] of pages) {
     let page = '';
@@ -90,7 +92,7 @@ try {
     const scripts = [...page.matchAll(/<script nonce="[^"]*">([\s\S]*?)<\/script>/g)].map((m) => m[1]);
     scripts.forEach((s, i) => { try { new vm.Script(s); } catch (e) { failures.push(`${name}: script ${i} does not parse: ${e.message}`); } });
     // Start-up only for the pages no page check drives; the browser page needs a live server (check_browser.js).
-    if (['options', 'config'].includes(name)) {
+    if (['options', 'config', 'bgTasks'].includes(name)) {
       const h = createHarness({ page, name: 'hostile-' + name });
       h.start();
       h.errors.forEach((e) => failures.push(`${name}: start-up: ${e}`));

@@ -35,7 +35,11 @@ at the end of this file.
 
 ## Unreleased
 
-Developer tooling only: the source code can now be linted.
+A new Background Tasks tab lists shells, agents, monitors and scheduled jobs that no session log records as ended.
+
+### Added
+
+- Added: "Saropa Chats: Background Tasks" (also in the "..." menu of the view). It lists background tasks from every session, including those started inside subagents, with their age, last activity and recent token use, marks the ones that are using tokens now or whose session process is gone, keeps old ones visible as stale, and opens the session from the row. It cannot stop a task.
 
 ### Internal
 

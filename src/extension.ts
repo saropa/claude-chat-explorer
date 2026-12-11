@@ -25,6 +25,7 @@ import { generateTitleFor, regenTitles } from './regenTitlesRun';
 import { AutoTitler, autoTitleNow } from './autoTitleRun';
 import { AUTO_FALLBACK_KEY, AUTO_KEY, setAutoTitle } from './autoTitleFlag';
 import { registerClaudeConfig } from './claudeConfigPanel';
+import { registerBgTasks } from './bgTaskPanel';
 import { registerOptions } from './optionsPanel';
 import { registerKeepWarm } from './keepWarm';
 import { acctPrefsNow, affectsAcctPrefs, setAcctPref } from './acctPrefs';
@@ -583,6 +584,8 @@ export function activate(ctx: vscode.ExtensionContext): ChatExplorerApi {
       { webviewOptions: { retainContextWhenHidden: true } }));
   registerOptions(ctx, logErr);
   registerClaudeConfig(ctx, logErr);
+  // Background Tasks tab; "Open session" resumes exactly like a click in the session list.
+  registerBgTasks(ctx, { open: (id) => provider.resume(id), log: logErr });
   const autoCfg = () => vscode.workspace.getConfiguration();
   registerKeepWarm(ctx, logErr); // installs or removes the keep-warm Stop hook to match saropaChats.keepWarm.enabled
   const syncAuto = () => { void vscode.commands.executeCommand('setContext', 'saropaChats.autoTitleEnabled', autoTitleNow(ctx.globalState)); };

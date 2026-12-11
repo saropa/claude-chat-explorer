@@ -190,6 +190,24 @@ A section at the top of the sidebar, closed until opened, laid out like the nati
 
 The "Activity" panel under the session list (collapsible) shows Claude as a center circle with eight groups around it: Chat, Memory, Files, Terminal, Web, Agents, Connect and Control. When the current chat gets a new message, the line of its group flashes and fades back over a few seconds; thinking flashes the center. Old messages are not replayed when you open or switch chats. With reduced motion on, the flash is a brief brightness change with no animation. The gear button at the right end of the Activity header opens its settings: refresh speed and fade-out speed (Slow, Medium or Fast), an All chats checkbox (follow every live chat in this project, each in its own color), and Open in browser. The Activity panel and its browser view show only sessions of the current project (the open workspace folders, the same rule as the session list); sessions of other projects are not followed, drawn, counted or named, also while the list shows all projects. With no folder open, nothing is followed.
 
+## Background Tasks
+
+"Saropa Chats: Background Tasks" (in the "..." menu of the view) opens a tab that lists work started in the background by any session of any project: shell commands (also those started inside subagents), background agents, Monitor watches and scheduled (cron) jobs. Use it to find old or wasteful tasks.
+
+A task is listed when its session log has a start record and no end record. That does not prove it is still running: some stops (from the UI, or when a subagent is torn down) are never written to the log.
+
+Each row shows the project and session, the command or description, who started it, its age and last activity, and these labels:
+
+| Label | Meaning |
+|---|---|
+| Burning tokens | An agent, or the replies to a monitor's events, used tokens in the last 15 minutes. |
+| Idle | No token use can be attributed to it in the last 15 minutes. A shell command uses no tokens itself. |
+| Cost unknown | Token use cannot be measured (scheduled jobs). |
+| Process running / Orphaned | Whether the session process that started the task still exists. |
+| Stale | No sign of activity for more than 6 hours. Stale tasks stay in the list. |
+
+"Open session" jumps to the session; stop the task there, since this page has no stop button. The list refreshes every 30 seconds while the tab is visible. The first opening reads every session log and shows its progress; later ones read only what is new. The purple background dot in the session list is unchanged and still stops counting a task after 6 silent hours.
+
 ## Claude Config
 
 "Saropa Chats: Claude Config" (in the "..." menu of the view) opens a read-only tab. It lists your global (`~/.claude`) and project Claude Code configuration (CLAUDE.md, settings, permissions, hooks, MCP servers, rules, skills, agents, commands) with findings by category: bloat, duplication, redundancy, gaps, opportunities and risks. It also shows the chat retention setting `cleanupPeriodDays`. "Copy for AI" copies a secret-free Markdown version.
@@ -262,6 +280,7 @@ One page answers: what is still open in this repository, and what do I do to clo
 | Saropa Chats: Clear Search History | Clears the Up/Down history. |
 | Saropa Chats: Import Archived Sessions from the Agent | One-time import of the agent's archive list. |
 | Saropa Chats: Show Diagnostics | Version, index state, agent detection, live session and window counts. |
+| Saropa Chats: Background Tasks | Lists background shells, agents, monitors and scheduled jobs with no end record. |
 | Saropa Chats: Claude Config | Read-only review of your Claude Code configuration. |
 | Saropa Chats: Options | One form for every setting. |
 | Saropa Chats: Generate Session Titles | Previews and writes session titles, with a backup. |
