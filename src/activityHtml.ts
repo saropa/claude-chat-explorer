@@ -68,7 +68,7 @@ export function pillsHtml(tr: Tr = fillPlain): string { // tr: pill labels
  * The button is outside the live region so screen readers announce the text as status and the button as a control; its glyph (a plain arrow, not the emoji-class ↗, which the no-emoji page check rejects) is
  * decorative (aria-hidden), the accessible name comes from the host's translated label.
  */
-export function captionHtml(tr: Tr = fillPlain): string { // tr: for any static text of the caption row
+export function captionHtml(): string { // no translator: the row has no static text, the host sends it already translated
   return '<div id="caprow"><div id="cap" aria-live="polite"></div><button type="button" id="capgo" hidden aria-disabled="true"><span aria-hidden="true">→</span></button></div>';
 }
 
@@ -449,8 +449,8 @@ const SECTION_CSS = `
  * selectors (svg, text, .ic, #cap, .hot ...) cannot clash with the page's own styles, and so the page's CSS cannot reach it.
  * The standalone CSS and script above stay the single source: they are rewritten here for the shadow root instead of being copied.
  */
-// `tr` is for host-built text of the section. Its script reads the L_ACT global, which the hosting page declares (pageStrings).
-export function activitySection(fadeMs: number, tr: Tr = fillPlain): { css: string; script: string; hostId: string } {
+// No translator here: the section builds no text. Its script reads the L_ACT global, which the hosting page declares (pageStrings).
+export function activitySection(fadeMs: number): { css: string; script: string; hostId: string } {
   const css = CSS
     .replace(':root{', ':host{') // custom properties on the host element, inherited by the diagram
     .replace('body{', ':host{display:block;') // the page background and padding of the old standalone page now style the host
@@ -476,7 +476,7 @@ export function activityHtml(fadeMs = 4000, tr: Tr = fillPlain): string {
   const t = localizeHtml(ACTIVITY_STRINGS, tr); // the document title
   return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${t.pageTitle}</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';">
-<style nonce="${nonce}">:root{--fade:${fadeMs}ms;}${CSS}</style></head><body>${diagramSvg(tr)}${pillsHtml(tr)}${captionHtml(tr)}<script nonce="${nonce}">${pageStrings('activity', tr)}${SCRIPT.replace('__FADE__', String(fadeMs))}</script></body></html>`;
+<style nonce="${nonce}">:root{--fade:${fadeMs}ms;}${CSS}</style></head><body>${diagramSvg(tr)}${pillsHtml(tr)}${captionHtml()}<script nonce="${nonce}">${pageStrings('activity', tr)}${SCRIPT.replace('__FADE__', String(fadeMs))}</script></body></html>`;
 }
 
 /**
@@ -557,5 +557,5 @@ es.onopen = () => { conn.textContent = ''; };
 es.onerror = () => { conn.textContent = ${jsLiteral(o.lost)}; };`;
   return `<!DOCTYPE html><html lang="${esc(o.lang || 'en')}"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(tr(ACTIVITY_STRINGS.browserTitle, o.title))}</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; connect-src 'self';">
-<style nonce="${nonce}">:root{--fade:${o.fadeMs}ms;}${CSS}${BROWSER_THEME}</style></head><body><header><h1>${esc(o.title)}</h1><p>${esc(o.subtitle)}</p></header>${diagramSvg(tr)}${pillsHtml(tr)}${captionHtml(tr)}<div id="legend"></div><div id="note" role="status" aria-live="polite"></div><div id="conn" role="status"></div><script nonce="${nonce}">${pageStrings('activity', tr)}${SCRIPT.replace('__FADE__', String(o.fadeMs))}${shell}</script></body></html>`;
+<style nonce="${nonce}">:root{--fade:${o.fadeMs}ms;}${CSS}${BROWSER_THEME}</style></head><body><header><h1>${esc(o.title)}</h1><p>${esc(o.subtitle)}</p></header>${diagramSvg(tr)}${pillsHtml(tr)}${captionHtml()}<div id="legend"></div><div id="note" role="status" aria-live="polite"></div><div id="conn" role="status"></div><script nonce="${nonce}">${pageStrings('activity', tr)}${SCRIPT.replace('__FADE__', String(o.fadeMs))}${shell}</script></body></html>`;
 }

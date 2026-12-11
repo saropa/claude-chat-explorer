@@ -17,12 +17,11 @@
     },
     {
       // The Oxc extension reports on files as they are edited. This lints all of src so every
-      // finding is listed in the Problems tab.
+      // finding is listed in the Problems tab. Started by hand only: running it automatically
+      // would list each finding a second time beside the extension's own.
       "label": "lint extension",
       "type": "shell",
       "command": "npm run lint",
-      // Runs when the folder opens, so the list is there without anyone starting it.
-      "runOptions": { "runOn": "folderOpen" },
       // Quiet: the result belongs in the Problems tab, so the terminal stays hidden
       // and never takes focus.
       "presentation": {

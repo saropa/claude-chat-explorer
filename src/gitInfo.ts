@@ -11,7 +11,8 @@ const MAX_BRANCHES = 40;
 const MAX_PRS = 100;
 const MAX_SEEN = 20;
 const MERGE_MAX = 2000; // cap on commits and PRs of one merged chat-plus-subagents view
-const BRANCH = /^[\p{L}\p{N}_.\/+@#-]{1,200}$/u;
+// What counts as a branch name: letters and digits of any script plus the punctuation git branch names commonly use.
+const BRANCH = /^[\p{L}\p{N}_./+@#-]{1,200}$/u;
 
 /** Running tally of cost and git facts while one chat file is parsed. */
 export interface GitAcc {

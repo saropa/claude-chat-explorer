@@ -112,7 +112,7 @@ addEventListener('message', (e) => {
 
 /** Script that builds the diagram in the host's shadow root and wires the collapse toggle. `fadeMs`: initial flash fade time (setting `activity.fadeMs`). */
 export function actScript(fadeMs: number, tr: Tr = fillPlain): string { // tr: text of the diagram drawn into the shadow root
-  const s = activitySection(fadeMs, tr);
+  const s = activitySection(fadeMs);
   // The stylesheet is adopted (not a <style> element) because the page's CSP only allows nonce-tagged style elements.
   return `(function(){
 const host = document.getElementById('${s.hostId}');
@@ -120,7 +120,7 @@ const root = host.attachShadow({ mode: 'open' });
 const sheet = new CSSStyleSheet();
 sheet.replaceSync(${JSON.stringify(s.css)});
 root.adoptedStyleSheets = [sheet];
-root.innerHTML = ${JSON.stringify(diagramSvg(tr) + pillsHtml(tr) + captionHtml(tr))}; // captionHtml: the same caption row markup as the standalone page
+root.innerHTML = ${JSON.stringify(diagramSvg(tr) + pillsHtml(tr) + captionHtml())}; // captionHtml: the same caption row markup as the standalone page
 host.style.setProperty('--fade', '${fadeMs}ms');
 ${s.script}
 })();

@@ -1,7 +1,7 @@
 /** The Activity section of the session list page: a diagram under the session list that flashes a group when the current chat gets a message of that kind. */
 import * as fs from 'fs';
 import * as vscode from 'vscode';
-import { IDLE_STRINGS, IdleDot, focusTarget, IdleGate, IdleInfo, cutTitle, idleMsg, isWorking, pickBusiest } from './activityIdle';
+import { IDLE_STRINGS, IdleDot, focusTarget, IdleGate, IdleInfo, cutTitle, idleMsg, isWorking } from './activityIdle';
 import { ActivityFeed, SPEED_CHOICES, SPEED_LABELS, fadeMsOf, refreshMsOf } from './activityFeed';
 import { AllChatsTracker } from './activityAll';
 import { BgTracker } from './bgAgents';

@@ -177,7 +177,7 @@ const GH_NAME = /^[A-Za-z0-9_.-]+$/;
 /** Owner and repository of a github.com remote address (https, ssh:// or scp style); undefined for any other host, so no link is built for it. */
 export function githubRepoOf(remote: string): { owner: string; repo: string } | undefined {
   const t = String(remote || '').trim();
-  const m = /^(?:https?|ssh|git):\/\/(?:[^@\/\s]+@)?github\.com(?::\d+)?\/([^\/\s]+)\/([^\/\s]+?)(?:\.git)?\/?$/i.exec(t) ?? /^(?:[^@\s\/:]+@)?github\.com:([^\/\s]+)\/([^\/\s]+?)(?:\.git)?\/?$/i.exec(t);
+  const m = /^(?:https?|ssh|git):\/\/(?:[^@/\s]+@)?github\.com(?::\d+)?\/([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i.exec(t) ?? /^(?:[^@\s/:]+@)?github\.com:([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i.exec(t);
   if (!m || !GH_NAME.test(m[1]) || !GH_NAME.test(m[2]) || /^\.+$/.test(m[1]) || /^\.+$/.test(m[2])) { return undefined; }
   return { owner: m[1], repo: m[2] };
 }
@@ -197,7 +197,8 @@ export async function remotesOf(c: Ctx, top: string, r: RepoOut): Promise<Remote
   if (list.code !== 0) { return []; }
   const local = new Set([...(r.locals ?? []), ...r.worktrees.map((w) => w.branch)]);
   let merged = new Set<string>();
-  if (r.def && /^[A-Za-z0-9_.\/-]+$/.test(r.def)) {
+  // The default branch name goes into a git argument, so it is used only when it holds plain ref characters.
+  if (r.def && /^[A-Za-z0-9_./-]+$/.test(r.def)) {
     const m = await git(c, top, ['for-each-ref', '--merged=' + r.def, '--format=%(refname:lstrip=3)', 'refs/remotes/origin']);
     if (m.code === 0) { merged = new Set(m.stdout.split(/\r?\n/).filter(Boolean)); }
   }

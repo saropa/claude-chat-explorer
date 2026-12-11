@@ -11,7 +11,8 @@ export type Made = [string, string, Receipt?];
 const MAX_PER_CMD = 4;
 const MAX_VALUE = 300;
 export const RECEIPT_CMD_CAP = 300;
-const BRANCH_OK = /^[\p{L}\p{N}_.\/+@#-]{1,200}$/u;
+// A branch name worth recording: letters and digits of any script plus common branch punctuation; anything else is shell syntax or a variable.
+const BRANCH_OK = /^[\p{L}\p{N}_./+@#-]{1,200}$/u;
 /** What names a commit rather than a folder: a remote branch, a ref, HEAD. */
 const START_POINT = /^(?:origin|upstream|refs|remotes)\/|^(?:HEAD|FETCH_HEAD|ORIG_HEAD)(?:[~^@].*)?$/;
 const UNRESOLVED = /[$`<>*?{}\\]/; // shell text that is not a literal name: a variable, a substitution, a glob

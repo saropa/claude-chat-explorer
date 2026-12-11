@@ -119,7 +119,8 @@ class Matcher {
         if (sb.length) { out.push(['subagent', agentNote(s.c, 'created branch ' + b), true, sb.flatMap((m) => proofOf(s.c, m))]); }
         else if (s.s.seen.has(b)) { out.push(['subagent', agentNote(s.c, 'worked on branch ' + b), false]); }
       }
-      const agent = /(?:^|[\/-])agent-([0-9a-f]+)$/.exec(b);
+      // Agent branches end in agent-<id>, alone or after a slash or hyphen: the id names the subagent that owns it.
+      const agent = /(?:^|[/-])agent-([0-9a-f]+)$/.exec(b);
       if (agent) { for (const s of p.subs) { if (s.c.id === agent[1]) { out.push(['subagent', agentNote(s.c, 'owns this branch (agent id in its name)'), false]); } } }
     }
     return out;
@@ -177,7 +178,8 @@ class Matcher {
     // best of them (the agent side of a chat in this repository said the name) are probable; a chat of another repository, or one whose only hits are the owner's own
     // question, is mention only at best.
     const prob = new Map<string, Acc>(), men = new Map<string, Acc>();
-    const w = t.wt, names = [t.branch, w?.name ?? ''].filter((n) => n.length >= NAME_MIN && /[-_\/]/.test(n)).map((n) => n.toLowerCase());
+    // Only names long enough and with a separator are searched for: a plain word would match ordinary text.
+    const w = t.wt, names = [t.branch, w?.name ?? ''].filter((n) => n.length >= NAME_MIN && /[-_/]/.test(n)).map((n) => n.toLowerCase());
     for (const p of this.profs) {
       if (acc.has(p.c.id)) { continue; }
       if (p.inRepo && w && !w.main && this.touched(p, w)) { addTo(prob, p.c.id, 'files-touched', 'it read or edited files under ' + w.name); continue; }

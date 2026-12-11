@@ -15,12 +15,13 @@ export interface BrowserDeps {
   /** Shared with the side pane so a chat has one colour in both views. */
   book: ColorBook;
   files: BgTracker;
-  currentId(): string;
-  liveIds(): string[];
-  titleOf(id: string): string;
+  // Function-typed properties, not methods: they are handed to the server detached from this object, so none may rely on `this`.
+  currentId: () => string;
+  liveIds: () => string[];
+  titleOf: (id: string) => string;
   /** Reveals a chat's session in VS Code. */
-  focusChat(id: string): Promise<void>;
-  log(msg: string): void;
+  focusChat: (id: string) => Promise<void>;
+  log: (msg: string) => void;
 }
 
 /** Title of the active project: the workspace name, else the first folder's name, else the extension name. */

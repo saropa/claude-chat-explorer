@@ -29,7 +29,8 @@ async function subagentsOf(root: string, dir: string, parent: string, out: FileS
   let names: string[];
   try { await fs.promises.access(path.join(root, dir, parent + '.jsonl')); } catch { return; } // orphan: no parent chat file
   try { names = await fs.promises.readdir(sub); } catch { return; }
-  await Promise.all(names.map((n) => {
+  // async: every element handed to Promise.all is then a promise, including for names that are skipped.
+  await Promise.all(names.map(async (n) => {
     const m = AGENT_FILE.exec(n);
     return m ? statInto({ file: path.join(sub, n), dir, id: m[1], parent }, out) : undefined;
   }));
@@ -38,7 +39,8 @@ async function subagentsOf(root: string, dir: string, parent: string, out: FileS
 /** Top-level chats and subagent chats of one project folder. */
 export async function statDir(root: string, dir: string, out: FileStat[]): Promise<void> {
   const ents = await fs.promises.readdir(path.join(root, dir), { withFileTypes: true });
-  await Promise.all(ents.map((e) => {
+  // async for the same reason as in subagentsOf.
+  await Promise.all(ents.map(async (e) => {
     if (e.isDirectory()) { return subagentsOf(root, dir, e.name, out); }
     if (!e.name.endsWith('.jsonl')) { return undefined; }
     return statInto({ file: path.join(root, dir, e.name), dir, id: e.name.slice(0, -6) }, out);

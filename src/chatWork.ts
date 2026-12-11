@@ -4,7 +4,7 @@
  *  then its rows name its branch (gitBranch). Nothing found: the chat's last cwd, as before. */
 import * as fs from 'fs';
 import * as path from 'path';
-import { ChatFacts, ChatHit, ChatHits, MadeOut } from './chatFacts';
+import { ChatFacts, ChatHit, ChatHits } from './chatFacts';
 import { HintWt, PrLive, WorkHint } from './gitLive';
 import { fillPlain, Tr } from './l10nTable';
 import { knownMessage } from './pageStrings';

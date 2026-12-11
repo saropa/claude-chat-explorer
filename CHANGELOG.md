@@ -46,7 +46,8 @@ A new Background Tasks tab lists shells, agents, monitors and scheduled jobs tha
 
 ### Internal
 
-- Added: Oxlint with type-aware rules (`.oxlintrc.json`, `npm run lint`, and a "lint extension" task that lists findings in the Problems panel when the folder opens).
+- Added: Oxlint with type-aware rules (`.oxlintrc.json`, `npm run lint`, and a "lint extension" task that lists findings in the Problems panel).
+- Changed: cleared all lint warnings. Three rules that flagged intentional code are off (`no-control-regex`, `unicorn/no-useless-spread`, `unicorn/no-new-array`), the rest are fixed in code with no change in behavior, and the "lint extension" task no longer runs on folder open because the Oxc extension already reports the same findings.
 
 ---
 

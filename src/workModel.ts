@@ -2,19 +2,18 @@
  * Open Work model: pure, self-contained functions (no outer references except each other) because the page
  * embeds their source via Function.toString(); node checks import the same functions.
  * Git rules (To finish, Ready to tidy, Ready to remove) and pull request rules (failing checks, review state, checks pending).
- * Display text comes from the page globals L_STATUS, L_REASON, msgFill, msgPlural and msgKnown. In Node (the host and the
+ * Display text comes from the page globals L_STATUS, msgFill, msgPlural and msgKnown. In Node (the host and the
  * checks) the aliases below stand in for them and give English. State and tag values stay English: they are compared.
  */
 
 import { msgFill as hostFill, msgPlural as hostPlural } from './l10nTable';
-import { STATUS_REASON_STRINGS, STATUS_STRINGS } from './stringsStatus';
+import { STATUS_STRINGS } from './stringsStatus';
 
 // Not exported on purpose: the functions below are copied into the page as source, where the page declares these names.
 const msgFill = hostFill;
 const msgPlural = hostPlural;
 const msgKnown = (s: string): string => s; // Node side: reasons are already English
 const L_STATUS: Record<keyof typeof STATUS_STRINGS, string> = STATUS_STRINGS; // English in Node, translated in the page
-const L_REASON: Record<keyof typeof STATUS_REASON_STRINGS, string> = STATUS_REASON_STRINGS;
 
 export const BAND_ORDER = ['needs', 'finish', 'waiting', 'tidy', 'idle'];
 /** Table keys of the band names and of the row chip text per band (the idle band has no chip), for the page's translated copies. */
@@ -267,9 +266,10 @@ export function flagPass(g: any, f: any): boolean {
 /**
  * Markdown summary of the open items (band, title, project, branch, state, files, ahead, pr, wt, ready, locked per item).
  * Titles and names are cleaned: control characters and line breaks become spaces, links and long key-like strings are replaced, markdown characters escaped. No links are ever included.
+ * The "-", "/" and "[" inside the character classes are literal there, so they are written without a backslash.
  */
 export function summaryOf(items: any[], days: number): { text: string; n: number } {
-  const clean = (s: any): string => String(s == null ? '' : s).replace(/[\u202a-\u202e\u2066-\u2069]/g, '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/https?:\/\/\S+/gi, '[link]').replace(/\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g, '[redacted]').replace(/[A-Za-z0-9_\-]{32,}/g, '[redacted]').replace(/[A-Za-z0-9+\/=_-]{20,}/g, (t: string) => (/[+\/=]/.test(t) && /[A-Z]/.test(t) && /[a-z]/.test(t) && /[0-9]/.test(t) ? '[redacted]' : t)).replace(/\s+/g, ' ').trim().slice(0, 120).replace(/([\\`*_{}\[\]<>|#~])/g, '\\$1');
+  const clean = (s: any): string => String(s == null ? '' : s).replace(/[\u202a-\u202e\u2066-\u2069]/g, '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/https?:\/\/\S+/gi, '[link]').replace(/\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g, '[redacted]').replace(/[A-Za-z0-9_-]{32,}/g, '[redacted]').replace(/[A-Za-z0-9+/=_-]{20,}/g, (t: string) => (/[+/=]/.test(t) && /[A-Z]/.test(t) && /[a-z]/.test(t) && /[0-9]/.test(t) ? '[redacted]' : t)).replace(/\s+/g, ' ').trim().slice(0, 120).replace(/([\\`*_{}[\]<>|#~])/g, '\\$1');
   const order = ['needs', 'finish', 'waiting', 'tidy'];
   const labels: { [k: string]: string } = { needs: 'Needs you', finish: 'To finish', waiting: 'Waiting on others', tidy: 'Ready to tidy' };
   const open = items.filter((x) => order.indexOf(x.band) >= 0);

@@ -1,5 +1,5 @@
 import { randomBytes } from 'crypto';
-import { buildFormHtml, escHtml, OptEntry } from './optionsForm';
+import { buildFormHtml, OptEntry } from './optionsForm';
 import { fillPlain, localizeHtml, Tr } from './l10nTable';
 import { pageStrings } from './pageStrings';
 import { OPTIONS_STRINGS } from './stringsPanels';

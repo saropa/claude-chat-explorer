@@ -134,7 +134,8 @@ export async function commitMergedOf(c: Ctx, cwd: string, def: string, sha: stri
   return r.code === 0 ? r.stdout.trim() === '0' : undefined;
 }
 
-const HEADS_SAFE = /^refs\/heads\/[^\u0000-\u001f\u007f\s~^:?*\[\\]+$/;
+// A local branch ref with no control characters, whitespace or characters git forbids in ref names.
+const HEADS_SAFE = /^refs\/heads\/[^\u0000-\u001f\u007f\s~^:?*[\\]+$/;
 
 /** Commits a local branch (ref `refs/heads/<name>`) is ahead of and behind def: one `rev-list --left-right --count def...ref`; undefined when it cannot be told or the names are unusual. */
 export async function divergeOf(c: Ctx, cwd: string, def: string, ref: string): Promise<{ ahead: number; behind: number } | undefined> {

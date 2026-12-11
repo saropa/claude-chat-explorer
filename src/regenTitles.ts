@@ -48,6 +48,8 @@ export const promptData = (prompts: string[]): string => prompts.join('\n---\n')
 /** Exactly one emoji (modifiers and joiners ignored) or one flag pair. */
 export function validEmoji(e: unknown): boolean {
   if (typeof e !== 'string') { return false; }
+  // Splitting into code points is the point: each one is checked on its own, after modifiers and joiners are dropped.
+  // oxlint-disable-next-line typescript/no-misused-spread
   const core = [...e.trim()].map((c) => c.codePointAt(0)!).filter((c) => !MODS(c));
   if (!core.length || core.some((c) => c < 0x2000)) { return false; }
   if (core.length === 2 && core.every((c) => c >= 0x1F1E6 && c <= 0x1F1FF)) { return true; }

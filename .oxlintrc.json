@@ -26,6 +26,13 @@
       { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_", "caughtErrorsIgnorePattern": "^_" }
     ],
     // Off to keep noise low: it fires on values from parsed JSON whose type is not narrowed.
-    "typescript/no-base-to-string": "off"
+    "typescript/no-base-to-string": "off",
+    // Off: the sanitizer regexes match control characters on purpose, to strip them.
+    "no-control-regex": "off",
+    // Off: spreads such as [...map.keys()] snapshot a collection the loop body mutates. Without
+    // the copy, a loop that deletes and re-inserts keys never ends.
+    "unicorn/no-useless-spread": "off",
+    // Off: new Array(n) is how an array of known size is preallocated.
+    "unicorn/no-new-array": "off"
   }
 }
