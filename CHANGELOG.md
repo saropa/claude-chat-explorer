@@ -33,6 +33,16 @@ at the end of this file.
 
 ---
 
+## Unreleased
+
+Developer tooling only: the source code can now be linted.
+
+### Internal
+
+- Added: Oxlint with type-aware rules (`.oxlintrc.json`, `npm run lint`, and a "lint extension" task that lists findings in the Problems panel when the folder opens).
+
+---
+
 ## 1.6.0
 
 Open VSX releases are now published by GitHub Actions without a stored access token. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/#v1-6-0)

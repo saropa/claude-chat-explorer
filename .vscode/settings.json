@@ -1,4 +1,6 @@
 {
+    // The Oxc extension then runs the type-checker rules live too, as `npm run lint` does.
+    "oxc.typeAware": true,
     "files.watcherExclude": {
         ".git/objects/**": true,
         ".git/subtree-cache/**": true,

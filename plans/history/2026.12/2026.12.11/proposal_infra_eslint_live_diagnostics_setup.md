@@ -1,6 +1,6 @@
 # PROPOSAL: Show lint warnings and type errors live in the Problems panel
 
-**Status: Open**
+**Status: Done** (with Oxlint and oxlint-tsgolint instead of ESLint, which does not support TypeScript 7; no watch script was added)
 
 Filed: 2026-12-11, at the owner's request, from saropa_translate.
 

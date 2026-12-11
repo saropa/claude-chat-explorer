@@ -1,0 +1,31 @@
+// Oxlint config. It exists so lint problems show in the VS Code Problems panel (through the Oxc
+// extension and the "lint extension" task) and with `npm run lint`. Oxlint is used instead of
+// ESLint because typescript-eslint does not support TypeScript 7.
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "options": {
+    // Runs the rules that need the type checker (oxlint-tsgolint, using tsconfig.json).
+    "typeAware": true
+  },
+  // Only the "correctness" category (code that is wrong or useless) is on, to keep the list short
+  // enough to be read. Style and opinion categories stay off.
+  "categories": {
+    "correctness": "warn"
+  },
+  // Compiler output is not source.
+  "ignorePatterns": ["out/**"],
+  "rules": {
+    // A promise nobody awaits loses its error, and the user's click then does nothing visible.
+    "typescript/no-floating-promises": "warn",
+    // An async function where a plain callback or a boolean is expected: rejections go
+    // unhandled, and `if (promise)` is always true.
+    "typescript/no-misused-promises": "warn",
+    // Dead names hide mistakes. A leading underscore marks one that is unused on purpose.
+    "no-unused-vars": [
+      "warn",
+      { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_", "caughtErrorsIgnorePattern": "^_" }
+    ],
+    // Off to keep noise low: it fires on values from parsed JSON whose type is not narrowed.
+    "typescript/no-base-to-string": "off"
+  }
+}

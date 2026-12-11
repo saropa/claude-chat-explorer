@@ -14,6 +14,41 @@
       "command": "python",
       "args": ["${workspaceFolder}/scripts/install_local.py"],
       "problemMatcher": []
+    },
+    {
+      // The Oxc extension reports on files as they are edited. This lints all of src so every
+      // finding is listed in the Problems tab.
+      "label": "lint extension",
+      "type": "shell",
+      "command": "npm run lint",
+      // Runs when the folder opens, so the list is there without anyone starting it.
+      "runOptions": { "runOn": "folderOpen" },
+      // Quiet: the result belongs in the Problems tab, so the terminal stays hidden
+      // and never takes focus.
+      "presentation": {
+        "reveal": "never",
+        "focus": false,
+        "panel": "dedicated",
+        "showReuseMessage": false,
+        "clear": true
+      },
+      "problemMatcher": {
+        "owner": "oxlint",
+        "source": "oxlint",
+        // Oxlint prints paths relative to the folder it runs in, which is the workspace root.
+        "fileLocation": ["relative", "${workspaceFolder}"],
+        // The lint script uses --format=unix, one finding per line:
+        // "path:line:column: message [Severity/plugin(rule)]". A parse error has no rule.
+        "pattern": {
+          "regexp": "^(.+?):(\\d+):(\\d+):\\s+(.*)\\s+\\[(Error|Warning)(?:/(.+))?\\]$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "message": 4,
+          "severity": 5,
+          "code": 6
+        }
+      }
     }
   ]
 }

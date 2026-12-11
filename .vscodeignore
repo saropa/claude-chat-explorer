@@ -1,5 +1,7 @@
 src/**
 tsconfig.json
+# Lint config is for development only.
+.oxlintrc.json
 node_modules/**
 *.vsix
 scripts/**
