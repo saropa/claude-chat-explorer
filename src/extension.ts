@@ -593,7 +593,7 @@ export function activate(ctx: vscode.ExtensionContext): ChatExplorerApi {
   registerClaudeConfig(ctx, logErr);
   // Background Tasks tab; "Open session" resumes exactly like a click in the session list.
   // The same registration feeds the sidebar's dead task counts, so both views share one scan.
-  provider.bgTasks = registerBgTasks(ctx, { open: (id) => provider.resume(id), log: logErr, sidebar: { post: (m) => provider.post(m), visible: () => provider.viewVisible() } });
+  provider.bgTasks = registerBgTasks(ctx, { open: (id) => provider.resume(id), folders: folderPaths, log: logErr, sidebar: { post: (m) => provider.post(m), visible: () => provider.viewVisible() } });
   const autoCfg = () => vscode.workspace.getConfiguration();
   registerKeepWarm(ctx, logErr); // installs or removes the keep-warm Stop hook to match saropaChats.keepWarm.enabled
   const syncAuto = () => { void vscode.commands.executeCommand('setContext', 'saropaChats.autoTitleEnabled', autoTitleNow(ctx.globalState)); };

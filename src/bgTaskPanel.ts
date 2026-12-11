@@ -5,11 +5,15 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { Worker } from 'worker_threads';
-import { BgTaskFeed, deadCounts, FeedMessage, ScanWorker } from './bgTaskFeed';
+import { BgTaskFeed, deadCounts, FeedMessage, ScanWorker, ViewRow } from './bgTaskFeed';
 import { bgTasksHtml } from './bgTaskHtml';
+import { idLines } from './bgTaskIds';
+import { checkOpen } from './bgTaskOpen';
 import { projectsRoot } from './files';
 import { hostTr } from './l10nHost';
 import { sessionsDir } from './liveState';
+import { localize, msgFill } from './l10nTable';
+import { projectDirsOf } from './projectScope';
 import { isSessionId } from './sessionId';
 import { BG_TASK_STRINGS } from './stringsBgTasks';
 import { DEAD_MSG } from './webviewDead';
@@ -22,6 +26,8 @@ const DISMISSED_KEY = 'saropaChats.dismissedBgTasks'; // globalState: tasks belo
 
 export interface BgTaskDeps {
   open: (id: string) => Promise<void>;
+  /** The workspace folders of this window: the one definition of "current project" the session list uses (ProjectScope). */
+  folders: () => readonly string[];
   log: (where: string, e: unknown) => void;
   sidebar: { post: (m: unknown) => void; visible: () => boolean };
   spawn?: () => ScanWorker; // the checks pass a fake; the extension uses the real worker thread
@@ -44,21 +50,58 @@ export function registerBgTasks(ctx: vscode.ExtensionContext, d: BgTaskDeps): Bg
     const cache = ctx.globalStorageUri ? path.join(ctx.globalStorageUri.fsPath, CACHE_FILE) : undefined;
     return new Worker(path.join(__dirname, 'bgTaskWorker.js'), { workerData: { root: projectsRoot(), sessions: sessionsDir(), cache } });
   };
+  // A task is "current" when its transcript folder is one of this window's project folders: the same rule as the session list.
   const feed = new BgTaskFeed(d.spawn ?? spawn, {
     get: () => ctx.globalState.get<string[]>(DISMISSED_KEY, []),
     set: (keys) => ctx.globalState.update(DISMISSED_KEY, keys),
-  }, d.log);
+  }, d.log, (r) => projectDirsOf(d.folders()).has(r.projectDir));
 
   const post = (m: object) => { panel?.webview.postMessage(m).then(undefined, (e) => d.log('background tasks post', e)); };
 
-  /** Sends the sidebar its counts; before the first result there is nothing to say, so its button stays hidden. */
+  /** Name of the scope shown: the window's folder names, '' when no folder is open. Named in the button and the tab. */
+  const scopeName = (): string => d.folders().map((f) => path.basename(f)).filter(Boolean).join(', ');
+
+  /** Sends the sidebar its counts for the current project only; before the first result its button stays hidden. */
   const postCounts = () => {
     const r = feed.result();
-    if (r) { d.sidebar.post({ type: DEAD_MSG.counts, ...deadCounts(r.rows) }); }
+    if (r) { d.sidebar.post({ type: DEAD_MSG.counts, ...deadCounts(r.rows), scope: scopeName() }); }
   };
 
-  // The tab gets everything; the sidebar only cares when there are new counts.
-  feed.listen((m: FeedMessage) => { post(m); if (m.type === 'result') { postCounts(); } });
+  // The tab gets everything (a result carries the scope name); the sidebar only cares when there are new counts.
+  feed.listen((m: FeedMessage) => { post(m.type === 'result' ? { ...m, scope: scopeName() } : m); if (m.type === 'result') { postCounts(); } });
+
+  /**
+   * Opens a task's session only when it would show content. A missing or empty transcript is never opened (that was the
+   * blank session): the reason and the file path are shown instead. A session of another project is opened only when
+   * the user confirms, because it can open blank in this window. Resolves true when the session was opened.
+   */
+  const openChecked = async (row: ViewRow): Promise<boolean> => {
+    const v = await checkOpen(row, projectDirsOf(d.folders()));
+    if (!v.ok && v.reason !== 'otherProject') {
+      void vscode.window.showErrorMessage(hostTr(v.reason === 'missing' ? BG_TASK_STRINGS.openMissing : BG_TASK_STRINGS.openEmpty, row.session, row.transcript));
+      return false;
+    }
+    if (!v.ok) {
+      const anyway = hostTr(BG_TASK_STRINGS.openAnyway);
+      const pick = await vscode.window.showWarningMessage(hostTr(BG_TASK_STRINGS.openOtherProject, row.session, row.transcript), anyway);
+      if (pick !== anyway) { return false; } // dismissed: nothing opens
+    }
+    await d.open(row.session);
+    return true;
+  };
+
+  /** Copies the identifiers of one task as text lines, the same lines the tab shows. */
+  const copyDetails = async (key: string) => {
+    const row = feed.result()?.rows.find((r) => r.key === key); // the row comes from the scan, never from the page
+    if (!row) { void vscode.window.showWarningMessage(hostTr(BG_TASK_STRINGS.taskGone)); return; }
+    try {
+      await vscode.env.clipboard.writeText(idLines(row, localize(BG_TASK_STRINGS, hostTr), msgFill).join('\n'));
+      void vscode.window.showInformationMessage(hostTr(BG_TASK_STRINGS.detailsCopied));
+    } catch (e) {
+      d.log('background tasks copy', e);
+      void vscode.window.showErrorMessage(hostTr(BG_TASK_STRINGS.copyFailed, (e as Error).message));
+    }
+  };
 
   /** Copies the sentence that asks Claude to stop the task, then opens its session so it can be pasted there. */
   const copyStop = async (key: string) => {
@@ -74,8 +117,8 @@ export function registerBgTasks(ctx: vscode.ExtensionContext, d: BgTaskDeps): Bg
       return;
     }
     try {
-      await d.open(row.session);
-      void vscode.window.showInformationMessage(hostTr(BG_TASK_STRINGS.stopCopied));
+      // The reason for a refused open was already shown; the stop text is on the clipboard either way.
+      if (await openChecked(row)) { void vscode.window.showInformationMessage(hostTr(BG_TASK_STRINGS.stopCopied)); }
     } catch (e) {
       // The text is on the clipboard even though the session did not open, so the message says both.
       d.log('background tasks open', e);
@@ -100,17 +143,24 @@ export function registerBgTasks(ctx: vscode.ExtensionContext, d: BgTaskDeps): Bg
   const onMessage = async (m: { type?: string; id?: unknown; key?: unknown; keys?: unknown }) => {
     // The page asks once its listener is attached, so nothing posted earlier is lost.
     if (m?.type === 'ready') {
-      post({ type: 'focus', focus });
+      post({ type: 'focus', focus, scope: scopeName() });
       const r = feed.result();
-      if (r) { post(r); }
+      if (r) { post({ ...r, scope: scopeName() }); }
       feed.scan();
     } else if (m?.type === 'refresh') { feed.scan(); }
     // The page left the filtered view; remembered so a reload of the page does not bring the filter back.
     else if (m?.type === 'showAll') { focus = null; }
     else if (m?.type === 'open' && isSessionId(m.id)) {
-      try { await d.open(m.id); }
-      catch (e) { d.log('background tasks open', e); void vscode.window.showErrorMessage(vscode.l10n.t('Could not open the session: {0}', (e as Error).message)); }
+      // The row (its transcript path and project) comes from the scan; the page only names the task and session.
+      const rows = feed.result()?.rows ?? [];
+      const row = rows.find((r) => r.key === m.key) ?? rows.find((r) => r.session === m.id);
+      try {
+        if (row) { await openChecked(row); } else { void vscode.window.showWarningMessage(hostTr(BG_TASK_STRINGS.taskGone)); }
+      } catch (e) { d.log('background tasks open', e); void vscode.window.showErrorMessage(vscode.l10n.t('Could not open the session: {0}', (e as Error).message)); }
       post({ type: 'opened', id: m.id }); // puts the button back, whether or not it worked
+    } else if (m?.type === 'copyDetails' && typeof m.key === 'string') {
+      await copyDetails(m.key);
+      post({ type: 'detailsDone', key: m.key }); // puts the button back, whether or not it worked
     } else if (m?.type === 'stop' && typeof m.key === 'string') {
       await copyStop(m.key);
       post({ type: 'stopDone', key: m.key }); // puts the button back, whether or not it worked
@@ -123,7 +173,8 @@ export function registerBgTasks(ctx: vscode.ExtensionContext, d: BgTaskDeps): Bg
   const show = (next: Focus) => {
     focus = next;
     // An open tab is only moved to the front and told what to show.
-    if (panel) { panel.reveal(); post({ type: 'focus', focus }); feed.scan(); return; }
+    // A focus message also puts the tab back on the current project, so the count that was clicked matches the list.
+    if (panel) { panel.reveal(); post({ type: 'focus', focus, scope: scopeName() }); feed.scan(); return; }
     const p = vscode.window.createWebviewPanel('saropaChats.backgroundTasks', hostTr(BG_TASK_STRINGS.title), vscode.ViewColumn.Active, { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [] });
     panel = p;
     p.webview.html = bgTasksHtml(hostTr);

@@ -124,6 +124,8 @@ async function scannerChecks(tmp) {
   check('scan: a shell has no token number', m.bchild?.cost === 'idle' && m.bchild.tokens === null);
   check('scan: the subagent shell names its owner, chat and project', m.bchild?.inSubagent && m.bchild.owner === 'Busy helper' && m.bchild.ownerEnded && m.bchild.title === 'Demo chat' && m.bchild.project === 'demo');
   check('scan: burning rows come first', r.rows[0].id === 'abusy');
+  check('ids: project folder, transcript path, subagent ids and output files come from the scan', m.bchild?.projectDir === 'd--work-demo' && m.bchild.transcript === main && m.bchild.ownerId === 'abusy' && m.bchild.agentId === '' && m.abusy.agentId === 'abusy' && m.abusy.ownerId === '' && m.boldshell.outFile === outPath('boldshell') && m.bchild.outFile === outPath('bchild') && m.abusy.outFile === sub);
+  check('ids: a live session process gives its PID; an exited one still names it; none is never invented', m.abusy?.pid === 4242 && m.abusy.pidState === 'running');
   check('dead: an orphaned silent task counts; a burning one and a quiet one of a live process do not', m.boldshell?.dead === true && m.abusy?.dead === false && m.bchild?.dead === false);
 
   r = await scanner.scan(undefined, NOW + RECENT_MS + 60000);
@@ -132,6 +134,9 @@ async function scannerChecks(tmp) {
   // The same logs with no live process: recent signs of life keep a task off the count until they age out.
   const orphaned = new BgTaskScanner({ root, sessions }, () => false);
   const soon = Object.fromEntries((await orphaned.scan()).rows.map((x) => [x.id, x]));
+  check('ids: the PID of a session process that is gone is shown as exited', soon.abusy?.pid === 4242 && soon.abusy.pidState === 'exited');
+  const noFile = Object.fromEntries((await new BgTaskScanner({ root, sessions: path.join(tmp, 'nosessions') }, () => false).scan()).rows.map((x) => [x.id, x]));
+  check('ids: with no session file there is no PID and none is made up', noFile.abusy?.pid === 0 && noFile.abusy.pidState === 'none');
   check('dead: an orphaned task that is burning does not count; one with no sign of life does', soon.abusy?.dead === false && soon.bchild?.dead === true);
   const later = Object.fromEntries((await orphaned.scan(undefined, NOW + 2 * RECENT_MS)).rows.map((x) => [x.id, x]));
   check('dead: once its activity has aged out the orphaned agent counts', later.abusy?.dead === true);
@@ -180,8 +185,8 @@ function pageChecks(rows) {
   check('page: asks for data once ready', posted[0]?.type === 'ready');
   win.message({ data: { type: 'progress', done: 50, total: 90 } });
   check('page: shows scan progress', els.status.textContent.includes('50 of 90'));
-  const hostile = { ...rows.boldshell, desc: '<img src=x>' };
-  win.message({ data: { type: 'result', rows: [rows.abusy, hostile], files: 2, unread: 0, at: NOW } });
+  const hostile = { ...rows.boldshell, current: true, desc: '<img src=x>' };
+  win.message({ data: { type: 'result', scope: 'demo', rows: [{ ...rows.abusy, current: true }, hostile], files: 2, unread: 0, at: NOW } });
   const text = els.list.textContent;
   check('page: draws both rows under their groups', text.includes('Using tokens now (1 task)') && text.includes('Session process gone (orphaned) (1 task)'));
   check('page: labels cost, process and age', text.includes('Burning tokens') && text.includes('Orphaned') && text.includes('Stale') && text.includes('A shell command uses no tokens itself'));
@@ -190,6 +195,18 @@ function pageChecks(rows) {
   const button = find(els.list);
   button.listeners.click();
   check('page: Open session posts the chat id and shows it', posted.at(-1).type === 'open' && posted.at(-1).id === SID && button.disabled === true);
+  // Identifiers: shown as selectable text lines, and a Copy details action posts the task's key.
+  check('ids: the row shows task id, session id, PID state, subagent id and output path', ['Task id: abusy', 'Session id: ' + SID, 'Session PID: 4242 (running)', 'Subagent id: abusy', 'Agent log: '].every((t) => text.includes(t)));
+  check('ids: a shell says its own OS PID is unknown, and an exited session PID reads "no longer running"', text.includes('Shell OS PID: unknown') && text.includes('Output file: ' + outPath('boldshell')) && text.includes('Session PID: 4242 (running)'));
+  const T = JSON.parse(JSON.stringify(require(path.join(OUT, 'stringsBgTasks.js')).BG_TASK_STRINGS)), fill = require(path.join(OUT, 'l10nTable.js')).msgFill, ids = require(path.join(OUT, 'bgTaskIds.js')).idLines;
+  const base = { id: 't1', kind: 'agent', session: SID, pid: 0, pidState: 'none', agentId: 't1', ownerId: '', outFile: '', transcript: '' };
+  check('ids: an exited session PID reads "no longer running"; none known is said, not invented', ids({ ...base, pid: 99, pidState: 'exited' }, T, fill).includes('Session PID: 99 (no longer running)') && ids(base, T, fill).includes('Session PID: not recorded (no session file names one)'));
+  check('ids: only a shell mentions its own unknown OS PID; an agent shows its subagent id', !ids(base, T, fill).some((l) => l.includes('Shell OS PID')) && ids(base, T, fill).includes('Subagent id: t1') && ids({ ...base, kind: 'shell', agentId: '' }, T, fill).includes(T.idsShellPid));
+  const dbtn = (e) => (e.tag === 'button' && e.textContent === 'Copy details' ? e : e.kids.map(dbtn).find(Boolean));
+  const copyBtn = dbtn(els.list);
+  copyBtn.listeners.click();
+  check('ids: Copy details posts the task key and disables itself', posted.at(-1).type === 'copyDetails' && copyBtn.disabled === true);
+  win.message({ data: { type: 'detailsDone', key: undefined } });
   els.hide.checked = true;
   els.hide.listeners.change();
   check('page: orphaned rows can be hidden', !els.list.textContent.includes('<img src=x>'));
@@ -197,15 +214,25 @@ function pageChecks(rows) {
   els.hide.listeners.change();
 
   // The filtered list a sidebar click opens: only dead tasks, with the count that was clicked in its heading.
-  const view = (r, key, o) => ({ ...r, key, dismissed: false, ...o });
+  const view = (r, key, o) => ({ ...r, key, dismissed: false, current: true, ...o });
   const dead = view(rows.boldshell, 'k1', { desc: 'dead one' });
   const elsewhere = view(rows.boldshell, 'k2', { desc: 'dead elsewhere', session: 'other', process: 'dead' });
   const running = view(rows.bchild, 'k3', { desc: 'live one' });
-  const result = (list) => win.message({ data: { type: 'result', rows: list, files: 2, unread: 0, at: NOW } });
+  const result = (list) => win.message({ data: { type: 'result', scope: 'demo', rows: list, files: 2, unread: 0, at: NOW } });
   result([dead, elsewhere, running]);
   win.message({ data: { type: 'focus', focus: { session: '' } } });
-  check('page: the filtered list holds exactly the dead tasks', els.focustext.textContent === '2 dead or probably dead tasks' && els.list.textContent.includes('dead one') && els.list.textContent.includes('dead elsewhere') && !els.list.textContent.includes('live one'));
+  check('page: the filtered list holds exactly the dead tasks', els.focustext.textContent === '2 dead or probably dead tasks in demo' && els.list.textContent.includes('dead one') && els.list.textContent.includes('dead elsewhere') && !els.list.textContent.includes('live one'));
   check('page: counted tasks are marked probably dead', els.list.textContent.includes('Probably dead'));
+  // Scope: the list holds this project's tasks until "All projects" is switched on; the heading names the scope.
+  const foreign = view(rows.boldshell, 'k9', { desc: 'dead in another project', current: false });
+  win.message({ data: { type: 'result', scope: 'demo', rows: [dead, elsewhere, running, foreign], files: 2, unread: 0, at: NOW } });
+  check('scope: the heading counts only this project and names it', els.focustext.textContent === '2 dead or probably dead tasks in demo' && !els.list.textContent.includes('dead in another project') && els.scopetext.textContent === 'Showing: project demo');
+  els.allprojects.checked = true;
+  els.allprojects.listeners.change();
+  check('scope: All projects adds the other projects and the heading says so', els.focustext.textContent === '3 dead or probably dead tasks in all projects' && els.list.textContent.includes('dead in another project') && els.scopetext.textContent === 'Showing: all projects');
+  win.message({ data: { type: 'focus', focus: { session: '' }, scope: 'demo' } });
+  check('scope: clicking from the sidebar puts the tab back on the current project', els.allprojects.checked === false && els.focustext.textContent === '2 dead or probably dead tasks in demo');
+  win.message({ data: { type: 'result', scope: 'demo', rows: [dead, elsewhere, running], files: 2, unread: 0, at: NOW } });
   win.message({ data: { type: 'focus', focus: { session: SID } } });
   check('page: a row count shows that session only', els.focustext.textContent === '1 dead or probably dead task in this session' && !els.list.textContent.includes('dead elsewhere'));
   els.showall.listeners.click();
@@ -242,12 +269,18 @@ function fakeWorker() {
   const w = { on: (t, f) => { w[t] = f; }, asked: 0, postMessage: () => { w.asked++; }, terminate: () => { w.ended = true; } };
   return w;
 }
-/** Two dead tasks of one session, one of another, and one that is not dead. */
-const scanned = (at) => ({ type: 'result', files: 1, unread: 0, at, rows: [
-  { id: 'a', startedAt: 1, session: SID, kind: 'shell', dead: true },
-  { id: 'b', startedAt: 1, session: SID, kind: 'cron', dead: true },
-  { id: 'c', startedAt: 1, session: 'other', kind: 'shell', dead: true },
-  { id: 'd', startedAt: 1, session: SID, kind: 'shell', dead: false },
+const SID2 = '00000000-0000-4000-8000-000000000002', SID3 = '00000000-0000-4000-8000-000000000003', SID4 = '00000000-0000-4000-8000-000000000004';
+/**
+ * Two dead tasks of one session (this window's project), one dead task of another project, and one that is not dead.
+ * `t`: transcript paths per session; the default names none, which only the feed checks use.
+ */
+const scanned = (at, t = {}) => ({ type: 'result', files: 1, unread: 0, at, rows: [
+  { id: 'a', startedAt: 1, session: SID, kind: 'shell', dead: true, projectDir: 'd--work-demo', transcript: t[SID] ?? '' },
+  { id: 'b', startedAt: 1, session: SID, kind: 'cron', dead: true, projectDir: 'd--work-demo', transcript: t[SID] ?? '' },
+  { id: 'c', startedAt: 1, session: SID2, kind: 'shell', dead: true, projectDir: 'd--other', transcript: t[SID2] ?? '' },
+  { id: 'd', startedAt: 1, session: SID, kind: 'shell', dead: false, projectDir: 'd--work-demo', transcript: t[SID] ?? '' },
+  { id: 'e', startedAt: 1, session: SID3, kind: 'shell', dead: true, projectDir: 'd--work-demo', transcript: t[SID3] ?? '' },
+  { id: 'f', startedAt: 1, session: SID4, kind: 'shell', dead: true, projectDir: 'd--work-demo', transcript: t[SID4] ?? '' },
 ] });
 
 async function feedChecks() {
@@ -260,12 +293,21 @@ async function feedChecks() {
   check('feed: both views share one worker', spawned === 1 && workers[0].asked === 2);
   workers[0].message(scanned(NOW));
   let c = deadCounts(feed.result().rows);
-  check('feed: counts each dead task once, per session and in total', c.total === 3 && c.sessions[SID] === 2 && c.sessions.other === 1);
+  check('feed: counts each dead task once, per session and in total', c.total === 5 && c.sessions[SID] === 2 && c.sessions[SID2] === 1);
   await feed.dismiss([taskKey({ id: 'a', startedAt: 1 })]);
   c = deadCounts(got.at(-1).rows);
-  check('feed: a dismissed task is saved, flagged and no longer counted', saved.join() === 'a:1' && c.total === 2 && c.sessions[SID] === 1 && got.at(-1).rows.length === 4);
+  check('feed: a dismissed task is saved, flagged and no longer counted', saved.join() === 'a:1' && c.total === 4 && c.sessions[SID] === 1 && got.at(-1).rows.length === 6);
   await feed.restore(['a:1']);
-  check('feed: restoring counts it again', saved.length === 0 && deadCounts(got.at(-1).rows).total === 3);
+  check('feed: restoring counts it again', saved.length === 0 && deadCounts(got.at(-1).rows).total === 5);
+  // Scope: with a project rule, only that project's tasks are counted unless every project is asked for.
+  const own = [];
+  const scoped = new BgTaskFeed(() => { own.push(fakeWorker()); return own.at(-1); }, { get: () => [], set: async () => {} }, () => {}, (r) => r.projectDir === 'd--work-demo');
+  scoped.scan();
+  own[0].message(scanned(NOW));
+  const sr = scoped.result().rows;
+  check('scope: rows of this project are flagged current and the others are not', sr.filter((r) => r.current).length === 5 && !sr.find((r) => r.id === 'c').current);
+  check('scope: the count is of this project only; All projects counts the other one too', deadCounts(sr).total === 4 && !deadCounts(sr).sessions[SID2] && deadCounts(sr, true).total === 5);
+  scoped.dispose();
   workers[0].error(new Error('crash'));
   feed.scan();
   check('feed: a crashed worker is reported and replaced', got.some((m) => m.type === 'failed') && spawned === 2);
@@ -295,15 +337,20 @@ async function hostChecks() {
   try { ({ registerBgTasks } = require(path.join(OUT, 'bgTaskPanel.js'))); } finally { Module._load = load; }
   const worker = fakeWorker();
   const ctx = { subscriptions, globalState: { get: (k, d) => state[k] ?? d, update: async (k, v) => { state[k] = v; } } };
-  const ui = registerBgTasks(ctx, { open: async (id) => { opened.push(id); }, log: () => {}, spawn: () => worker, sidebar: { post: (m) => toSidebar.push(m), visible: () => true } });
+  // Transcripts on disk: a real one, an empty one, one of another project, and a missing one.
+  const tdir = fs.mkdtempSync(path.join(process.env.CCS_TMP || os.tmpdir(), 'ccs-bgopen-'));
+  const tf = (id, body) => { const f = path.join(tdir, id + '.jsonl'); if (body !== undefined) { fs.writeFileSync(f, body); } return f; };
+  const paths = { [SID]: tf(SID, '{"type":"user"}\n'), [SID2]: tf(SID2, '{"type":"user"}\n'), [SID3]: tf(SID3, ''), [SID4]: tf(SID4) };
+  // The window's folder maps to the transcript folder 'd--work-demo' by the same rule the session list uses.
+  const ui = registerBgTasks(ctx, { open: async (id) => { opened.push(id); }, folders: () => ['d:\\work\\demo'], log: () => {}, spawn: () => worker, sidebar: { post: (m) => toSidebar.push(m), visible: () => true } });
   try {
     ui.sidebarShown();
     check('host: showing the sidebar starts a scan and says nothing yet', worker.asked === 1 && toSidebar.length === 0);
-    worker.message(scanned(Date.now()));
-    check('host: the sidebar gets the counts', toSidebar.at(-1).type === 'deadTasks' && toSidebar.at(-1).total === 3);
+    worker.message(scanned(Date.now(), paths));
+    check('host: the sidebar gets the counts of this project only, with its name', toSidebar.at(-1).type === 'deadTasks' && toSidebar.at(-1).total === 4 && toSidebar.at(-1).scope === 'demo' && toSidebar.at(-1).sessions[SID2] === undefined);
     ui.showDead(SID);
     await onMessage({ type: 'ready' });
-    check('host: the tab opens filtered, with the same result', panels === 1 && toPage.some((m) => m.type === 'focus' && m.focus.session === SID) && toPage.some((m) => m.type === 'result' && m.rows.length === 4));
+    check('host: the tab opens filtered, with the same result', panels === 1 && toPage.some((m) => m.type === 'focus' && m.focus.session === SID) && toPage.some((m) => m.type === 'result' && m.rows.length === 6 && m.scope === 'demo' && m.rows.find((r) => r.id === 'c').current === false));
     ui.showDead('');
     check('host: a second click reuses the tab and changes its filter', panels === 1 && toPage.some((m) => m.type === 'focus' && m.focus.session === ''));
     await onMessage({ type: 'stop', key: 'a:1' });
@@ -313,10 +360,25 @@ async function hostChecks() {
     await onMessage({ type: 'stop', key: 'nope' });
     check('host: an unknown task is answered, not copied', clipboard === 'Delete scheduled job b.' && shown.at(-1).includes('no longer in the list'));
     await onMessage({ type: 'dismiss', keys: ['a:1', 7] });
-    check('host: dismissing is persisted, confirmed and lowers the sidebar count', state['saropaChats.dismissedBgTasks'].join() === 'a:1' && toPage.at(-1).type === 'dismissed' && toSidebar.at(-1).total === 2);
+    check('host: dismissing is persisted, confirmed and lowers the sidebar count', state['saropaChats.dismissedBgTasks'].join() === 'a:1' && toPage.at(-1).type === 'dismissed' && toSidebar.at(-1).total === 3);
     await onMessage({ type: 'restore', keys: ['a:1'] });
-    check('host: restoring raises it again', toSidebar.at(-1).total === 3 && toPage.at(-1).type === 'restored');
-  } finally { subscriptions.forEach((x) => x.dispose()); } // clears the refresh timer, so the check can exit
+    check('host: restoring raises it again', toSidebar.at(-1).total === 4 && toPage.at(-1).type === 'restored');
+
+    // Opening a session: only one whose transcript has content opens; every refusal says why and names the file.
+    opened.length = 0;
+    await onMessage({ type: 'open', id: SID, key: 'a:1' });
+    check('open: a session with a transcript opens', opened.join() === SID && toPage.at(-1).type === 'opened');
+    await onMessage({ type: 'open', id: SID4, key: 'f:1' });
+    check('open: a missing transcript is not opened; the reason and the path are shown', opened.length === 1 && shown.at(-1).includes('does not exist') && shown.at(-1).includes(paths[SID4]) && toPage.at(-1).type === 'opened');
+    await onMessage({ type: 'open', id: SID3, key: 'e:1' });
+    check('open: an empty transcript is not opened; the reason and the path are shown', opened.length === 1 && shown.at(-1).includes('is empty') && shown.at(-1).includes(paths[SID3]));
+    await onMessage({ type: 'open', id: SID2, key: 'c:1' });
+    check('open: a session of another project asks first and is not opened unasked', opened.length === 1 && shown.at(-1).includes('another project') && shown.at(-1).includes(paths[SID2]));
+    await onMessage({ type: 'stop', key: 'f:1' });
+    check('open: the stop instruction is still copied when the session cannot be opened', clipboard === 'Stop background task f.' && opened.length === 1 && shown.some((m) => m.includes('does not exist')));
+    await onMessage({ type: 'copyDetails', key: 'a:1' });
+    check('ids: Copy details copies the identifier lines', clipboard.includes('Task id: a') && clipboard.includes('Session id: ' + SID) && clipboard.includes('Shell OS PID: unknown') && toPage.at(-1).type === 'detailsDone');
+  } finally { subscriptions.forEach((x) => x.dispose()); fs.rmSync(tdir, { recursive: true, force: true }); } // clears the refresh timer, so the check can exit
 }
 
 /** The sidebar page: the red button, the row counts and what a click on each sends. */
@@ -329,16 +391,36 @@ function sidebarChecks() {
   check('sidebar: the button is hidden before any count', wrap.hidden === true);
   deliver({ type: 'restore', max: 500, state: { query: '', results: [], searched: '', subs: true, when: 'any', sort: 'time' }, history: [] });
   deliver({ type: 'sessions', sn: 0, rows: [{ id: SID, title: 'Owner', hits: 0, last: NOW, snippet: '', ranges: [], score: 0, project: 'p' }], total: 1, arch: [], archTotal: 0, max: 500 });
-  deliver({ type: 'deadTasks', total: 3, sessions: { [SID]: 2 } });
-  check('sidebar: the button shows the total', wrap.hidden === false && els.get('deadt').textContent === '3 dead or probably dead tasks');
+  deliver({ type: 'deadTasks', total: 3, sessions: { [SID]: 2 }, scope: 'demo' });
+  check('sidebar: the button shows the total and names its project', wrap.hidden === false && els.get('deadt').textContent === '3 dead or probably dead tasks in demo');
   check('sidebar: the owning row shows its count as a button', /<button type="button" class="dtc" data-a="dead" aria-label="2 dead or probably dead tasks in this session"/.test(list.innerHTML));
   els.get('deadb')._l.click[0]();
   check('sidebar: the button asks for the whole list', posted.at(-1).type === 'showDeadTasks' && posted.at(-1).id === undefined);
   const row = { dataset: { id: SID } }, badge = { dataset: { a: 'dead' } };
   list._l.click[0]({ target: { closest: (sel) => (sel === '.r' ? row : sel === '[data-a]' ? badge : null) }, stopPropagation() {} });
   check('sidebar: a row count asks for that session and does not open the chat', posted.at(-1).type === 'showDeadTasks' && posted.at(-1).id === SID && !posted.some((p) => p.type === 'open'));
-  deliver({ type: 'deadTasks', total: 1, sessions: {} });
-  check('sidebar: one task reads in the singular', els.get('deadt').textContent === '1 dead or probably dead task');
+  // A search or any filter hides the button and the row counts; clearing it brings both back.
+  const q = els.get('q');
+  q.value = 'needle';
+  q._l.input.forEach((f) => f());
+  check('search: typing a query hides the button at once', wrap.hidden === true);
+  deliver({ type: 'results', results: [{ id: SID, title: 'Owner', hits: 2, last: NOW, snippet: 'x needle', ranges: [], score: 1, project: 'p' }], searched: '' });
+  check('search: results show no dead task counts and the button stays hidden', wrap.hidden === true && !list.innerHTML.includes('class="dtc"'));
+  q.value = '';
+  q._l.input.forEach((f) => f());
+  deliver({ type: 'results', results: [], searched: '' });
+  check('search: clearing the query brings the button back', wrap.hidden === false);
+  run('stOn=new Set(["active"]);rerender();', 'status filter on');
+  check('filter: a status filter hides the button', wrap.hidden === true);
+  run('stOn=new Set(STATUS_KEYS);rerender();', 'status filter off');
+  check('filter: clearing the filter brings it back', wrap.hidden === false);
+  // Warning, not error: the theme's warning tokens and no error token anywhere in the dead task styles.
+  const { DEAD_CSS } = require(path.join(OUT, 'webviewDead.js'));
+  check('color: the button and counts use the warning tokens, never the error tokens', DEAD_CSS.includes('--vscode-statusBarItem-warningBackground') && DEAD_CSS.includes('--vscode-statusBarItem-warningForeground') && !/error/i.test(DEAD_CSS) && !/:\s*#[0-9a-f]{3,8}\b/i.test(DEAD_CSS));
+  const tab = bgTasksHtml();
+  check('color: the Probably dead badge and the heading use the warning token', /\.chip\.dead\{color:var\(--vscode-editorWarning-foreground\)/.test(tab) && /#focustext\{[^}]*editorWarning-foreground/.test(tab));
+  deliver({ type: 'deadTasks', total: 1, sessions: {}, scope: 'demo' });
+  check('sidebar: one task reads in the singular', els.get('deadt').textContent === '1 dead or probably dead task in demo');
   deliver({ type: 'deadTasks', total: 0, sessions: {} });
   check('sidebar: at zero the button and the row counts go away', wrap.hidden === true && !list.innerHTML.includes('class="dtc"'));
   H.errors.forEach((e) => failures.push('sidebar: ' + e));

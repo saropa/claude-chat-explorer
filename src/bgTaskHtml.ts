@@ -2,6 +2,7 @@
 import { randomBytes } from 'crypto';
 import { RECENT_MS } from './bgTaskScan';
 import { BG_STALE_MS } from './bgAgents';
+import { idLines } from './bgTaskIds';
 import { fillPlain, localizeHtml, Tr } from './l10nTable';
 import { pageStrings } from './pageStrings';
 import { BG_TASK_STRINGS } from './stringsBgTasks';
@@ -14,17 +15,25 @@ button:hover{background:var(--vscode-button-hoverBackground)}button:focus,input:
 .row{display:flex;gap:12px;padding:8px 0;border-bottom:1px solid var(--vscode-panel-border)}.main{flex:1;min-width:0}
 .desc{font-family:var(--vscode-editor-font-family);overflow-wrap:anywhere}.line{margin-top:2px;overflow-wrap:anywhere}
 .chip{display:inline-block;border:1px solid var(--vscode-panel-border);border-radius:8px;padding:0 6px;margin-right:6px;font-size:.9em}
-.chip.burning,.chip.dead{color:var(--vscode-errorForeground);border-color:var(--vscode-errorForeground)}.chip.stale,.chip.gone{color:var(--vscode-editorWarning-foreground)}
+.chip.burning{color:var(--vscode-errorForeground);border-color:var(--vscode-errorForeground)}
+/* Probably dead is a warning, not an error: the logs cannot prove the task ended, so it uses the theme's warning color. */
+.chip.dead{color:var(--vscode-editorWarning-foreground);border-color:var(--vscode-editorWarning-foreground)}.chip.stale,.chip.gone{color:var(--vscode-editorWarning-foreground)}
+/* Identifiers: small, monospace and selectable so they can be copied by hand; the Copy details button copies them all. */
+.ids{margin-top:4px;font-size:.9em}.ids summary{cursor:pointer;color:var(--vscode-descriptionForeground)}
+.ids div{font-family:var(--vscode-editor-font-family);overflow-wrap:anywhere;user-select:text;margin-top:2px}
 #error{color:var(--vscode-errorForeground)}
 [hidden]{display:none!important}.side{display:flex;flex-direction:column;gap:4px;align-items:stretch}
-#focustext{font-weight:600;color:var(--vscode-errorForeground)}#notice{display:flex;gap:12px;align-items:center;margin-top:4px}`;
+#focustext{font-weight:600;color:var(--vscode-editorWarning-foreground)}#notice{display:flex;gap:12px;align-items:center;margin-top:4px}`;
 
 /** Page script. Rows are built with textContent only: commands and titles come from transcripts and are never markup. */
 const SCRIPT = `const vs=acquireVsCodeApi();const $=(i)=>document.getElementById(i);
-let data=null,focus=null; // focus: {session} limits the list to dead or probably dead tasks ('' = of every session)
+let data=null,focus=null,allP=false,scope=''; // focus: {session} limits the list to dead or probably dead tasks ('' = of every session); allP: tasks of every project, not only this window's
+const idLines=__IDLINES__;
 const hide=$('hide');hide.checked=!!(vs.getState()||{}).hide;
 hide.addEventListener('change',()=>{vs.setState({hide:hide.checked});draw();});
 const showGone=$('showgone');showGone.addEventListener('change',()=>draw());
+// The scope switch: the current project by default; the count in the heading follows it.
+$('allprojects').addEventListener('change',()=>{allP=$('allprojects').checked;draw();});
 $('showall').addEventListener('click',()=>{focus=null;vs.postMessage({type:'showAll'});draw();});
 // The tasks "Dismiss all orphaned" would take: those in view whose process is gone, never one that is using tokens.
 let orphans=[];
@@ -57,28 +66,36 @@ if(r.ownerEnded){from+=' · '+L_BG.ownerEnded;}
 if(r.finished){from+=' · '+L_BG.agentFinished;}
 if(r.schedule){from+=' · '+msgFill(L_BG.schedule,r.schedule);}
 main.append(el('div','line dim',from));
-const b=button(L_BG.openChat,()=>{b.disabled=true;b.textContent=L_BG.opening;vs.postMessage({type:'open',id:r.session});});b.dataset.id=r.session;
+// The key lets the host find the row (and so its transcript) without trusting a path from the page.
+const b=button(L_BG.openChat,()=>{b.disabled=true;b.textContent=L_BG.opening;vs.postMessage({type:'open',id:r.session,key:r.key});});b.dataset.id=r.session;
 const side=el('div','side');side.append(b);
 // Only a running session process can act on a stop instruction.
 if(r.process==='alive'&&!r.dismissed){const s=button(L_BG.copyStop,()=>{s.disabled=true;s.textContent=L_BG.copying;vs.postMessage({type:'stop',key:r.key});});s.dataset.stop=r.key;side.append(s);}
 const d=button(r.dismissed?L_BG.restore:L_BG.dismiss,()=>{d.disabled=true;vs.postMessage({type:r.dismissed?'restore':'dismiss',keys:[r.key]});});side.append(d);
+// Identifiers behind a fold so the main lines stay short; each is its own selectable line.
+if(r.id){const ids=el('details','ids');ids.append(el('summary','',L_BG.detailsSummary));idLines(r,L_BG,msgFill).forEach((t)=>ids.append(el('div','',t)));main.append(ids);
+const c=button(L_BG.copyDetails,()=>{c.disabled=true;c.textContent=L_BG.copyingDetails;vs.postMessage({type:'copyDetails',key:r.key});});c.dataset.details=r.key;side.append(c);}
 box.append(main,side);return box;}
 function button(text,click){const b=el('button','',text);b.type='button';b.addEventListener('click',click);return b;}
 function draw(){
 const list=$('list');list.textContent='';if(!data){return;}
 const mine=(r)=>!focus||!focus.session||r.session===focus.session;
-const open=data.rows.filter((r)=>!r.dismissed),gone=data.rows.filter((r)=>r.dismissed&&mine(r));
+// Scope first: another project's tasks stay out of every count and list unless "All projects" is on.
+const inScope=(r)=>allP||r.current;
+const open=data.rows.filter((r)=>!r.dismissed&&inScope(r)),gone=data.rows.filter((r)=>r.dismissed&&mine(r)&&inScope(r));
+$('scopetext').textContent=allP?L_BG.scopeAll:scope?msgFill(L_BG.scopeProject,scope):L_BG.scopeNoProject;
 // The filtered list holds exactly the tasks the sidebar counted, so its number matches the one that was clicked.
-const scope=focus?open.filter((r)=>r.dead&&mine(r)):open;
+const scoped=focus?open.filter((r)=>r.dead&&mine(r)):open;
 $('focusbar').hidden=!focus;$('hidebox').hidden=!!focus;
-if(focus){$('focustext').textContent=msgPlural(scope.length,focus.session?L_BG.deadSessionOne:L_BG.deadOne,focus.session?L_BG.deadSessionMany:L_BG.deadMany);}
-orphans=scope.filter((r)=>r.process!=='alive'&&r.cost!=='burning').map((r)=>r.key);
+// The heading names its scope: "in <project>", "in all projects", or "in this session" (a session lies inside one project).
+if(focus){const n=scoped.length;$('focustext').textContent=focus.session?msgPlural(n,L_BG.deadSessionOne,L_BG.deadSessionMany):allP?msgPlural(n,L_BG.deadOneAll,L_BG.deadManyAll):msgPlural(n,L_BG.deadOneIn,L_BG.deadManyIn,scope||L_BG.noProjectName);}
+orphans=scoped.filter((r)=>r.process!=='alive'&&r.cost!=='burning').map((r)=>r.key);
 const all=$('dismissall');all.hidden=!orphans.length;all.disabled=false;all.textContent=msgFill(L_BG.dismissOrphans,orphans.length);
 $('gonebox').hidden=!gone.length;$('gonetext').textContent=msgFill(L_BG.showDismissed,gone.length);
 // The checkbox for orphaned tasks does not apply to the filtered list, which is mostly orphaned tasks.
-const rows=scope.filter((r)=>focus||!hide.checked||r.process==='alive'||r.cost==='burning');
+const rows=scoped.filter((r)=>focus||!hide.checked||r.process==='alive'||r.cost==='burning');
 const now=Date.now();
-if(!rows.length){list.append(el('p','dim',focus?L_BG.noDead:scope.length?L_BG.allHidden:L_BG.empty));}
+if(!rows.length){list.append(el('p','dim',focus?L_BG.noDead:scoped.length?L_BG.allHidden:L_BG.empty));}
 const groups=[[L_BG.burningGroup,(r)=>r.cost==='burning'],[L_BG.aliveGroup,(r)=>r.cost!=='burning'&&r.process==='alive'],[L_BG.goneGroup,(r)=>r.cost!=='burning'&&r.process!=='alive']];
 for(const [name,test] of groups){const g=rows.filter(test);if(g.length){section(list,name,g,now);}}
 if(showGone.checked&&gone.length){section(list,L_BG.dismissedGroup,gone,now);list.append(button(L_BG.restoreAll,()=>vs.postMessage({type:'restore',keys:gone.map((r)=>r.key)})));}}
@@ -89,17 +106,18 @@ box.append(el('span','',msgPlural(m.keys.length,done?L_BG.dismissedOne:L_BG.rest
 if(done){box.append(button(L_BG.undo,()=>vs.postMessage({type:'restore',keys:m.keys})));}}
 window.addEventListener('message',(e)=>{const m=e.data;
 if(m.type==='progress'){$('status').textContent=msgFill(L_BG.scanningCount,m.done,m.total);}
-else if(m.type==='result'){data=m;$('error').textContent='';
+else if(m.type==='result'){data=m;scope=m.scope||'';$('error').textContent='';
 let s=msgFill(L_BG.scanned,new Date(m.at).toLocaleTimeString(),m.files);if(m.unread){s+=' '+msgPlural(m.unread,L_BG.unreadOne,L_BG.unreadMany);}
 $('status').textContent=s;draw();}
 else if(m.type==='failed'){$('status').textContent='';$('error').textContent=msgFill(L_BG.failed,m.message);}
 else if(m.type==='opened'){document.querySelectorAll('button[data-id="'+m.id+'"]').forEach((b)=>{b.disabled=false;b.textContent=L_BG.openChat;});}
 else if(m.type==='stopDone'){document.querySelectorAll('button[data-stop="'+m.key+'"]').forEach((b)=>{b.disabled=false;b.textContent=L_BG.copyStop;});}
 else if(m.type==='dismissed'||m.type==='restored'){notice(m);}
-else if(m.type==='focus'){focus=m.focus;draw();window.scrollTo?.(0,0);}});
+else if(m.type==='detailsDone'){document.querySelectorAll('button[data-details="'+m.key+'"]').forEach((b)=>{b.disabled=false;b.textContent=L_BG.copyDetails;});}
+else if(m.type==='focus'){focus=m.focus;scope=m.scope||scope;allP=false;$('allprojects').checked=false;draw();window.scrollTo?.(0,0);}});
 vs.postMessage({type:'ready'});`;
 
-/** The page. `tr`: hostTr on the host; default English. */
+/** The page. The id function is inserted as source (a function replacer, so no "$" in it is read as a pattern). `tr`: hostTr on the host; default English. */
 export function bgTasksHtml(tr: Tr = fillPlain): string {
   const nonce = randomBytes(18).toString('base64url');
   const t = localizeHtml(BG_TASK_STRINGS, tr); // escaped, for the page's own markup
@@ -109,9 +127,9 @@ export function bgTasksHtml(tr: Tr = fillPlain): string {
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';">
 <meta name="viewport" content="width=device-width, initial-scale=1"><style nonce="${nonce}">${CSS}</style></head><body>
 <h1>${t.heading}</h1><p class="dim">${t.intro} ${t.howToStop}</p>
-<div class="bar"><button type="button" id="refresh">${t.refresh}</button><button type="button" id="dismissall" hidden></button><label id="hidebox"><input type="checkbox" id="hide"> ${t.hideDead}</label><label id="gonebox" hidden><input type="checkbox" id="showgone"> <span id="gonetext"></span></label></div>
+<div class="bar"><button type="button" id="refresh">${t.refresh}</button><label id="allbox"><input type="checkbox" id="allprojects"> ${t.allProjects}</label><span id="scopetext" class="dim" role="status"></span><button type="button" id="dismissall" hidden></button><label id="hidebox"><input type="checkbox" id="hide"> ${t.hideDead}</label><label id="gonebox" hidden><input type="checkbox" id="showgone"> <span id="gonetext"></span></label></div>
 <div id="status" class="dim" role="status">${t.scanning}</div><div id="error" role="alert"></div><div id="notice" role="status"></div>
 <div id="focusbar" class="bar" hidden><span id="focustext" role="status"></span><button type="button" id="showall">${t.showAll}</button></div><div id="list"></div>
 <script nonce="${nonce}">${pageStrings('bgTasks', tr)}${limits}
-${SCRIPT}</script></body></html>`;
+${SCRIPT.replace('__IDLINES__', () => idLines.toString())}</script></body></html>`;
 }

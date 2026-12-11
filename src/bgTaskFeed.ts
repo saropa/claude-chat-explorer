@@ -5,8 +5,8 @@
  */
 import type { ScanResult, TaskRow } from './bgTaskScan';
 
-/** A task as the page and the sidebar see it. `key` names one launch of one task. */
-export interface ViewRow extends TaskRow { key: string; dismissed: boolean; }
+/** A task as the page and the sidebar see it. `key` names one launch of one task; `current` is true when its session belongs to this window's project. */
+export interface ViewRow extends TaskRow { key: string; dismissed: boolean; current: boolean; }
 export interface ViewResult extends Omit<ScanResult, 'rows'> { type: 'result'; rows: ViewRow[]; }
 export type FeedMessage = ViewResult | { type: 'progress'; done: number; total: number } | { type: 'failed'; message: string };
 
@@ -25,12 +25,15 @@ export const DISMISSED_MAX = 5000;
 /** The start time is part of the key: an agent that is resumed later is a new launch and must show up again. */
 export const taskKey = (r: Pick<TaskRow, 'id' | 'startedAt'>): string => `${r.id}:${r.startedAt}`;
 
-/** Dead or probably dead tasks, in total and per session. Dismissed ones do not count. */
-export function deadCounts(rows: ViewRow[]): { total: number; sessions: { [id: string]: number } } {
+/**
+ * Dead or probably dead tasks, in total and per session. Dismissed ones do not count, and neither do tasks of other
+ * projects unless `allProjects` is set: the sidebar button and the panel heading must show the same number for a scope.
+ */
+export function deadCounts(rows: ViewRow[], allProjects = false): { total: number; sessions: { [id: string]: number } } {
   const sessions: { [id: string]: number } = {};
   let total = 0;
   for (const r of rows) {
-    if (!r.dead || r.dismissed) { continue; }
+    if (!r.dead || r.dismissed || !(allProjects || r.current)) { continue; }
     total++;
     sessions[r.session] = (sessions[r.session] ?? 0) + 1;
   }
@@ -42,7 +45,9 @@ export class BgTaskFeed {
   private raw: ScanResult | undefined;
   private readonly listeners: ((m: FeedMessage) => void)[] = [];
 
-  constructor(private readonly spawn: () => ScanWorker, private readonly store: DismissStore, private readonly log: (where: string, e: unknown) => void) {}
+  /** `inProject`: does a task row belong to this window's project? Read on every result, so a changed workspace applies at once. */
+  constructor(private readonly spawn: () => ScanWorker, private readonly store: DismissStore, private readonly log: (where: string, e: unknown) => void,
+    private readonly inProject: (r: TaskRow) => boolean = () => true) {}
 
   /** Every progress report, result and failure goes to every listener. */
   listen(fn: (m: FeedMessage) => void): void { this.listeners.push(fn); }
@@ -55,7 +60,7 @@ export class BgTaskFeed {
     if (!this.raw) { return undefined; }
     // Read on every call: another window may have dismissed or restored something since.
     const dismissed = new Set(this.store.get());
-    return { ...this.raw, type: 'result', rows: this.raw.rows.map((r) => ({ ...r, key: taskKey(r), dismissed: dismissed.has(taskKey(r)) })) };
+    return { ...this.raw, type: 'result', rows: this.raw.rows.map((r) => ({ ...r, key: taskKey(r), dismissed: dismissed.has(taskKey(r)), current: this.inProject(r) })) };
   }
 
   /** Asks for a scan. The worker ignores the request while one is running, and its result reaches everyone. */

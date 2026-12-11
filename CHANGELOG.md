@@ -33,6 +33,22 @@ at the end of this file.
 
 ---
 
+## Unreleased
+
+The dead task button and the Background Tasks tab now default to the current project, use the warning color, show each task's identifiers, and stop opening blank sessions.
+
+### Added
+
+- Added: each task in the Background Tasks tab has a "Details" fold with its task id, session id, session PID (running, or no longer running), subagent ids, output or agent log file and transcript path, plus a "Copy details" button. A shell's own operating system PID is stated as unknown because no log records it.
+- Added: an "All projects" switch in the tab, and the tab says which scope it shows. It opens on the current project.
+
+### Fixed
+
+- Fixed: the sidebar button and the session row counts counted dead tasks of every project (for example 58 with rows from other projects). They now count the current project only, and the button reads "N dead or probably dead tasks in <project>"; the tab heading shows the same number for the same scope.
+- Fixed: "Open session" in the tab opened blank sessions with no explanation. A session whose transcript file is missing (only its subagent logs remain) or empty is no longer opened; a message states the reason and the transcript path. A session of another project asks first, because it can open blank in this window.
+- Fixed: the dead task button, and the row counts, no longer show while a search or any filter is active, and return when it is cleared.
+- Fixed: dead tasks were drawn in error red. The button, the row counts, the "Probably dead" badge and the tab heading now use the theme's warning colors.
+
 ## 1.7.0
 
 A new Background Tasks tab lists shells, agents, monitors and scheduled jobs that no session log records as ended, and the session list points out the ones that are dead or probably dead. [saropa.com](https://saropa.com/developers/saropa-chats/changelog/#v1-7-0)

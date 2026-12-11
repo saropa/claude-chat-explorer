@@ -112,6 +112,7 @@ const base=hasResults?rs.filter(r=>!arch.has(r.id)):sessBase(),keep=stKeep(base)
 const capOn=capShown(),t=capOn?'':noteText(),hid=base.length-keep.length;
 noteIn=t||hid?esc(t)+stNote(hid,!!t):'';
 fbSync(base);
+deadSync(); /* filters and results changed: the dead task button hides or returns with them */
 patch(list,hasResults?resultsHtml(keep):sessHtml(keep));
 const used=noteIn==='';st.classList.toggle('vh',used);st.textContent=t+(hid?(t?' · ':'')+msgFill(L_SIDEBAR.hiddenByFilter,hid):'');
 if(!used){st.innerHTML=noteIn;noteIn='';}

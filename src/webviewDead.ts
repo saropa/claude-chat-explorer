@@ -8,17 +8,18 @@ import { BG_TASK_STRINGS } from './stringsBgTasks';
 /** Message names between this page part and the host: one place, so the two sides cannot drift apart. */
 export const DEAD_MSG = { counts: 'deadTasks', show: 'showDeadTasks' } as const;
 
-/* The status bar error pair is the theme's solid red with a readable foreground; the border keeps the shape visible in
-   high contrast themes, where the background can be transparent. */
-const RED = 'background:var(--vscode-statusBarItem-errorBackground);color:var(--vscode-statusBarItem-errorForeground);border:1px solid var(--vscode-contrastBorder,transparent);cursor:pointer;font:inherit';
+/* Dead tasks are a warning, not an error: the logs cannot prove a task ended. The status bar warning pair is the theme's
+   own warning color with a foreground chosen for contrast in dark, light and high contrast themes; the border keeps the
+   shape visible in high contrast themes, where the background can be transparent. */
+const WARN = 'background:var(--vscode-statusBarItem-warningBackground,var(--vscode-editorWarning-foreground));color:var(--vscode-statusBarItem-warningForeground,var(--vscode-editor-background));border:1px solid var(--vscode-contrastBorder,transparent);cursor:pointer;font:inherit';
 
 export const DEAD_CSS = `
 #deadw{flex:none;padding:0 8px 6px}
 #deadw[hidden]{display:none}
-#deadb{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;padding:4px 8px;border-radius:2px;${RED}}
+#deadb{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;padding:4px 8px;border-radius:2px;${WARN}}
 #deadb svg,.dtc svg{flex:none;width:14px;height:14px}
 #deadt{min-width:0;overflow-wrap:anywhere}
-.dtc{display:inline-flex;align-items:center;gap:3px;flex:none;padding:0 6px 0 4px;border-radius:9px;line-height:14px;font-variant-numeric:tabular-nums;${RED}}
+.dtc{display:inline-flex;align-items:center;gap:3px;flex:none;padding:0 6px 0 4px;border-radius:9px;line-height:14px;font-variant-numeric:tabular-nums;${WARN}}
 #deadb:hover,.dtc:hover{filter:brightness(1.15)}
 #deadb:focus-visible,.dtc:focus-visible{outline:1px solid var(--vscode-focusBorder);outline-offset:1px}
 `;
@@ -31,12 +32,16 @@ export function deadHtml(tr: Tr): string {
 
 /* Shares top-level scope with webviewJs and comes before it, so the counts exist at the first render. */
 export const DEAD_JS = `
-let deadBy={};
-/* New counts from the host: the button hides at zero, and the rows are redrawn for their own counts */
-function deadSet(d){deadBy=d.sessions||{};const n=d.total||0;document.getElementById('deadw').hidden=!n;
-document.getElementById('deadt').textContent=n?msgPlural(n,L_BG.deadOne,L_BG.deadMany):'';rerender();}
-/* The red count of one session row; nothing for a session without such a task */
-function deadBadge(id){const n=deadBy[id];if(!n)return '';const t=esc(msgPlural(n,L_BG.deadSessionOne,L_BG.deadSessionMany));
+let deadBy={},deadN=0,deadScope='';
+/* True while the list is narrowed by a search or any filter: typed or searched text, a status filter, or the date, length and source options. All are read at call time, after the page script has set them up. */
+function deadFiltered(){return !!(q.value.trim()||lastQ||stOn.size<STATUS_KEYS.length||when.value!=='any'||+msgSel.value>0||frm.value!=='both');}
+/* The button shows only with a count, and never while filtered; it names the project its count is for */
+function deadSync(){const n=deadN,w=document.getElementById('deadw');w.hidden=!n||deadFiltered();
+document.getElementById('deadt').textContent=n?msgPlural(n,L_BG.deadOneIn,L_BG.deadManyIn,deadScope||L_BG.noProjectName):'';}
+/* New counts from the host (current project only): the button follows them, and the rows are redrawn for their own counts */
+function deadSet(d){deadBy=d.sessions||{};deadN=d.total||0;deadScope=d.scope||'';deadSync();rerender();}
+/* The count of one session row; nothing for a session without such a task, and nothing while a search or filter is active (rows then show results, not task counts) */
+function deadBadge(id){const n=deadBy[id];if(!n||deadFiltered())return '';const t=esc(msgPlural(n,L_BG.deadSessionOne,L_BG.deadSessionMany));
 return '<button type="button" class="dtc" data-a="dead" aria-label="'+t+'" data-tip="'+t+'">'+WARN_SVG+n+'</button>';}
 document.getElementById('deadb').addEventListener('click',()=>vs.postMessage({type:'${DEAD_MSG.show}'}));
 `;

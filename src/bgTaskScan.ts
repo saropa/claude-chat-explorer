@@ -47,6 +47,20 @@ export interface TaskRow {
   durable: boolean;
   schedule: string;
   fireAt?: number;
+  /** Transcript folder name of the owning session's project (the folder under ~/.claude/projects): the key for "current project". */
+  projectDir: string;
+  /** Path of the owning session's main transcript, whether or not the file exists; the open action checks it before opening. */
+  transcript: string;
+  /** The subagent that IS this task (agent kind); '' for other kinds. */
+  agentId: string;
+  /** The subagent whose log launched this task; '' when the main chat did. */
+  ownerId: string;
+  /** PID of the owning session's Claude process; 0 when no session file names one (never guessed). */
+  pid: number;
+  /** `running`: that PID is alive. `exited`: a session file named it and it is gone. `none`: no PID is known. */
+  pidState: 'running' | 'exited' | 'none';
+  /** Output file of a shell, or the log file of an agent; '' when the logs name none. */
+  outFile: string;
 }
 
 export interface ScanResult { rows: TaskRow[]; files: number; unread: number; at: number; }
@@ -156,7 +170,10 @@ export class BgTaskScanner {
       // A monitor costs tokens only through the replies to its events.
       else if (s.kind === 'monitor') { tokens = sum(wakes.get(id) ?? [], now); }
       const burning = !!tokens && tokens.io + tokens.cache > 0;
-      const proc = procState(procs.get(file.session), s.at);
+      const known = procs.get(file.session) ?? [];
+      // Only live processes decide the state; exited ones are kept just so the row can still name the PID.
+      const proc = procState(known.filter((p) => p.alive).map((p) => p.startedAt), s.at);
+      const who = pickProc(known, s.at);
       const stale = now - lastAt > BG_STALE_MS;
       rows.push({
         id, kind: s.kind, desc: desc || meta?.description || '', session: file.session,
@@ -170,6 +187,13 @@ export class BgTaskScanner {
         // A shell calls no model, so it is idle by nature; a cron job's runs cannot be told apart from other replies.
         cost: burning ? 'burning' : s.kind === 'cron' || (s.kind === 'agent' && !own) ? 'unknown' : 'idle',
         tokens, stale, durable: !!s.durable, schedule: s.schedule ?? '', fireAt: s.fireAt,
+        projectDir: path.basename(file.dir),
+        // The main transcript sits in the project folder as <session>.jsonl, also for a task found in a subagent log.
+        transcript: path.join(file.dir, file.session + '.jsonl'),
+        agentId: s.kind === 'agent' ? id : '', ownerId: file.agent,
+        pid: who?.pid ?? 0, pidState: !who ? 'none' : who.alive ? 'running' : 'exited',
+        // A shell's output file when the launch named it, else the log of the agent itself.
+        outFile: s.out ?? own?.path ?? '',
         dead: probablyDead({ process: proc, stale, burning, lastAt, lastKnown: signs.length > 0 }, now),
       });
     }
@@ -262,20 +286,30 @@ function expired(s: Start, now: number): boolean {
   return false;
 }
 
-/** Start times of the live Claude processes of each session, from ~/.claude/sessions/<pid>.json. */
-async function readProcesses(dir: string, alive: (pid: number) => boolean): Promise<Map<string, number[]>> {
-  const out = new Map<string, number[]>();
+/** One process named by a ~/.claude/sessions/<pid>.json file. */
+export interface SessionProc { pid: number; startedAt: number; alive: boolean; }
+
+/** The processes of each session from ~/.claude/sessions/<pid>.json, live or not (an exited one still names its PID). */
+async function readProcesses(dir: string, alive: (pid: number) => boolean): Promise<Map<string, SessionProc[]>> {
+  const out = new Map<string, SessionProc[]>();
   let names: string[];
   try { names = await fs.promises.readdir(dir); } catch { return out; }
   for (const n of names) {
     if (!/^\d+\.json$/.test(n)) { continue; }
     try {
       const j = JSON.parse(await fs.promises.readFile(path.join(dir, n), 'utf8'));
-      if (typeof j.sessionId !== 'string' || !alive(typeof j.pid === 'number' ? j.pid : parseInt(n, 10))) { continue; }
-      out.set(j.sessionId, [...(out.get(j.sessionId) ?? []), typeof j.startedAt === 'number' ? j.startedAt : 0]);
+      if (typeof j.sessionId !== 'string') { continue; }
+      const pid = typeof j.pid === 'number' ? j.pid : parseInt(n, 10);
+      out.set(j.sessionId, [...(out.get(j.sessionId) ?? []), { pid, startedAt: typeof j.startedAt === 'number' ? j.startedAt : 0, alive: alive(pid) }]);
     } catch { /* being rewritten */ }
   }
   return out;
+}
+
+/** The process to name on a row: a live one that could own the task, else any live one, else the newest exited one; undefined when none is known. */
+function pickProc(procs: SessionProc[], taskAt: number): SessionProc | undefined {
+  const live = procs.filter((p) => p.alive);
+  return live.find((p) => p.startedAt <= taskAt) ?? live[0] ?? [...procs].sort((a, b) => b.startedAt - a.startedAt)[0];
 }
 
 /** A task cannot outlive its process, so a live process that started after the task is not the one running it. */

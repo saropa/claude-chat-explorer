@@ -98,7 +98,7 @@ function pinStar(r){const p=esc(L_SIDEBAR.pinned);return pins.has(r.id)?'<span c
 function metaHtml(r,now){const q=r.hits>0,sp=q&&r.snipSub!==undefined?saPill(r.snipSub,'k:snipsub'):'',dt=deadBadge(r.id);
 if(!sp&&!dt)return '';
 return '<div class="mt">'+dt+sp+'</div>';}
-function qSync(){document.body.classList.toggle('qa',!!q.value.trim());}
+function qSync(){document.body.classList.toggle('qa',!!q.value.trim());deadSync();} /* deadSync: the dead task button hides the moment a search is typed */
 /* Collapsible section headers (Account & Usage is a <details>, the other two are buttons). The extension saves each state per workspace and sends it back with 'restore'. */
 const SECS={sm:{h:'smh',b:'smb'},act:{h:'acth',b:'actb'}};
 function secSet(n,o,save){const s=SECS[n],h=$(s.h);h.setAttribute('aria-expanded',String(o));$(s.b).hidden=!o;if(n==='sm')$('sm').classList.toggle('shut',!o);
