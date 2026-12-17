@@ -600,8 +600,8 @@
     "l10n:extract": "npm run compile && node scripts/l10n_extract.js"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
-    "@types/vscode": "^1.146.0",
+    "@types/node": "^26.6.12",
+    "@types/vscode": "^1.150.0",
     "oxlint": "^1.97.0",
     "oxlint-tsgolint": "^7.0.2009",
     "typescript": "^7.0.2"
